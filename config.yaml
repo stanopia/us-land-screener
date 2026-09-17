@@ -103,9 +103,15 @@ profile:
 
 # --- use + acreage filter --------------------------------------------------
 filters:
-  use_codes: [C1, D1, D2, E]      # vacant/ag state land-use codes
+  use_codes: [C1, D1, D2, E]      # vacant/ag state land-use codes (PTAD)
+  # D14 (resolved 2026-09-17): match by FAMILY TOKEN. stat_land_use is often
+  # comma-combined (e.g. "A1,A4"); split on comma and a parcel matches if any
+  # token matches a use_code, where a bare-letter code (E) matches its
+  # sub-categories (E, E1, E2, E4, E10, ...) and a letter+digit code (C1/D1/D2)
+  # matches exactly. C1 = 0 in Kaufman regardless.
+  use_code_match: family_token    # family_token | exact_token
   imp_to_mkt_ratio_max: 0.10      # imp_value <= 10% of mkt_value
-  # When stat_land_use is null, fall back to requiring imp_value == 0.
+  # When stat_land_use is null/blank, fall back to requiring imp_value == 0.
   acres_min: 10
   acres_max: 200
 
@@ -186,8 +192,13 @@ acs:
 
 # --- owner signal inputs ---------------------------------------------------
 owner:
-  # D5 (resolved 2026-09-17): hold_years is measured to Jan 1 of the dataset
-  # tax_year — deterministic and tied to the vintage (run date would drift daily).
+  # D13 (resolved 2026-09-17): DATE_ACQ is a constant snapshot date (20250101) on
+  # every parcel — no real acquisition dates survived the StratMap translation.
+  # Score the hold component 0 for ALL parcels and set no_acq_date on every row.
+  # The raw date_acq value is still carried to outputs (traceable).
+  date_acq_usable: false
+  # D5 (resolved 2026-09-17): had DATE_ACQ been usable, hold_years would be
+  # measured to Jan 1 of tax_year. Left for structure; unused while date_acq_usable=false.
   as_of: tax_year_jan1          # rule name resolved at run time from tax_year
   # D7 (resolved 2026-09-17): a null mail_state is NOT treated as out-of-state
   # (0 pts) and sets a flag (see flags: no_mail_state).

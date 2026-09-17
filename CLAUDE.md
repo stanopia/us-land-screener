@@ -111,3 +111,14 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
 - **D12** `run` reuses interim parquet when present; `run --fresh` forces full
   recompute (`run.reuse_interim: true`). Timing/byte-identical checks use a full
   recompute.
+
+### Decisions from the M1 data spike (resolved 2026-09-17)
+
+- **D13** `DATE_ACQ` is a constant snapshot date (20250101) on every parcel — no
+  real acquisition dates. Score the hold component 0 for all parcels and set
+  `no_acq_date` on every row (`owner.date_acq_usable: false`); raw `date_acq` is
+  still carried to outputs. D5 is moot.
+- **D14** land-use codes are matched by **family token** (`filters.use_code_match:
+  family_token`): split `stat_land_use` on comma; a bare-letter code (E) matches
+  its sub-categories (E/E1/E2/E4/E10…), a letter+digit code (C1/D1/D2) matches
+  exactly. Blank land-use → the `imp_value == 0` fallback. C1 = 0 in Kaufman.
