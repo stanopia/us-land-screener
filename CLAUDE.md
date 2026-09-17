@@ -87,18 +87,27 @@ demo, not a product: no server, database, users, or schedule.
   order (1: flood/road map toggle layers; 2: PDF sub-score bars; 3: ACS API,
   swapped for a hand-downloaded table). Never cut on your own.
 
-## Open decisions (`[NEEDS DECISION]`) — resolve with Stan, never self-answer
+## Decisions D1–D12 (resolved 2026-09-17, Stan approved suggested defaults)
 
-- **D1** linter/formatter — is ruff (dev-only) approved? (not added yet)
-- **D2** Census API key — keyless calls, or a key from an env var?
-- **D3** which state land-use codes count as "exempt" for `gov_owner`?
-- **D4** duplicate polygons with different attribute rows — which record survives?
-- **D5** `hold_years` reference date — run date, a config `as_of`, or Jan 1 of `tax_year`?
-- **D6** distances from parcel boundary or representative point? `inside_city` =
-  rep-point-within or any-intersection?
-- **D7** null `mail_state` — treat as "not TX" (6 pts), or 0 pts + a flag?
-- **D8** tract base-year population 0/null — growth scored 0 with a flag, or other?
-- **D9** null/zero `mkt_value` — treated as `value_suspect`, or its own flag?
-- **D10** map "self-contained" — inline Leaflet (offline), or CDN assets + online tiles?
-- **D11** flag names beyond `no_acq_date` and `value_suspect` — propose in the M2 report.
-- **D12** does `run` always recompute from `data/raw`, or reuse interim parquet when present?
+Encoded in `config.yaml`. Do not change these to make a check pass.
+
+- **D1** ruff approved, dev-only (lint + import order); `[tool.ruff]` in pyproject.
+- **D2** ACS keyless by default; use env var `CENSUS_API_KEY` if set (`acs.api_key_env`).
+- **D3** exempt land-use codes: populate from the M1 profile once the real code
+  list is known (`exclusions.gov_owner.exempt_land_use_codes`, empty until then).
+- **D4** duplicate polygons: keep most-non-null row, then higher `mkt_value`, then
+  lowest `prop_id` (`dedupe.tiebreak`).
+- **D5** `hold_years` measured to Jan 1 of the dataset `tax_year` (`owner.as_of:
+  tax_year_jan1`) — deterministic, tied to vintage.
+- **D6** distances from parcel **boundary**; `inside_city` = representative point
+  within a place (`enrich.distance_from`, `enrich.inside_city_rule`).
+- **D7** null `mail_state` → 0 pts + `no_mail_state` flag (not treated as out-of-state).
+- **D8** tract base pop 0/null → growth 0 + `tract_no_base` flag (`acs.zero_base_rule`).
+- **D9** null/zero `mkt_value` → `value_suspect` (kept in ranking, n/a offer).
+- **D10** map = one self-contained HTML, data embedded, CDN JS/CSS + online tiles
+  (`map.self_contained: cdn`).
+- **D11** extra flag names finalized in the M2 report once fallbacks fire.
+  Candidates: `no_mail_state` (D7), `tract_no_base` (D8), `imp_zero_fallback`.
+- **D12** `run` reuses interim parquet when present; `run --fresh` forces full
+  recompute (`run.reuse_interim: true`). Timing/byte-identical checks use a full
+  recompute.

@@ -71,9 +71,12 @@ filters:
 
 # --- clean / dedupe --------------------------------------------------------
 dedupe:
-  # NEEDS DECISION D4 — when duplicate polygons carry different attribute rows,
-  # which record survives? Left unset.
-  tiebreak: null                  # NEEDS DECISION D4
+  # D4 (resolved 2026-09-17): when duplicate polygons carry different attribute
+  # rows, keep the most-complete row, then higher mkt_value, then lowest prop_id.
+  tiebreak:
+    - most_non_null               # keep the row with the most non-null attributes
+    - mkt_value_desc              # then the higher market value
+    - prop_id_asc                 # then the lowest prop_id (deterministic)
 
 # --- hard exclusions (applied in this order; first failure is the reason) ---
 exclusions:
@@ -102,9 +105,9 @@ exclusions:
       - UNIVERSITY
       - RAILROAD
       - UTILITY
-    # NEEDS DECISION D3 — which state land-use codes count as "exempt"? Empty
-    # until answered.
-    exempt_land_use_codes: []    # NEEDS DECISION D3
+    # D3 (resolved 2026-09-17): populate from the M1 profile once the actual
+    # state land-use code list is known. Empty until then (like field_map).
+    exempt_land_use_codes: []    # fill from M1 profile — do not guess
 
 # When clipping roads/places for performance, clip to the county bbox + this
 # buffer (the nearest road/city may be across the county line).
@@ -118,10 +121,10 @@ enrich:
     prefix_field: null          # TxDOT route-prefix field name — fill from M1
   places:
     exclude_cdp: true           # exclude CDPs from TIGER places (keep incorporated)
-  # NEEDS DECISION D6 — distances from parcel boundary or representative point?
-  # And is inside_city "representative point within" or "any intersection"?
-  distance_from: null           # NEEDS DECISION D6  (boundary | representative_point)
-  inside_city_rule: null        # NEEDS DECISION D6  (rep_point_within | any_intersection)
+  # D6 (resolved 2026-09-17): measure distances from the parcel BOUNDARY (nearest
+  # edge); inside_city is true when the representative point is within a place.
+  distance_from: boundary           # boundary | representative_point
+  inside_city_rule: rep_point_within  # rep_point_within | any_intersection
 
 # --- Census ACS (the only network call, in acs.py) -------------------------
 acs:
@@ -133,19 +136,21 @@ acs:
   state_fips: "48"
   county_fips: "257"
   cache_dir: data/interim        # acs_<vintage>.json
-  # NEEDS DECISION D2 — keyless calls, or a key read from an env var?
-  api_key_env: null             # NEEDS DECISION D2  (e.g. CENSUS_API_KEY)
-  # NEEDS DECISION D8 — if a tract's base-year population is 0/null, growth = 0
-  # with a flag, or handled another way? Left unset.
-  zero_base_rule: null          # NEEDS DECISION D8
+  # D2 (resolved 2026-09-17): keyless by default; if this env var is set, send it
+  # as the API key (the ACS API allows keyless for our handful of calls).
+  api_key_env: CENSUS_API_KEY
+  # D8 (resolved 2026-09-17): if a tract's base-year population is 0/null, score
+  # growth = 0 and set a flag (see flags: tract_no_base).
+  zero_base_rule: zero_with_flag
 
 # --- owner signal inputs ---------------------------------------------------
 owner:
-  # NEEDS DECISION D5 — hold_years reference date: run date, this as_of date, or
-  # Jan 1 of tax_year? Left unset (run date would make the CSV change day to day).
-  as_of: null                   # NEEDS DECISION D5  (YYYY-MM-DD or a rule name)
-  # NEEDS DECISION D7 — a null mail_state: treat as "not TX" (6 pts) or 0 pts + flag?
-  null_mail_state_out_of_state: null   # NEEDS DECISION D7
+  # D5 (resolved 2026-09-17): hold_years is measured to Jan 1 of the dataset
+  # tax_year — deterministic and tied to the vintage (run date would drift daily).
+  as_of: tax_year_jan1          # rule name resolved at run time from tax_year
+  # D7 (resolved 2026-09-17): a null mail_state is NOT treated as out-of-state
+  # (0 pts) and sets a flag (see flags: no_mail_state).
+  null_mail_state_out_of_state: false
 
 # --- scoring (each sub-score is linear between two thresholds, then clamped) -
 scoring:
@@ -185,9 +190,9 @@ grades:
 # --- value + offer ---------------------------------------------------------
 value:
   floor_per_acre: 3000          # value_per_acre below this -> value_suspect
-  # NEEDS DECISION D9 — is null/zero mkt_value treated as value_suspect, or its
-  # own flag? Left unset.
-  null_mkt_value_rule: null     # NEEDS DECISION D9
+  # D9 (resolved 2026-09-17): null or zero mkt_value is treated as value_suspect
+  # (kept in the ranking, but shown n/a for both offer columns).
+  null_mkt_value_rule: value_suspect
 offer:
   low_pct: 0.30                 # offer_low  = round(0.30 * mkt_value)
   high_pct: 0.40                # offer_high = round(0.40 * mkt_value)
@@ -199,9 +204,13 @@ ranking:
 
 # --- flags -----------------------------------------------------------------
 flags:
-  # Fixed names from the SPEC. NEEDS DECISION D11 — any additional per-parcel
-  # fallback flag names are proposed in the M2 report, not invented here.
-  known: [no_acq_date, value_suspect]   # NEEDS DECISION D11 (additions)
+  known: [no_acq_date, value_suspect]   # SPEC-fixed names
+  # D11 (resolved 2026-09-17): additional fallback-flag names are finalized in the
+  # M2 report once we see which fallbacks actually fire. Candidates implied by the
+  # resolved decisions (not yet active):
+  #   no_mail_state    (D7 — mailing state is null)
+  #   tract_no_base    (D8 — tract base-year population 0/null)
+  #   imp_zero_fallback (null state land-use -> used the imp_value == 0 fallback)
 
 # --- funnel ----------------------------------------------------------------
 funnel:
@@ -211,13 +220,13 @@ funnel:
 map:
   simplify_tolerance_m: 10      # tune in M6 to keep the file <= max_bytes
   max_bytes: 31457280           # 30 MB
-  # NEEDS DECISION D10 — "self-contained": inline Leaflet JS/CSS (works offline)
-  # or one HTML file with CDN assets + online basemap tiles? Left unset.
-  self_contained: null          # NEEDS DECISION D10
+  # D10 (resolved 2026-09-17): one self-contained HTML file with data embedded,
+  # using CDN JS/CSS + online basemap tiles (needs a connection to view).
+  self_contained: cdn           # cdn | inline (inline = offline-capable Leaflet)
 
 # --- run -------------------------------------------------------------------
 run:
-  # NEEDS DECISION D12 — does `run` always recompute from data/raw, or reuse
-  # interim parquet when present? Left unset. (Either way, timing is on a full
-  # recompute.)
-  reuse_interim: null           # NEEDS DECISION D12
+  # D12 (resolved 2026-09-17): reuse interim parquet when present for fast reruns;
+  # `run --fresh` forces a full recompute. Timing (crit 13) and the byte-identical
+  # check (crit 12) are both run on a full recompute (interim cleared first).
+  reuse_interim: true
