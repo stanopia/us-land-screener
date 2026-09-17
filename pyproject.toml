@@ -1,0 +1,30 @@
+[project]
+name = "parcels"
+version = "0.1.0"
+description = "Kaufman County, TX raw-land screening demo (one-county, batch)."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "geopandas>=1.0",
+    "pandas",
+    "numpy",
+    "rasterio",
+    "rasterstats",
+    "folium",
+    "matplotlib",
+    "reportlab",
+    "requests",
+    "pyyaml",
+    "typer",
+    "pyarrow",
+]
+
+[project.scripts]
+parcels = "parcels.cli:app"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["uv_build>=0.12.8,<0.13.0"]
+build-backend = "uv_build"

@@ -1,0 +1,223 @@
+# config.yaml — every threshold, weight, cutoff, regex, code list, and raw
+# path/glob for the parcels screener. No magic numbers in code.
+#
+# Open decisions from the SPEC are marked "NEEDS DECISION D<n>" and left
+# unresolved (null / empty). Do NOT resolve them here without Stan's answer.
+# Fields marked "fill from M1" are filled after the `profile` command inspects
+# the actual StratMap data — never guessed.
+
+project:
+  county_name: Kaufman County, TX
+  county_fips: "48257"      # full FIPS
+  state_fips: "48"          # Texas
+  county_fips_3: "257"      # county-only, for the Census API
+
+crs:
+  working: 32138            # EPSG:32138 (NAD83 / Texas North Central, meters) — all vector work
+  wgs84: 4326               # EPSG:4326 for lat/lon output
+
+# --- raw sources (READ-ONLY; Stan fills these folders manually) ------------
+raw:
+  parcels:                  # StratMap Land Parcels (Kaufman)
+    dir: data/raw/parcels
+    glob: "*.shp"
+  nfhl:                     # FEMA NFHL flood hazard layer (S_Fld_Haz_Ar)
+    dir: data/raw/nfhl
+    glob: "*.shp"
+  dem:                      # USGS 3DEP 1/3 arc-second DEM tile(s)
+    dir: data/raw/dem
+    glob: "*.tif"
+  roads:                    # TxDOT Roadway Inventory
+    dir: data/raw/roads
+    glob: "*.shp"
+  tiger_places:             # Census TIGER places
+    dir: data/raw/tiger_places
+    glob: "*.shp"
+  tiger_tracts:             # Census TIGER tracts (2020 boundaries)
+    dir: data/raw/tiger_tracts
+    glob: "*.shp"
+
+# --- interim + output paths ------------------------------------------------
+interim:
+  dir: data/interim
+  parcels_clean: data/interim/parcels_clean.parquet
+  filtered: data/interim/filtered.parquet
+  funnel: data/interim/funnel.json
+  enriched: data/interim/enriched.parquet
+  scored: data/interim/scored.parquet
+  acs_cache_glob: "data/interim/acs_*.json"   # acs_<vintage>.json
+
+output:
+  dir: out
+  csv: out/top50.csv
+  map: out/map.html
+  pdf: out/parcel_01.pdf
+  run_summary: out/run_summary.json
+  csv_decimals: 2           # sub-scores + total written to 2 decimals
+
+# --- field mapping: StratMap actual field name -> DATA MODEL name -----------
+# FILL FROM M1 profile output. Never guess. If a field has no source column
+# under any name, `profile` stops and reports it.
+field_map:
+  parcels: {}               # e.g.  prop_id: PROP_ID  (fill in M1)
+
+# --- use + acreage filter --------------------------------------------------
+filters:
+  use_codes: [C1, D1, D2, E]      # vacant/ag state land-use codes
+  imp_to_mkt_ratio_max: 0.10      # imp_value <= 10% of mkt_value
+  # When stat_land_use is null, fall back to requiring imp_value == 0.
+  acres_min: 10
+  acres_max: 200
+
+# --- clean / dedupe --------------------------------------------------------
+dedupe:
+  # NEEDS DECISION D4 — when duplicate polygons carry different attribute rows,
+  # which record survives? Left unset.
+  tiebreak: null                  # NEEDS DECISION D4
+
+# --- hard exclusions (applied in this order; first failure is the reason) ---
+exclusions:
+  order: [flood, no_frontage, gov_owner]
+  flood:
+    sfha_field: SFHA_TF
+    sfha_true_value: "T"
+    max_pct_area: 25              # > 25% inside SFHA fails; exactly 25% passes
+  frontage:
+    max_dist_m: 30               # parcel must be within 30 m of a public road centerline
+  gov_owner:
+    # Match case-insensitively with word boundaries so "ISD" != "WISDOM".
+    # Implement EXACTLY these terms; propose additions in the report only.
+    regex_terms:
+      - COUNTY
+      - CITY OF
+      - STATE OF
+      - ISD
+      - SCHOOL
+      - MUD
+      - DISTRICT
+      - AUTHORITY
+      - UNITED STATES
+      - CHURCH
+      - CEMETERY
+      - UNIVERSITY
+      - RAILROAD
+      - UTILITY
+    # NEEDS DECISION D3 — which state land-use codes count as "exempt"? Empty
+    # until answered.
+    exempt_land_use_codes: []    # NEEDS DECISION D3
+
+# When clipping roads/places for performance, clip to the county bbox + this
+# buffer (the nearest road/city may be across the county line).
+clip:
+  bbox_buffer_mi: 6              # at least 6 mi
+
+# --- enrichment ------------------------------------------------------------
+enrich:
+  major_road:
+    prefixes: [IH, US, SH, FM]  # IH/US/SH/FM routes
+    prefix_field: null          # TxDOT route-prefix field name — fill from M1
+  places:
+    exclude_cdp: true           # exclude CDPs from TIGER places (keep incorporated)
+  # NEEDS DECISION D6 — distances from parcel boundary or representative point?
+  # And is inside_city "representative point within" or "any intersection"?
+  distance_from: null           # NEEDS DECISION D6  (boundary | representative_point)
+  inside_city_rule: null        # NEEDS DECISION D6  (rep_point_within | any_intersection)
+
+# --- Census ACS (the only network call, in acs.py) -------------------------
+acs:
+  base_url: https://api.census.gov/data
+  dataset: acs/acs5              # ACS 5-year
+  variable: B01003_001E          # total population
+  vintage_base: 2020
+  vintage_current: 2024          # if 2024 5-yr is not on the API, use latest available (log it)
+  state_fips: "48"
+  county_fips: "257"
+  cache_dir: data/interim        # acs_<vintage>.json
+  # NEEDS DECISION D2 — keyless calls, or a key read from an env var?
+  api_key_env: null             # NEEDS DECISION D2  (e.g. CENSUS_API_KEY)
+  # NEEDS DECISION D8 — if a tract's base-year population is 0/null, growth = 0
+  # with a flag, or handled another way? Left unset.
+  zero_base_rule: null          # NEEDS DECISION D8
+
+# --- owner signal inputs ---------------------------------------------------
+owner:
+  # NEEDS DECISION D5 — hold_years reference date: run date, this as_of date, or
+  # Jan 1 of tax_year? Left unset (run date would make the CSV change day to day).
+  as_of: null                   # NEEDS DECISION D5  (YYYY-MM-DD or a rule name)
+  # NEEDS DECISION D7 — a null mail_state: treat as "not TX" (6 pts) or 0 pts + flag?
+  null_mail_state_out_of_state: null   # NEEDS DECISION D7
+
+# --- scoring (each sub-score is linear between two thresholds, then clamped) -
+scoring:
+  weights:                      # max points per factor (sum = 100)
+    flat: 20
+    road: 20
+    city: 20
+    growth: 20
+    shape: 10
+    owner: 10
+  flat:
+    slope_full_pct: 2           # mean slope <= 2% -> full
+    slope_zero_pct: 10          # >= 10% -> 0
+  road:
+    dist_full_mi: 0.25          # <= 0.25 mi -> full
+    dist_zero_mi: 5             # >= 5 mi -> 0
+  city:
+    dist_full_mi: 1             # outside and <= 1 mi -> full
+    dist_zero_mi: 6             # 0 at 6 mi
+    inside_factor: 0.7          # inside city limits -> 0.7 * full
+  growth:
+    pct_zero: 0                 # <= 0% -> 0
+    pct_full: 25                # >= 25% -> full
+  shape:
+    pp_zero: 0.20               # Polsby-Popper <= 0.20 -> 0
+    pp_full: 0.70               # >= 0.70 -> full
+  owner:
+    out_of_state_pts: 6         # out-of-state mailing address
+    hold_pts: 4                 # held >= hold_years_full
+    hold_years_full: 15
+
+# --- grade cutoffs ---------------------------------------------------------
+grades:
+  a_min: 70                     # A >= 70
+  b_min: 50                     # 50 <= B < 70 ; C < 50
+
+# --- value + offer ---------------------------------------------------------
+value:
+  floor_per_acre: 3000          # value_per_acre below this -> value_suspect
+  # NEEDS DECISION D9 — is null/zero mkt_value treated as value_suspect, or its
+  # own flag? Left unset.
+  null_mkt_value_rule: null     # NEEDS DECISION D9
+offer:
+  low_pct: 0.30                 # offer_low  = round(0.30 * mkt_value)
+  high_pct: 0.40                # offer_high = round(0.40 * mkt_value)
+
+# --- ranking (determinism) -------------------------------------------------
+ranking:
+  # score desc, then gis_acres desc, then prop_id asc.
+  top_n: 50
+
+# --- flags -----------------------------------------------------------------
+flags:
+  # Fixed names from the SPEC. NEEDS DECISION D11 — any additional per-parcel
+  # fallback flag names are proposed in the M2 report, not invented here.
+  known: [no_acq_date, value_suspect]   # NEEDS DECISION D11 (additions)
+
+# --- funnel ----------------------------------------------------------------
+funnel:
+  stages: [total, use_filter, acreage, excl_flood, excl_frontage, excl_gov]
+
+# --- map -------------------------------------------------------------------
+map:
+  simplify_tolerance_m: 10      # tune in M6 to keep the file <= max_bytes
+  max_bytes: 31457280           # 30 MB
+  # NEEDS DECISION D10 — "self-contained": inline Leaflet JS/CSS (works offline)
+  # or one HTML file with CDN assets + online basemap tiles? Left unset.
+  self_contained: null          # NEEDS DECISION D10
+
+# --- run -------------------------------------------------------------------
+run:
+  # NEEDS DECISION D12 — does `run` always recompute from data/raw, or reuse
+  # interim parquet when present? Left unset. (Either way, timing is on a full
+  # recompute.)
+  reuse_interim: null           # NEEDS DECISION D12

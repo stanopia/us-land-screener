@@ -1,0 +1,21 @@
+# Data and outputs — NEVER commit. Contains owner names, mailing addresses,
+# and large binary files. data/raw is Stan's manual downloads; data/interim and
+# out/ are generated.
+data/
+out/
+
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info/
+
+# Virtual environments
+.venv/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.DS_Store

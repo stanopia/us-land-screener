@@ -1,0 +1,26 @@
+"""M0 smoke test: the CLI loads and exposes all seven commands."""
+
+from __future__ import annotations
+
+from typer.testing import CliRunner
+
+from parcels.cli import app
+
+runner = CliRunner()
+
+EXPECTED_COMMANDS = [
+    "check-data",
+    "profile",
+    "filter",
+    "enrich",
+    "score",
+    "export",
+    "run",
+]
+
+
+def test_help_lists_all_commands():
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0, result.output
+    for command in EXPECTED_COMMANDS:
+        assert command in result.output, f"missing command in --help: {command}"
