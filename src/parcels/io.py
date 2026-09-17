@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import geopandas as gpd
 import pandas as pd
 import pyogrio
 
@@ -194,8 +195,84 @@ def read_attributes(
 
 
 def bounds_to_crs(bounds, src_crs, dst_crs) -> tuple[float, float, float, float]:
-    import geopandas as gpd
     from shapely.geometry import box
 
     gs = gpd.GeoSeries([box(*bounds)], crs=src_crs).to_crs(dst_crs)
     return tuple(float(x) for x in gs.total_bounds)
+
+
+# --- M2: load / repair / dedupe / GeoParquet -------------------------------
+
+
+def load_vector(source: str, spec: dict, root: Path, to_crs=None, columns=None) -> gpd.GeoDataFrame:
+    """Discover, select, read (with geometry), and optionally reproject.
+
+    Raises DataError if the source has no CRS (we cannot safely reproject).
+    """
+    directory = resolve_path(root, spec["dir"])
+    cands = discover(directory, spec.get("glob", "*"))
+    ref, _ = select_vector(source, cands, spec.get("layer"))
+    try:
+        gdf = pyogrio.read_dataframe(
+            ref.path, layer=ref.layer, columns=columns, encoding=spec.get("encoding")
+        )
+    except Exception as e:
+        raise DataError(source, f"cannot read {ref.path.name} [{ref.layer}]: {e}") from e
+    if gdf.crs is None:
+        raise DataError(source, "loaded but has no CRS")
+    if to_crs is not None:
+        gdf = gdf.to_crs(to_crs)
+    return gdf
+
+
+def repair_geometries(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """make_valid() any invalid geometries (idempotent on valid ones)."""
+    invalid = ~gdf.geometry.is_valid
+    if not bool(invalid.any()):
+        return gdf
+    out = gdf.copy()
+    out.loc[invalid, out.geometry.name] = gdf.geometry[invalid].make_valid()
+    return out
+
+
+def dedupe_polygons(
+    gdf: gpd.GeoDataFrame,
+    tiebreak: list[str],
+    id_field: str = "prop_id",
+    value_field: str = "mkt_value",
+) -> gpd.GeoDataFrame:
+    """Drop exact-duplicate polygons (identical geometry), keeping one per D4.
+
+    Duplicate prop_ids with DIFFERENT geometry are NOT dropped (distinct parcels).
+    """
+    g = gdf.copy()
+    g["_wkb"] = g.geometry.to_wkb()
+    if not bool(g["_wkb"].duplicated(keep=False).any()):
+        return gdf
+    attr_cols = [c for c in g.columns if c not in (g.geometry.name, "_wkb")]
+    g["_nonnull"] = g[attr_cols].notna().sum(axis=1)
+    sort_cols: list[str] = ["_wkb"]
+    ascending: list[bool] = [True]
+    for tok in tiebreak:
+        if tok == "most_non_null":
+            sort_cols.append("_nonnull")
+            ascending.append(False)
+        elif tok == "mkt_value_desc":
+            sort_cols.append(value_field)
+            ascending.append(False)
+        elif tok == "prop_id_asc":
+            sort_cols.append(id_field)
+            ascending.append(True)
+    g = g.sort_values(sort_cols, ascending=ascending, kind="stable")
+    g = g.drop_duplicates("_wkb", keep="first").drop(columns=["_wkb", "_nonnull"])
+    return g
+
+
+def write_geoparquet(gdf: gpd.GeoDataFrame, path) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    gdf.to_parquet(path)
+
+
+def read_geoparquet(path) -> gpd.GeoDataFrame:
+    return gpd.read_parquet(path)

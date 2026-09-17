@@ -12,7 +12,7 @@ from typing import Annotated
 
 import typer
 
-from parcels import checkdata
+from parcels import checkdata, filters
 from parcels import profile as profile_mod
 from parcels.config import find_config, load_config
 
@@ -71,7 +71,17 @@ def profile(
 @app.command("filter")
 def filter_cmd() -> None:
     """Clean, use/acreage filter, hard exclusions, and funnel. (M2)"""
-    _stub("filter", "M2")
+    cfg, root = _load()
+    funnel, stats, dt = filters.run_filter(cfg, root)
+    typer.echo(
+        f"clean: {stats['n_clean']} parcels "
+        f"(raw {stats['n_raw']}, exact-duplicate polygons dropped {stats['n_raw'] - stats['n_clean']})"
+    )
+    typer.echo("funnel:")
+    for s in funnel:
+        typer.echo(f"  {s['stage']:14s} remaining={s['remaining']:>7}  removed={s['removed']:>7}")
+    typer.echo(f"survivors (not excluded): {stats['survivors']}")
+    typer.echo(f"filter: {dt:.1f}s")
 
 
 @app.command("enrich")
