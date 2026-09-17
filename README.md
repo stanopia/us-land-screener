@@ -6,9 +6,12 @@ survivors 0–100 on six factors, grades them A/B/C, and produces a Folium map, 
 top-50 CSV, a one-page PDF on the best parcel (with an illustrative offer at
 30–40% of appraised value), and a funnel summary.
 
-> **Status: M0 (setup) complete.** The seven CLI commands are stubbed and will be
-> filled milestone by milestone. See `CLAUDE.md` for conventions, guardrails, and
-> the list of open decisions.
+> **Status: M1 (data spike) complete.** All six sources are downloaded and
+> `check-data` + `profile` are implemented. See `CLAUDE.md` for conventions and
+> the resolved decisions (D1–D12), and `data/raw/PROVENANCE.md` for exactly how
+> each source was obtained. Two data caveats surfaced in M1 — see the M1 findings
+> (constant `DATE_ACQ`; land-use codes don't match the SPEC list) — pending
+> decisions D13/D14 before M2.
 
 ## Install / run
 
@@ -23,6 +26,8 @@ Pipeline commands (each filled in during its milestone):
 ```bash
 uv run parcels check-data     # verify raw sources exist, load, and have a CRS
 uv run parcels profile        # parcel count, vintage, per-field null rates
+#   profile --source nfhl|roads   # schema + SFHA_TF / HSYS presence checks
+#   profile --rows N --schema     # partial read; always dump the raw schema
 uv run parcels filter         # clean, use/acreage filter, exclusions, funnel
 uv run parcels enrich         # slope, distances, tract growth, shape, owner
 uv run parcels score          # sub-scores, total, grade, rank, offers, flags
@@ -30,13 +35,22 @@ uv run parcels export         # top-50 CSV, run summary, map, one-page PDF
 uv run parcels run            # all stages in order
 ```
 
-## Data download checklist (manual — do this before running)
+## Data download checklist
 
-Download each source below into the named folder under `data/raw/`. These files
-are **git-ignored** and never committed. Nothing here is scripted; download by
-hand. Direct links marked **[confirmed]** were checked and return 200; portal
-links marked **[verify]** are landing/search pages — confirm the exact dataset
-there.
+> **All six sources are already in `data/raw/`** (fetched 2026-09-17). See
+> `data/raw/PROVENANCE.md` for the exact URL/service, layer, bbox, and record
+> count of each. The table below is the reference for re-fetching. Everything
+> under `data/raw/` is **git-ignored** and never committed.
+
+Three sources were direct downloads; the other three (parcels, NFHL, roads) were
+pulled from REST services (the portals have no stable per-county file link):
+- **parcels** via the TxGIO/TNRIS DataHub API (found the Kaufman resource, then
+  downloaded the zip);
+- **NFHL** and **roads** via their ArcGIS REST services, clipped to the county
+  bbox + ~6 mi and (for roads) a trimmed field list.
+
+Direct links marked **[confirmed]** return 200; portal links marked **[verify]**
+are landing/search pages.
 
 | # | Source | Folder | Link |
 |---|--------|--------|------|

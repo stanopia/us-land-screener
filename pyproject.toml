@@ -35,4 +35,5 @@ line-length = 100
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-extend-select = ["I"]  # isort import ordering
+select = ["E", "F", "I", "W"]  # pycodestyle, pyflakes, isort, warnings
+ignore = ["E501"]              # line length handled by formatter, not enforced

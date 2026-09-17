@@ -7,7 +7,14 @@ stage. Each command is filled in during its milestone.
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Annotated
+
 import typer
+
+from parcels import checkdata
+from parcels import profile as profile_mod
+from parcels.config import find_config, load_config
 
 app = typer.Typer(
     name="parcels",
@@ -23,16 +30,42 @@ def _stub(cmd: str, milestone: str) -> None:
     raise typer.Exit(code=2)
 
 
+def _load() -> tuple[dict, Path]:
+    """Load config and return (cfg, repo_root). Raw paths resolve against root."""
+    try:
+        cfg_path = find_config()
+    except FileNotFoundError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(code=2)
+    return load_config(cfg_path), cfg_path.parent
+
+
 @app.command("check-data")
 def check_data() -> None:
     """Verify every configured raw source exists, loads, and has a CRS. (M1)"""
-    _stub("check-data", "M1")
+    cfg, root = _load()
+    results = checkdata.check_all(cfg, root)
+    typer.echo(checkdata.format_report(results, root, cfg_path=find_config()))
+    raise typer.Exit(code=0 if all(r.ok for r in results) else 1)
 
 
 @app.command("profile")
-def profile() -> None:
+def profile(
+    source: Annotated[
+        str | None, typer.Option("--source", help="raw vector source (default: profile.source)")
+    ] = None,
+    rows: Annotated[
+        int | None, typer.Option("--rows", min=1, help="read only the first N rows")
+    ] = None,
+    schema: Annotated[
+        bool, typer.Option("--schema", help="always print the raw schema dump")
+    ] = False,
+) -> None:
     """Report parcel count, dataset vintage, and per-field null rates. (M1)"""
-    _stub("profile", "M1")
+    cfg, root = _load()
+    code, text = profile_mod.run_profile(cfg, root, source=source, rows=rows, schema=schema)
+    typer.echo(text)
+    raise typer.Exit(code=code)
 
 
 @app.command("filter")

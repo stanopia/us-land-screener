@@ -16,26 +16,39 @@ crs:
   working: 32138            # EPSG:32138 (NAD83 / Texas North Central, meters) — all vector work
   wgs84: 4326               # EPSG:4326 for lat/lon output
 
-# --- raw sources (READ-ONLY; Stan fills these folders manually) ------------
+# --- raw sources (READ-ONLY). See data/raw/PROVENANCE.md for how each was
+# obtained (three are REST extracts clipped to the county bbox + 6 mi). ------
 raw:
-  parcels:                  # StratMap Land Parcels (Kaufman)
+  parcels:                  # StratMap 2025 Land Parcels (Kaufman) — file geodatabase
+    kind: vector
     dir: data/raw/parcels
-    glob: "*.shp"
-  nfhl:                     # FEMA NFHL flood hazard layer (S_Fld_Haz_Ar)
+    glob: ["*.gdb", "*.shp"]
+    layer: null             # single layer; null = use the only layer
+    encoding: null          # DBF/GDB text encoding override, if needed
+  nfhl:                     # FEMA NFHL flood hazard zones (S_Fld_Haz_Ar)
+    kind: vector
     dir: data/raw/nfhl
-    glob: "*.shp"
+    glob: ["*.shp", "*.gdb"]
+    layer: S_Fld_Haz_Ar     # matched case-insensitively vs .gdb layers or .shp stems
   dem:                      # USGS 3DEP 1/3 arc-second DEM tile(s)
+    kind: raster
     dir: data/raw/dem
     glob: "*.tif"
-  roads:                    # TxDOT Roadway Inventory
+  roads:                    # TxDOT Roadway Inventory 2023
+    kind: vector
     dir: data/raw/roads
-    glob: "*.shp"
-  tiger_places:             # Census TIGER places
+    glob: ["*.shp", "*.gdb"]
+    layer: null
+  tiger_places:             # Census TIGER 2024 places
+    kind: vector
     dir: data/raw/tiger_places
     glob: "*.shp"
-  tiger_tracts:             # Census TIGER tracts (2020 boundaries)
+    layer: null
+  tiger_tracts:             # Census TIGER 2020 tracts
+    kind: vector
     dir: data/raw/tiger_tracts
     glob: "*.shp"
+    layer: null
 
 # --- interim + output paths ------------------------------------------------
 interim:
@@ -55,11 +68,38 @@ output:
   run_summary: out/run_summary.json
   csv_decimals: 2           # sub-scores + total written to 2 decimals
 
-# --- field mapping: StratMap actual field name -> DATA MODEL name -----------
-# FILL FROM M1 profile output. Never guess. If a field has no source column
-# under any name, `profile` stops and reports it.
+# --- field mapping: DATA MODEL name -> actual StratMap column name ----------
+# Authored in M1 from `profile` evidence (StratMap 2025 GDB, 94,680 parcels).
+# Keys are DATA MODEL names; values are the exact source columns. Never guess.
 field_map:
-  parcels: {}               # e.g.  prop_id: PROP_ID  (fill in M1)
+  parcels:
+    prop_id: Prop_ID
+    geo_id: GEO_ID
+    owner_name: OWNER_NAME
+    mail_city: MAIL_CITY
+    mail_state: MAIL_STAT       # source column is truncated "MAIL_STATE"
+    situs: SITUS_ADDR
+    stat_land_use: STAT_LAND_   # truncated "STAT_LAND_USE"; PTAD categories, see M1 report
+    mkt_value: MKT_VALUE
+    land_value: LAND_VALUE
+    imp_value: IMP_VALUE
+    legal_acres: LEGAL_AREA     # LGL_AREA_U == "Acres" on all rows
+    date_acq: DATE_ACQ          # int32 YYYYMMDD, but CONSTANT 20250101 — see M1 report (D13)
+    tax_year: TAX_YEAR          # 2025 on all rows (dataset vintage)
+
+# --- check-data + profile behavior ----------------------------------------
+check_data:
+  dem_must_cover: parcels       # DEM tiles' union should contain this source's bbox (WARN only)
+
+profile:
+  source: parcels               # default --source
+  id_field: prop_id             # DATA MODEL id (determinism / distinct count)
+  vintage_field: tax_year       # DATA MODEL vintage field
+  null_rate_fields: [stat_land_use, owner_name, mail_state, date_acq,
+                     mkt_value, land_value, imp_value, legal_acres]
+  schema_dump:
+    sample_values: 3            # first N distinct non-null values per column
+    top_values: 8              # N most frequent values per column
 
 # --- use + acreage filter --------------------------------------------------
 filters:
@@ -118,7 +158,8 @@ clip:
 enrich:
   major_road:
     prefixes: [IH, US, SH, FM]  # IH/US/SH/FM routes
-    prefix_field: null          # TxDOT route-prefix field name — fill from M1
+    prefix_field: HSYS          # TxDOT highway-system field (values IH/US/SH/FM/LS/CR/...)
+    name_field: HWY             # route designation for nearest_major_road (e.g. US0175)
   places:
     exclude_cdp: true           # exclude CDPs from TIGER places (keep incorporated)
   # D6 (resolved 2026-09-17): measure distances from the parcel BOUNDARY (nearest

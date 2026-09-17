@@ -19,9 +19,7 @@ def find_config(start: Path | None = None) -> Path:
         candidate = directory / "config.yaml"
         if candidate.is_file():
             return candidate
-    raise FileNotFoundError(
-        "config.yaml not found in the current directory or any parent"
-    )
+    raise FileNotFoundError("config.yaml not found in the current directory or any parent")
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
