@@ -19,9 +19,17 @@ import pyogrio
 import pytest
 from shapely.geometry import Point, box
 
+from parcels.config import load_config
+
 
 class NetworkBlocked(OSError):
     """Raised when test code tries to open a socket."""
+
+
+@pytest.fixture(scope="session")
+def scoring_cfg() -> dict:
+    """The real shipped config, so scoring tests guard the actual thresholds."""
+    return load_config(Path(__file__).parents[1] / "config.yaml")
 
 
 @pytest.fixture(autouse=True)

@@ -1,0 +1,176 @@
+"""M4 scoring tests (criteria 5, 8): reference fixture, each sub-score at both
+thresholds and its midpoint, clamping, grade cutoffs, and offers.
+
+All tests use the real shipped config (``scoring_cfg``), so a change to any
+weight or threshold in config.yaml breaks these — a deliberate guardrail.
+"""
+
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+from parcels import scoring
+
+# --- criterion 5: the reference parcel scores 76.3, grade A -----------------
+
+
+def test_reference_fixture(scoring_cfg):
+    # slope 3%, road 1.0 mi, 2.0 mi outside city, growth 15%, PP 0.60,
+    # out-of-state, held 8 yr -> 17.5 + 16.84 + 16.0 + 12.0 + 8.0 + 6.0 = 76.34
+    total = (
+        scoring.s_flat(3, scoring_cfg)
+        + scoring.s_road(1.0, scoring_cfg)
+        + scoring.s_city(2.0, False, scoring_cfg)
+        + scoring.s_growth(15, scoring_cfg)
+        + scoring.s_shape(0.60, scoring_cfg)
+        + scoring.s_owner(True, 8, scoring_cfg)
+    )
+    assert abs(total - 76.3) <= 0.1
+    assert scoring.grade(total, scoring_cfg) == "A"
+
+
+def test_reference_fixture_parts(scoring_cfg):
+    assert scoring.s_flat(3, scoring_cfg) == pytest.approx(17.5)
+    assert scoring.s_road(1.0, scoring_cfg) == pytest.approx(16.8421, abs=1e-3)
+    assert scoring.s_city(2.0, False, scoring_cfg) == pytest.approx(16.0)
+    assert scoring.s_growth(15, scoring_cfg) == pytest.approx(12.0)
+    assert scoring.s_shape(0.60, scoring_cfg) == pytest.approx(8.0)
+    assert scoring.s_owner(True, 8, scoring_cfg) == pytest.approx(6.0)
+
+
+# --- each sub-score at both thresholds and the midpoint ---------------------
+
+
+@pytest.mark.parametrize(
+    "slope,expected",
+    [(2, 20.0), (10, 0.0), (6, 10.0), (1, 20.0), (12, 0.0)],  # full, zero, mid, clamps
+)
+def test_s_flat(scoring_cfg, slope, expected):
+    assert scoring.s_flat(slope, scoring_cfg) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "dist,expected",
+    [(0.25, 20.0), (5, 0.0), (2.625, 10.0), (0.0, 20.0), (9, 0.0)],
+)
+def test_s_road(scoring_cfg, dist, expected):
+    assert scoring.s_road(dist, scoring_cfg) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "dist,inside,expected",
+    [
+        (1, False, 20.0),   # outside, <= 1 mi -> full
+        (6, False, 0.0),    # outside, 6 mi -> zero
+        (3.5, False, 10.0), # midpoint
+        (0.5, True, 14.0),  # inside -> 0.7 * 20, regardless of distance
+        (10, False, 0.0),   # clamp beyond zero
+    ],
+)
+def test_s_city(scoring_cfg, dist, inside, expected):
+    assert scoring.s_city(dist, inside, scoring_cfg) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "pct,expected",
+    [(25, 20.0), (0, 0.0), (12.5, 10.0), (-5, 0.0), (40, 20.0)],
+)
+def test_s_growth(scoring_cfg, pct, expected):
+    assert scoring.s_growth(pct, scoring_cfg) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "pp,expected",
+    [(0.70, 10.0), (0.20, 0.0), (0.45, 5.0), (0.85, 10.0), (0.05, 0.0)],
+)
+def test_s_shape(scoring_cfg, pp, expected):
+    assert scoring.s_shape(pp, scoring_cfg) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "oos,hold,expected",
+    [
+        (True, None, 6.0),   # out-of-state only (null hold -> 0)
+        (False, 15, 4.0),    # held >= 15 only
+        (True, 15, 10.0),    # both
+        (False, 0, 0.0),     # neither
+        (True, 20, 10.0),    # both (well above hold threshold)
+    ],
+)
+def test_s_owner(scoring_cfg, oos, hold, expected):
+    assert scoring.s_owner(oos, hold, scoring_cfg) == pytest.approx(expected)
+
+
+# --- grade cutoffs ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("score,grade", [(70, "A"), (69.999, "B"), (50, "B"), (49.999, "C"), (0, "C")])
+def test_grade_cutoffs(scoring_cfg, score, grade):
+    assert scoring.grade(score, scoring_cfg) == grade
+
+
+# --- value_suspect + offers (D9) --------------------------------------------
+
+
+def test_value_suspect_and_offers(scoring_cfg):
+    # healthy value -> not suspect, offers are 30% / 40% rounded to whole dollars
+    assert scoring.is_value_suspect(10_000, 150_000, scoring_cfg) is False
+    assert scoring.offers(150_000, False, scoring_cfg) == (45_000, 60_000)
+    # below the per-acre floor -> suspect, no offers
+    assert scoring.is_value_suspect(2_999, 100, scoring_cfg) is True
+    # D9: null/zero mkt_value -> suspect even if value_per_acre is fine
+    assert scoring.is_value_suspect(9_999, 0, scoring_cfg) is True
+    assert scoring.is_value_suspect(9_999, None, scoring_cfg) is True
+    assert scoring.offers(0, True, scoring_cfg) == (None, None)
+
+
+# --- score_all: determinism of rank + rounding headroom ---------------------
+
+
+def _row(prop_id, slope, road, city_d, inside, growth, pp, oos, hold, vpa, mkt, acres):
+    return {
+        "prop_id": prop_id,
+        "mean_slope_pct": slope,
+        "dist_major_road_mi": road,
+        "dist_city_mi": city_d,
+        "inside_city": inside,
+        "tract_growth_pct": growth,
+        "polsby_popper": pp,
+        "out_of_state": oos,
+        "hold_years": hold,
+        "value_per_acre": vpa,
+        "mkt_value": mkt,
+        "gis_acres": acres,
+        "flags": "",
+    }
+
+
+def test_score_all_rank_and_rounding(scoring_cfg):
+    df = pd.DataFrame(
+        [
+            _row("A", 3, 1.0, 2.0, False, 15, 0.60, True, 8, 10_000, 150_000, 40.0),  # 76.34
+            _row("B", 10, 5, 6, False, 0, 0.20, False, 0, 10_000, 150_000, 40.0),      # 0
+            _row("C", 2, 0.25, 1, False, 25, 0.70, True, 20, 100, 0, 40.0),            # 100, suspect
+        ]
+    )
+    scored = scoring.score_all(df, scoring_cfg)
+    # stored sorted by prop_id
+    assert scored["prop_id"].tolist() == ["A", "B", "C"]
+    by_pid = scored.set_index("prop_id")
+    # rank is a column: C (100) = 1, A (76.34) = 2, B (0) = 3
+    assert by_pid.loc["C", "rank"] == 1
+    assert by_pid.loc["A", "rank"] == 2
+    assert by_pid.loc["B", "rank"] == 3
+    # rounding headroom (criterion): |sum(round(s_i,2)) - round(score,2)| <= 0.1
+    subs = ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner"]
+    for _, r in scored.iterrows():
+        drift = abs(sum(round(r[s], 2) for s in subs) - round(r["score"], 2))
+        assert drift <= 0.1
+    # C is value_suspect (zero mkt_value) -> no offers but still ranked #1
+    assert bool(by_pid.loc["C", "value_suspect"]) is True
+    assert pd.isna(by_pid.loc["C", "offer_low"]) and pd.isna(by_pid.loc["C", "offer_high"])
+    assert "value_suspect" in by_pid.loc["C", "flags"]
+    # A is healthy -> offers present
+    assert by_pid.loc["A", "offer_low"] == 45_000
+    assert by_pid.loc["A", "offer_high"] == 60_000

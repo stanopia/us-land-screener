@@ -1,4 +1,154 @@
-"""scoring: six pure sub-score functions (numbers in, number out; no I/O), the
-total, grade, ranking, offers, and flags. (Implemented in M4.)"""
+"""scoring: six pure sub-score functions, total, grade, rank, offers, flags.
+
+Sub-score functions take numbers and return a number (no I/O), so they test
+offline. Each is linear between two config thresholds and clamped to [0, weight].
+Scores are kept full-precision here; the M5 CSV rounds to 2 dp. See M4.
+"""
 
 from __future__ import annotations
+
+import math
+import time
+from pathlib import Path
+
+import pandas as pd
+
+from . import io
+
+
+def _is_missing(x) -> bool:
+    return x is None or (isinstance(x, float) and math.isnan(x))
+
+
+def _linear(x, at_full, at_zero, weight) -> float:
+    """weight at x == at_full, 0 at x == at_zero, linear between, clamped."""
+    if _is_missing(x):
+        return 0.0
+    if at_full == at_zero:
+        return float(weight) if x <= at_full else 0.0
+    t = (x - at_zero) / (at_full - at_zero)
+    return max(0.0, min(1.0, t)) * float(weight)
+
+
+# --- six sub-scores ---------------------------------------------------------
+
+
+def s_flat(slope_pct, cfg) -> float:
+    c = cfg["scoring"]["flat"]
+    return _linear(slope_pct, c["slope_full_pct"], c["slope_zero_pct"], cfg["scoring"]["weights"]["flat"])
+
+
+def s_road(dist_mi, cfg) -> float:
+    c = cfg["scoring"]["road"]
+    return _linear(dist_mi, c["dist_full_mi"], c["dist_zero_mi"], cfg["scoring"]["weights"]["road"])
+
+
+def s_city(dist_mi, inside_city, cfg) -> float:
+    c = cfg["scoring"]["city"]
+    w = cfg["scoring"]["weights"]["city"]
+    if bool(inside_city):
+        return c["inside_factor"] * w  # inside city limits -> 0.7 * full
+    return _linear(dist_mi, c["dist_full_mi"], c["dist_zero_mi"], w)
+
+
+def s_growth(pct, cfg) -> float:
+    c = cfg["scoring"]["growth"]
+    return _linear(pct, c["pct_full"], c["pct_zero"], cfg["scoring"]["weights"]["growth"])
+
+
+def s_shape(polsby_popper, cfg) -> float:
+    c = cfg["scoring"]["shape"]
+    return _linear(polsby_popper, c["pp_full"], c["pp_zero"], cfg["scoring"]["weights"]["shape"])
+
+
+def s_owner(out_of_state, hold_years, cfg) -> float:
+    c = cfg["scoring"]["owner"]
+    pts = 0.0
+    if bool(out_of_state):
+        pts += c["out_of_state_pts"]
+    if not _is_missing(hold_years) and hold_years >= c["hold_years_full"]:
+        pts += c["hold_pts"]  # null/short hold -> 0 for this part
+    return pts
+
+
+# --- grade, value, offers ---------------------------------------------------
+
+
+def grade(score, cfg) -> str:
+    g = cfg["grades"]
+    if score >= g["a_min"]:
+        return "A"
+    if score >= g["b_min"]:
+        return "B"
+    return "C"
+
+
+def is_value_suspect(value_per_acre, mkt_value, cfg) -> bool:
+    if _is_missing(mkt_value) or mkt_value <= 0:  # D9: null/zero mkt_value
+        return True
+    if _is_missing(value_per_acre) or value_per_acre < cfg["value"]["floor_per_acre"]:
+        return True
+    return False
+
+
+def offers(mkt_value, suspect, cfg):
+    """Return (offer_low, offer_high) whole dollars, or (None, None) if suspect."""
+    if suspect:
+        return None, None
+    lo = int(round(cfg["offer"]["low_pct"] * mkt_value))
+    hi = int(round(cfg["offer"]["high_pct"] * mkt_value))
+    return lo, hi
+
+
+def _add_flag(flags: pd.Series, mask, name: str) -> list[str]:
+    out = []
+    for s, add in zip(flags.fillna(""), mask):
+        parts = set(x for x in s.split(";") if x)
+        if add:
+            parts.add(name)
+        out.append(";".join(sorted(parts)))
+    return out
+
+
+# --- scoring the enriched table --------------------------------------------
+
+
+def score_all(g: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    g = g.copy()
+    g["s_flat"] = g["mean_slope_pct"].map(lambda x: s_flat(x, cfg))
+    g["s_road"] = g["dist_major_road_mi"].map(lambda x: s_road(x, cfg))
+    g["s_city"] = [s_city(d, ic, cfg) for d, ic in zip(g["dist_city_mi"], g["inside_city"])]
+    g["s_growth"] = g["tract_growth_pct"].map(lambda x: s_growth(x, cfg))
+    g["s_shape"] = g["polsby_popper"].map(lambda x: s_shape(x, cfg))
+    g["s_owner"] = [s_owner(o, h, cfg) for o, h in zip(g["out_of_state"], g["hold_years"])]
+    g["score"] = g[["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner"]].sum(axis=1)
+    g["grade"] = g["score"].map(lambda s: grade(s, cfg))
+
+    suspect = [is_value_suspect(v, m, cfg) for v, m in zip(g["value_per_acre"], g["mkt_value"])]
+    g["value_suspect"] = suspect
+    g["flags"] = _add_flag(g["flags"], suspect, "value_suspect")
+    lo_hi = [offers(m, s, cfg) for m, s in zip(g["mkt_value"], suspect)]
+    g["offer_low"] = pd.array([x[0] for x in lo_hi], dtype="Int64")
+    g["offer_high"] = pd.array([x[1] for x in lo_hi], dtype="Int64")
+
+    # rank: full-precision score desc, gis_acres desc, prop_id asc
+    g = g.sort_values(
+        ["score", "gis_acres", "prop_id"], ascending=[False, False, True], kind="stable"
+    ).reset_index(drop=True)
+    g["rank"] = range(1, len(g) + 1)
+    # store sorted by prop_id (rank travels as a column)
+    return g.sort_values("prop_id", kind="stable").reset_index(drop=True)
+
+
+def run_score(cfg: dict, root: Path) -> tuple[dict, float]:
+    t0 = time.perf_counter()
+    g = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["enriched"]))
+    g = score_all(g, cfg)
+    io.write_geoparquet(g, io.resolve_path(root, cfg["interim"]["scored"]))
+    counts = g["grade"].value_counts().to_dict()
+    stats = {
+        "n": len(g),
+        "grades": {k: int(counts.get(k, 0)) for k in ("A", "B", "C")},
+        "value_suspect": int(g["value_suspect"].sum()),
+    }
+    return stats, time.perf_counter() - t0

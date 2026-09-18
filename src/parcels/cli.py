@@ -12,7 +12,7 @@ from typing import Annotated
 
 import typer
 
-from parcels import checkdata, filters
+from parcels import checkdata, filters, scoring
 from parcels import enrich as enrich_mod
 from parcels import profile as profile_mod
 from parcels.config import find_config, load_config
@@ -100,7 +100,14 @@ def enrich() -> None:
 @app.command("score")
 def score() -> None:
     """Six sub-scores, total, grade, rank, offers, and flags. (M4)"""
-    _stub("score", "M4")
+    cfg, root = _load()
+    stats, dt = scoring.run_score(cfg, root)
+    g = stats["grades"]
+    typer.echo(
+        f"scored {stats['n']} parcels | A={g['A']} B={g['B']} C={g['C']} "
+        f"| value_suspect={stats['value_suspect']}"
+    )
+    typer.echo(f"score: {dt:.1f}s")
 
 
 @app.command("export")
