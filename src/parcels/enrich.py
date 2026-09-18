@@ -1,4 +1,236 @@
-"""enrich (survivors only): slope, distance to major road and city, inside_city,
-tract growth, Polsby-Popper, owner signal, value_per_acre. (Implemented in M3.)"""
+"""enrich (survivors only): mean slope, distance to nearest major road and city,
+inside_city, tract growth (ACS), Polsby-Popper, owner signal, value_per_acre.
+
+All vector work is in the working CRS (EPSG:32138). Slope is computed on the DEM
+in its native geographic CRS with pixel spacing converted to meters (the SPEC's
+"otherwise handle the units correctly" option), then sampled per parcel. The only
+network access is acs.get_growth (cached); after the cache exists there is none.
+See M3.
+"""
 
 from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+
+from . import acs, io
+
+M_PER_MILE = 1609.344
+M_PER_DEG = 111320.0  # meters per degree of latitude (spherical approximation)
+
+
+# --- slope ------------------------------------------------------------------
+
+
+def compute_slope_pct(survivors: gpd.GeoDataFrame, dem_paths: list[Path], working_crs) -> pd.Series:
+    """Mean slope percent per parcel.
+
+    Crops the DEM tile(s) to the parcels' bbox, computes slope in the DEM's native
+    geographic CRS using pixel spacings converted to meters (dx scaled by cos(lat)),
+    then takes the mean over each parcel via zonal stats. Handles 1..n tiles.
+    """
+    import rasterio
+    from rasterio.merge import merge as rio_merge
+    from rasterstats import zonal_stats
+    from shapely.geometry import box as shp_box
+
+    minx, miny, maxx, maxy = survivors.total_bounds
+    buf = 1000.0  # meters
+    bbox = shp_box(minx - buf, miny - buf, maxx + buf, maxy + buf)
+
+    datasets = [rasterio.open(p) for p in dem_paths]
+    dem_crs = datasets[0].crs
+    dem_nodata = datasets[0].nodata
+    bbox_dem = gpd.GeoSeries([bbox], crs=working_crs).to_crs(dem_crs).total_bounds
+    mosaic, transform = rio_merge(datasets, bounds=tuple(bbox_dem))
+    for d in datasets:
+        d.close()
+
+    elev = mosaic[0].astype("float32")
+    if dem_nodata is not None:
+        elev[elev == dem_nodata] = np.nan
+
+    lat_mid = (bbox_dem[1] + bbox_dem[3]) / 2.0
+    dy = abs(transform.e) * M_PER_DEG
+    dx = abs(transform.a) * M_PER_DEG * np.cos(np.radians(lat_mid))
+    gy, gx = np.gradient(elev, dy, dx)  # axis0 = rows (N-S), axis1 = cols (E-W)
+    slope_pct = np.sqrt(gx**2 + gy**2) * 100.0
+    slope_pct = np.where(np.isfinite(slope_pct), slope_pct, -9999.0).astype("float32")
+
+    surv_dem = survivors.to_crs(dem_crs)
+    zs = zonal_stats(surv_dem, slope_pct, affine=transform, stats=["mean"], nodata=-9999.0)
+    vals = [z["mean"] if z["mean"] is not None else np.nan for z in zs]
+    return pd.Series(vals, index=survivors.index, dtype="float64")
+
+
+# --- distances --------------------------------------------------------------
+
+
+def nearest_distance_and_name(
+    survivors: gpd.GeoDataFrame, targets: gpd.GeoDataFrame, name_field: str | None
+) -> tuple[pd.Series, pd.Series | None]:
+    """Distance (miles) from each parcel to the nearest target, plus its name."""
+    geom = survivors.geometry.name
+    if len(targets) == 0:
+        na = pd.Series(np.nan, index=survivors.index)
+        return na, (pd.Series(None, index=survivors.index) if name_field else None)
+    cols = [targets.geometry.name] + ([name_field] if name_field else [])
+    joined = gpd.sjoin_nearest(survivors[[geom]], targets[cols], how="left", distance_col="_dist")
+    joined = joined[~joined.index.duplicated(keep="first")]
+    dist_mi = (joined["_dist"] / M_PER_MILE).reindex(survivors.index)
+    name = joined[name_field].reindex(survivors.index) if name_field else None
+    return dist_mi, name
+
+
+def inside_city_mask(survivors: gpd.GeoDataFrame, places: gpd.GeoDataFrame) -> pd.Series:
+    """True where the parcel's representative point falls within a place (D6)."""
+    if len(places) == 0:
+        return pd.Series(False, index=survivors.index)
+    rp = gpd.GeoDataFrame(geometry=survivors.geometry.representative_point(), crs=survivors.crs)
+    inside = gpd.sjoin(rp, places[[places.geometry.name]], how="inner", predicate="within")
+    return pd.Series(survivors.index.isin(inside.index.unique()), index=survivors.index)
+
+
+# --- shape ------------------------------------------------------------------
+
+
+def polsby_popper(survivors: gpd.GeoDataFrame) -> pd.Series:
+    """4*pi*Area / Perimeter^2 (1 = perfect circle, ~0 = sliver)."""
+    area = survivors.geometry.area
+    perim = survivors.geometry.length
+    pp = (4.0 * np.pi * area) / (perim**2)
+    return pp.replace([np.inf, -np.inf], np.nan)
+
+
+# --- tract growth -----------------------------------------------------------
+
+
+def assign_tract(
+    survivors: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, geoid_field: str
+) -> pd.Series:
+    rp = gpd.GeoDataFrame(geometry=survivors.geometry.representative_point(), crs=survivors.crs)
+    tj = gpd.sjoin(rp, tracts[[geoid_field, tracts.geometry.name]], how="left", predicate="within")
+    tj = tj[~tj.index.duplicated(keep="first")]
+    return tj[geoid_field].reindex(survivors.index)
+
+
+def growth_series(tract_geoid: pd.Series, base: dict, current: dict) -> tuple[pd.Series, pd.Series]:
+    """Return (tract_growth_pct, tract_no_base_mask). D8: 0/null base -> 0 + flag."""
+    pct = []
+    no_base = []
+    for g in tract_geoid:
+        b = base.get(g)
+        c = current.get(g)
+        if b is None or b == 0 or c is None:
+            pct.append(0.0)
+            no_base.append(True)
+        else:
+            pct.append((c - b) / b * 100.0)
+            no_base.append(False)
+    idx = tract_geoid.index
+    return pd.Series(pct, index=idx), pd.Series(no_base, index=idx)
+
+
+# --- owner signal -----------------------------------------------------------
+
+
+def owner_signal(
+    df: gpd.GeoDataFrame, cfg: dict
+) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
+    """Return (out_of_state, hold_years, no_mail_state_mask, no_acq_date_mask)."""
+    mail = df["mail_state"].astype("string").str.strip().str.upper()
+    mail_blank = (mail.isna() | mail.eq("")).fillna(True)
+    out_of_state = (~mail_blank) & (mail != "TX")
+
+    if not cfg["owner"]["date_acq_usable"]:  # D13
+        hold_years = pd.Series(0, index=df.index, dtype="int64")
+        no_acq = pd.Series(True, index=df.index)
+    else:  # kept for structure; not used while date_acq_usable is false
+        hold_years = pd.Series(0, index=df.index, dtype="int64")
+        no_acq = pd.Series(False, index=df.index)
+    return out_of_state, hold_years, mail_blank, no_acq
+
+
+# --- flags ------------------------------------------------------------------
+
+
+def merge_flags(existing: pd.Series, additions: list[tuple[pd.Series, str]]) -> list[str]:
+    sets = [set(x for x in s.split(";") if x) for s in existing.fillna("")]
+    for mask, name in additions:
+        m = mask.reindex(existing.index).fillna(False).to_numpy()
+        for i, add in enumerate(m):
+            if add:
+                sets[i].add(name)
+    return [";".join(sorted(s)) for s in sets]
+
+
+# --- orchestration ----------------------------------------------------------
+
+
+def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
+    t0 = time.perf_counter()
+    working = cfg["crs"]["working"]
+    filt = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["filtered"]))
+    surv = filt[~filt["excluded"]].copy()
+
+    # slope
+    dem_dir = io.resolve_path(root, cfg["raw"]["dem"]["dir"])
+    dem_paths = io.discover(dem_dir, cfg["raw"]["dem"]["glob"])
+    surv["mean_slope_pct"] = compute_slope_pct(surv, dem_paths, working)
+
+    # major road distance + name
+    roads = io.load_vector("roads", cfg["raw"]["roads"], root, to_crs=working)
+    mr = cfg["enrich"]["major_road"]
+    major = roads[roads[mr["prefix_field"]].isin(mr["prefixes"])]
+    d_mi, road_name = nearest_distance_and_name(surv, major, mr["name_field"])
+    surv["dist_major_road_mi"] = d_mi
+    surv["nearest_major_road"] = road_name
+
+    # city distance + name + inside_city
+    places = io.load_vector("tiger_places", cfg["raw"]["tiger_places"], root, to_crs=working)
+    pc = cfg["enrich"]["places"]
+    if pc.get("exclude_cdp"):
+        places = places[places["LSAD"] != pc["cdp_lsad"]]
+    dc_mi, city_name = nearest_distance_and_name(surv, places, pc["name_field"])
+    surv["dist_city_mi"] = dc_mi
+    surv["nearest_city"] = city_name
+    surv["inside_city"] = inside_city_mask(surv, places)
+
+    # tract + growth (the only network call, cached)
+    tracts = io.load_vector("tiger_tracts", cfg["raw"]["tiger_tracts"], root, to_crs=working)
+    geoid_field = cfg["enrich"]["tracts"]["geoid_field"]
+    surv["tract_geoid"] = assign_tract(surv, tracts, geoid_field)
+    base, current, base_v, cur_v = acs.get_growth(cfg, root)
+    surv["tract_growth_pct"], tract_no_base = growth_series(surv["tract_geoid"], base, current)
+
+    # shape
+    surv["polsby_popper"] = polsby_popper(surv)
+
+    # owner signal
+    out_of_state, hold_years, no_mail, no_acq = owner_signal(surv, cfg)
+    surv["out_of_state"] = out_of_state
+    surv["hold_years"] = hold_years
+
+    # value per acre
+    surv["value_per_acre"] = surv["mkt_value"] / surv["gis_acres"]
+
+    # flags (append to imp_zero_fallback set in M2)
+    surv["flags"] = merge_flags(
+        surv["flags"],
+        [(no_acq, "no_acq_date"), (no_mail, "no_mail_state"), (tract_no_base, "tract_no_base")],
+    )
+
+    surv = surv.sort_values("prop_id", kind="stable").reset_index(drop=True)
+    io.write_geoparquet(surv, io.resolve_path(root, cfg["interim"]["enriched"]))
+
+    stats = {
+        "n": len(surv),
+        "acs_base_vintage": base_v,
+        "acs_current_vintage": cur_v,
+        "tract_no_base": int(tract_no_base.sum()),
+    }
+    return stats, time.perf_counter() - t0

@@ -168,24 +168,31 @@ enrich:
     name_field: HWY             # route designation for nearest_major_road (e.g. US0175)
   places:
     exclude_cdp: true           # exclude CDPs from TIGER places (keep incorporated)
+    cdp_lsad: "57"              # TIGER LSAD code for a Census Designated Place
+    name_field: NAME            # place name column (nearest_city)
+  tracts:
+    geoid_field: GEOID          # 2020 tract GEOID (11 digits), joined to ACS
   # D6 (resolved 2026-09-17): measure distances from the parcel BOUNDARY (nearest
   # edge); inside_city is true when the representative point is within a place.
   distance_from: boundary           # boundary | representative_point
   inside_city_rule: rep_point_within  # rep_point_within | any_intersection
 
 # --- Census ACS (the only network call, in acs.py) -------------------------
+# D2/CUT #3 (2026-09-17): the keyless ACS API now requires a key for every query,
+# so acs.py downloads the official, keyless table-based Summary File instead. That
+# format starts at 2021 (no 2020 5-year), so the growth base is 2021, not the
+# SPEC's 2020. Set CENSUS_API_KEY and switch back to the API for the true 2020 base.
 acs:
-  base_url: https://api.census.gov/data
+  summary_file_base: https://www2.census.gov/programs-surveys/acs/summary_file
+  base_url: https://api.census.gov/data      # keyed API path (unused under cut #3)
   dataset: acs/acs5              # ACS 5-year
-  variable: B01003_001E          # total population
-  vintage_base: 2020
-  vintage_current: 2024          # if 2024 5-yr is not on the API, use latest available (log it)
+  variable: B01003_001E          # total population -> table b01003, column B01003_E001
+  vintage_base: 2021             # earliest available in the keyless table-based SF (2020 absent)
+  vintage_current: 2024          # latest available; acs.py falls back downward if absent
   state_fips: "48"
   county_fips: "257"
-  cache_dir: data/interim        # acs_<vintage>.json
-  # D2 (resolved 2026-09-17): keyless by default; if this env var is set, send it
-  # as the API key (the ACS API allows keyless for our handful of calls).
-  api_key_env: CENSUS_API_KEY
+  cache_dir: data/interim        # acs_<vintage>.json (cached county tracts)
+  api_key_env: CENSUS_API_KEY    # only used if you switch back to the keyed API
   # D8 (resolved 2026-09-17): if a tract's base-year population is 0/null, score
   # growth = 0 and set a flag (see flags: tract_no_base).
   zero_base_rule: zero_with_flag

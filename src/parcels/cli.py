@@ -13,6 +13,7 @@ from typing import Annotated
 import typer
 
 from parcels import checkdata, filters
+from parcels import enrich as enrich_mod
 from parcels import profile as profile_mod
 from parcels.config import find_config, load_config
 
@@ -87,7 +88,13 @@ def filter_cmd() -> None:
 @app.command("enrich")
 def enrich() -> None:
     """Slope, distances, tract growth, shape, owner signal (survivors). (M3)"""
-    _stub("enrich", "M3")
+    cfg, root = _load()
+    stats, dt = enrich_mod.run_enrich(cfg, root)
+    typer.echo(
+        f"enriched {stats['n']} survivors | ACS 5-yr {stats['acs_base_vintage']}->"
+        f"{stats['acs_current_vintage']} | tract_no_base={stats['tract_no_base']}"
+    )
+    typer.echo(f"enrich: {dt:.1f}s")
 
 
 @app.command("score")
