@@ -248,7 +248,7 @@ def dedupe_polygons(
     g = gdf.copy()
     g["_wkb"] = g.geometry.to_wkb()
     if not bool(g["_wkb"].duplicated(keep=False).any()):
-        return gdf
+        return gdf.copy()  # uniform: callers always get a frame they own
     attr_cols = [c for c in g.columns if c not in (g.geometry.name, "_wkb")]
     g["_nonnull"] = g[attr_cols].notna().sum(axis=1)
     sort_cols: list[str] = ["_wkb"]

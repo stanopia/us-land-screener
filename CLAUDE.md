@@ -39,7 +39,8 @@ demo, not a product: no server, database, users, or schedule.
   `prop_id` **asc** (the last key only so ties are stable).
 - CSV sub-scores and total are written to 2 decimals; the six sub-scores sum to
   the total within 0.1.
-- `flags` is a sorted list joined with `;`.
+- `flags` is a sorted list joined with `;`. Always access the column as
+  `df['flags']`, never `df.flags` (that returns pandas' `Flags` object).
 - CSV column names are the DATA MODEL field names.
 
 ### Files
