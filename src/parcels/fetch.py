@@ -23,6 +23,7 @@ import zipfile
 from pathlib import Path
 
 import geopandas as gpd
+import pyogrio
 import requests
 from shapely.geometry import box
 
@@ -186,9 +187,17 @@ def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple
     out_dir = io.resolve_path(root, cfg["raw"][source_key]["dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
     out_shp = out_dir / f"{fc['out_name']}.shp"
-    if len(gdf) == 0:  # keep a valid, empty layer so downstream stages see "no features"
-        gdf = gpd.GeoDataFrame({c: [] for c in fc["out_fields"]}, geometry=[], crs="EPSG:4326")
-    gdf.to_file(out_shp)
+    if len(gdf) == 0:
+        # A zero-feature GeoDataFrame has no inferable geometry type, so gdf.to_file
+        # raises. Write a valid empty layer with the configured type (e.g. a dry
+        # county with no SFHA polygons) so downstream stages see "no features".
+        empty = gpd.GeoDataFrame(
+            {c: [] for c in fc["out_fields"]},
+            geometry=gpd.GeoSeries([], crs="EPSG:4326"),
+        )
+        pyogrio.write_dataframe(empty, out_shp, geometry_type=fc["geometry_type"])
+    else:
+        gdf.to_file(out_shp)
     return len(gdf), str(out_shp)
 
 

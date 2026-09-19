@@ -5,6 +5,10 @@ stands in for requests, so this runs under the conftest network block.
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import geopandas as gpd
+import pyogrio
 import pytest
 import requests
 
@@ -111,3 +115,28 @@ def test_arcgis_fetch_empty_result():
     sess = _Session([], fail_above=1000)
     gdf = fetch.arcgis_fetch(sess, "http://x/query", (0, 0, 1, 1), ["SFHA_TF"], chunk=8, timeout=5)
     assert len(gdf) == 0 and "SFHA_TF" in gdf.columns
+
+
+def test_fetch_arcgis_writes_valid_empty_layer(tmp_path):
+    """A county with no features in bbox (e.g. no SFHA polygons in a dry county)
+    must still write a readable, zero-row shapefile of the configured geometry
+    type — pyogrio cannot infer a type from an empty frame, so this would crash
+    without the geometry_type fallback, breaking the whole fetch."""
+    cfg = {
+        "fetch": {
+            "arcgis_chunk": 8,
+            "nfhl": {
+                "query_url": "http://x/query",
+                "out_fields": ["SFHA_TF"],
+                "out_name": "S_Fld_Haz_Ar",
+                "geometry_type": "Polygon",
+            },
+        },
+        "raw": {"nfhl": {"dir": "data/raw/48257/nfhl"}},
+    }
+    sess = _Session([], fail_above=1000)
+    count, path = fetch._fetch_arcgis(sess, cfg, tmp_path, "48257", "nfhl", (0, 0, 1, 1), timeout=5)
+    assert count == 0
+    assert Path(path).exists()
+    assert len(gpd.read_file(path)) == 0  # reads back as a valid empty layer
+    assert pyogrio.read_info(path)["geometry_type"] == "Polygon"

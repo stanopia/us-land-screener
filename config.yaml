@@ -187,10 +187,12 @@ fetch:
     query_url: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query"
     out_fields: [SFHA_TF]
     out_name: S_Fld_Haz_Ar      # shapefile stem; matches raw.nfhl.layer
+    geometry_type: Polygon      # for writing a valid empty layer (dry counties)
   roads:                        # TxDOT Roadway Inventory (statewide, layer 0)
     query_url: "https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Roadway_Inventory/FeatureServer/0/query"
     out_fields: [HSYS, HWY]
     out_name: roads
+    geometry_type: LineString
   dem:                          # USGS 3DEP 1/3 arc-second tiles (1x1 degree)
     url_template: "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n{n:02d}w{w:03d}/USGS_13_n{n:02d}w{w:03d}.tif"
     cache_dir: data/cache/dem   # shared across counties (hard-linked into each county dir)

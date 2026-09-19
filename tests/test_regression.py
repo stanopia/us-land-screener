@@ -4,11 +4,16 @@ top50.csv byte-for-byte (baseline hash captured before the county refactor).
 Runs in-process (ACS from cache -> no socket) and skips where the Kaufman raw
 data / ACS cache aren't present, so it exercises the real pipeline on the
 analyst's machine and no-ops in CI or a fresh clone.
+
+This test *recomputes and overwrites* Kaufman's interim/out files, so it is
+opt-in: set PARCELS_REGRESSION=1 to run it (see the README test line). The
+default `pytest` run stays fast and side-effect-free.
 """
 
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 
 import pytest
@@ -22,6 +27,8 @@ FIPS = "48257"
 
 
 def test_kaufman_top50_byte_identical():
+    if os.environ.get("PARCELS_REGRESSION") != "1":
+        pytest.skip("set PARCELS_REGRESSION=1 to run the Kaufman regression (rewrites out/48257)")
     raw = REPO / f"data/raw/{FIPS}/parcels"
     acs = REPO / f"data/interim/{FIPS}/acs_2021.json"
     if not (raw.is_dir() and any(raw.iterdir()) and acs.exists()):

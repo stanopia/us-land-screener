@@ -18,8 +18,13 @@ summary.
 ```bash
 uv sync                       # create the venv and install deps (Python 3.12)
 uv run parcels --help         # list the seven commands
-uv run pytest -q              # run the test suite (networking blocked)
+uv run pytest -q              # run the test suite (networking blocked, no side effects)
+PARCELS_REGRESSION=1 uv run pytest -q tests/test_regression.py   # Kaufman byte-identical gate*
 ```
+
+\* The regression test recomputes and overwrites `data/interim/48257/` and
+`out/48257/top50.csv`, so it is opt-in behind `PARCELS_REGRESSION=1`; the default
+`pytest` run leaves your outputs untouched.
 
 Pipeline commands (each takes `--county <fips>`; default `48257`):
 
