@@ -231,6 +231,11 @@ scoring:
     dist_zero_mi: 6             # 0 at 6 mi
     inside_factor: 0.7          # inside city limits -> 0.7 * full
   growth:
+    # D15 (resolved 2026-09-18, Stan chose (a)): the keyless Summary File has no
+    # 2020 5-year table, so growth is measured over a 3-year window (2021->2024),
+    # not the SPEC's 4-year (2020->2024). pct_full is LEFT at 25 unchanged — the
+    # growth factor is intentionally a bit harder for this demo. Outputs footnote
+    # the actual ACS window. (Set CENSUS_API_KEY for the true 2020 base.)
     pct_zero: 0                 # <= 0% -> 0
     pct_full: 25                # >= 25% -> full
   shape:

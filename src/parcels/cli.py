@@ -12,7 +12,7 @@ from typing import Annotated
 
 import typer
 
-from parcels import checkdata, filters, scoring
+from parcels import checkdata, export_csv, filters, io, scoring, summary
 from parcels import enrich as enrich_mod
 from parcels import profile as profile_mod
 from parcels.config import find_config, load_config
@@ -112,14 +112,61 @@ def score() -> None:
 
 @app.command("export")
 def export() -> None:
-    """Write the top-50 CSV, run summary, map, and one-page PDF. (M5-M7)"""
-    _stub("export", "M5-M7")
+    """Write the top-50 CSV and run summary (map + PDF added in M6-M7). (M5)"""
+    cfg, root = _load()
+    scored_path = io.resolve_path(root, cfg["interim"]["scored"])
+    if not scored_path.exists():
+        typer.echo(f"no scored data at {scored_path}; run `parcels score` first", err=True)
+        raise typer.Exit(code=2)
+    csv_path, n = export_csv.run_export_csv(cfg, root)
+    typer.echo(f"wrote {csv_path} ({n} rows)")
+    sum_path, s = summary.run_summary(cfg, root)
+    typer.echo(summary.format_summary(s))
+    typer.echo(f"wrote {sum_path}")
 
 
 @app.command("run")
-def run() -> None:
-    """Execute every stage in order. (M5)"""
-    _stub("run", "M5")
+def run(
+    fresh: Annotated[
+        bool, typer.Option("--fresh", help="ignore interim cache and recompute every stage")
+    ] = False,
+) -> None:
+    """Execute every stage in order, reusing interim parquet unless --fresh. (M5)"""
+    cfg, root = _load()
+    reuse = cfg["run"]["reuse_interim"] and not fresh
+
+    def have(*keys: str) -> bool:
+        return all(io.resolve_path(root, cfg["interim"][k]).exists() for k in keys)
+
+    # Once any stage recomputes, every downstream stage must too, or it would
+    # reuse an interim built from now-stale upstream output (a silent default).
+    recompute = not reuse
+    if recompute or not have("filtered", "funnel"):
+        filters.run_filter(cfg, root)
+        recompute = True
+        typer.echo("filter: computed")
+    else:
+        typer.echo("filter: reused interim")
+
+    if recompute or not have("enriched"):
+        enrich_mod.run_enrich(cfg, root)
+        recompute = True
+        typer.echo("enrich: computed")
+    else:
+        typer.echo("enrich: reused interim")
+
+    if recompute or not have("scored"):
+        scoring.run_score(cfg, root)
+        recompute = True
+        typer.echo("score: computed")
+    else:
+        typer.echo("score: reused interim")
+
+    csv_path, n = export_csv.run_export_csv(cfg, root)
+    typer.echo(f"wrote {csv_path} ({n} rows)")
+    sum_path, s = summary.run_summary(cfg, root)
+    typer.echo(summary.format_summary(s))
+    typer.echo(f"wrote {sum_path}")
 
 
 if __name__ == "__main__":

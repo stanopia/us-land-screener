@@ -1,4 +1,77 @@
-"""summary: write out/run_summary.json (funnel stages + scored + grade counts +
-tax_year) and echo it to the console. (Implemented in M5.)"""
+"""summary: write out/run_summary.json and echo it.
+
+The summary carries the M2 funnel stages (so criterion 4's reconcile check runs
+against the JSON), the scored count, the count per grade (which sums to scored),
+the dataset tax_year, and the ACS growth window used. See M5.
+"""
 
 from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from . import io
+
+
+def build_summary(cfg: dict, root: Path) -> dict:
+    funnel = json.loads(io.resolve_path(root, cfg["interim"]["funnel"]).read_text())
+    scored = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["scored"]))
+    counts = scored["grade"].value_counts().to_dict()
+    grades = {k: int(counts.get(k, 0)) for k in ("A", "B", "C")}
+    tax_year = int(scored["tax_year"].iloc[0]) if len(scored) else None
+
+    acs_window = None
+    base = io.resolve_path(root, cfg["acs"]["cache_dir"])
+    vintages = sorted(int(p.stem.split("_")[1]) for p in base.glob("acs_*.json"))
+    if vintages:
+        acs_window = {"base": vintages[0], "current": vintages[-1]}
+
+    # notes travel to outputs (this JSON now, the M7 PDF footer later) so uniform
+    # flags and the shortened ACS window are explained rather than read as anomalies.
+    notes = [
+        "no_acq_date flags every parcel by design: the StratMap source carries a "
+        "constant snapshot acquisition date (D13), so the hold component is 0 for all."
+    ]
+    if acs_window and acs_window["base"] != 2020:
+        span = acs_window["current"] - acs_window["base"]
+        notes.append(
+            f"tract_growth_pct spans a {span}-year ACS window "
+            f"({acs_window['base']}->{acs_window['current']}), not the SPEC's 4-year; "
+            "the growth threshold is unchanged (D15)."
+        )
+
+    return {
+        "county": cfg["project"]["county_name"],
+        "tax_year": tax_year,
+        "funnel": funnel,
+        "scored": int(len(scored)),
+        "grades": grades,
+        "value_suspect": int(scored["value_suspect"].sum()),
+        "acs_growth_window": acs_window,
+        "notes": notes,
+    }
+
+
+def format_summary(s: dict) -> str:
+    lines = [
+        f"run summary — {s['county']} (tax year {s['tax_year']})",
+        "funnel:",
+    ]
+    for st in s["funnel"]:
+        lines.append(f"  {st['stage']:14s} remaining={st['remaining']:>7}  removed={st['removed']:>7}")
+    g = s["grades"]
+    lines.append(f"scored={s['scored']}  A={g['A']} B={g['B']} C={g['C']}  value_suspect={s['value_suspect']}")
+    if s["acs_growth_window"]:
+        w = s["acs_growth_window"]
+        lines.append(f"ACS growth window: {w['base']} -> {w['current']} (5-year)")
+    for note in s.get("notes", []):
+        lines.append(f"note: {note}")
+    return "\n".join(lines)
+
+
+def run_summary(cfg: dict, root: Path) -> tuple[Path, dict]:
+    s = build_summary(cfg, root)
+    path = io.resolve_path(root, cfg["output"]["run_summary"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(s, indent=2))
+    return path, s
