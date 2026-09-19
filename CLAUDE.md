@@ -123,3 +123,11 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   family_token`): split `stat_land_use` on comma; a bare-letter code (E) matches
   its sub-categories (E/E1/E2/E4/E10…), a letter+digit code (C1/D1/D2) matches
   exactly. Blank land-use → the `imp_value == 0` fallback. C1 = 0 in Kaufman.
+
+### Decision from M3 (resolved 2026-09-18, Stan chose (a))
+
+- **D15** the keyless ACS Summary File has no 2020 5-year table, so tract growth
+  is a **3-year** window (2021→2024), not the SPEC's 4-year. `scoring.growth.pct_full`
+  is **left at 25** unchanged — growth is intentionally a bit harder for this demo;
+  outputs footnote the actual window (`run_summary.json` `notes`, and the M7 PDF).
+  Set `CENSUS_API_KEY` and switch back to the keyed API for the true 2020 base.
