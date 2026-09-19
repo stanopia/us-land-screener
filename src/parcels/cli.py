@@ -1,8 +1,9 @@
 """Typer command-line interface for the parcels screener.
 
-Seven commands mirror the pipeline stages. In M0 they are stubs that print a
-message and exit non-zero (2), so a stub is never mistaken for a completed
-stage. Each command is filled in during its milestone.
+Commands mirror the pipeline stages plus `fetch` (programmatic data acquisition).
+Every command takes `--county <fips>`; the active county is resolved from that
+flag (or config `project.default_fips`) and all raw/interim/output paths are
+namespaced under that county, so counties coexist.
 """
 
 from __future__ import annotations
@@ -14,37 +15,68 @@ import typer
 
 from parcels import checkdata, export_csv, export_map, export_pdf, filters, io, scoring, summary
 from parcels import enrich as enrich_mod
+from parcels import fetch as fetch_mod
 from parcels import profile as profile_mod
-from parcels.config import find_config, load_config
+from parcels.config import find_config, load_config, resolve_county
 
 app = typer.Typer(
     name="parcels",
-    help="Kaufman County, TX raw-land screening demo.",
+    help="Config-driven raw-land screening for Texas counties.",
     no_args_is_help=True,
     add_completion=False,
 )
 
+CountyOpt = Annotated[
+    str | None,
+    typer.Option("--county", help="5-digit county FIPS (default: config project.default_fips)"),
+]
 
-def _stub(cmd: str, milestone: str) -> None:
-    """Print a not-implemented notice and exit non-zero."""
-    typer.echo(f"{cmd}: not implemented until {milestone}", err=True)
-    raise typer.Exit(code=2)
 
-
-def _load() -> tuple[dict, Path]:
-    """Load config and return (cfg, repo_root). Raw paths resolve against root."""
+def _load(county: str | None = None) -> tuple[dict, Path, str]:
+    """Load config, resolve the active county, and return (cfg, repo_root, fips)."""
     try:
         cfg_path = find_config()
     except FileNotFoundError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(code=2)
-    return load_config(cfg_path), cfg_path.parent
+    root = cfg_path.parent
+    try:
+        cfg, fips = resolve_county(load_config(cfg_path), county, root=root)
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(code=2)
+    return cfg, root, fips
+
+
+def _raw_present(cfg: dict, root: Path) -> bool:
+    """True if the parcels raw dir for the active county holds at least one file."""
+    d = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
+    return d.is_dir() and any(d.iterdir())
+
+
+@app.command("fetch")
+def fetch_cmd(
+    county: CountyOpt = None,
+    force: Annotated[
+        bool, typer.Option("--force", help="re-download even if raw files already exist")
+    ] = False,
+) -> None:
+    """Download every raw source for a county into data/raw/<fips>/. (network)"""
+    cfg, root, fips = _load(county)
+    stats = fetch_mod.run_fetch(cfg, root, fips, force=force)
+    for s in stats["sources"]:
+        typer.echo(f"  {s['name']:14s} {s['status']:9s} {s.get('detail', '')}")
+    typer.echo(
+        f"fetch {fips} ({stats['county_name']}): {stats['ok']}/{stats['total']} sources "
+        f"-> {stats['raw_dir']}"
+    )
+    raise typer.Exit(code=0 if stats["ok"] == stats["total"] else 1)
 
 
 @app.command("check-data")
-def check_data() -> None:
+def check_data(county: CountyOpt = None) -> None:
     """Verify every configured raw source exists, loads, and has a CRS. (M1)"""
-    cfg, root = _load()
+    cfg, root, _ = _load(county)
     results = checkdata.check_all(cfg, root)
     typer.echo(checkdata.format_report(results, root, cfg_path=find_config()))
     raise typer.Exit(code=0 if all(r.ok for r in results) else 1)
@@ -52,6 +84,7 @@ def check_data() -> None:
 
 @app.command("profile")
 def profile(
+    county: CountyOpt = None,
     source: Annotated[
         str | None, typer.Option("--source", help="raw vector source (default: profile.source)")
     ] = None,
@@ -63,16 +96,16 @@ def profile(
     ] = False,
 ) -> None:
     """Report parcel count, dataset vintage, and per-field null rates. (M1)"""
-    cfg, root = _load()
+    cfg, root, _ = _load(county)
     code, text = profile_mod.run_profile(cfg, root, source=source, rows=rows, schema=schema)
     typer.echo(text)
     raise typer.Exit(code=code)
 
 
 @app.command("filter")
-def filter_cmd() -> None:
+def filter_cmd(county: CountyOpt = None) -> None:
     """Clean, use/acreage filter, hard exclusions, and funnel. (M2)"""
-    cfg, root = _load()
+    cfg, root, _ = _load(county)
     funnel, stats, dt = filters.run_filter(cfg, root)
     typer.echo(
         f"clean: {stats['n_clean']} parcels "
@@ -86,9 +119,9 @@ def filter_cmd() -> None:
 
 
 @app.command("enrich")
-def enrich() -> None:
+def enrich(county: CountyOpt = None) -> None:
     """Slope, distances, tract growth, shape, owner signal (survivors). (M3)"""
-    cfg, root = _load()
+    cfg, root, _ = _load(county)
     stats, dt = enrich_mod.run_enrich(cfg, root)
     typer.echo(
         f"enriched {stats['n']} survivors | ACS 5-yr {stats['acs_base_vintage']}->"
@@ -98,9 +131,9 @@ def enrich() -> None:
 
 
 @app.command("score")
-def score() -> None:
+def score(county: CountyOpt = None) -> None:
     """Six sub-scores, total, grade, rank, offers, and flags. (M4)"""
-    cfg, root = _load()
+    cfg, root, _ = _load(county)
     stats, dt = scoring.run_score(cfg, root)
     g = stats["grades"]
     typer.echo(
@@ -133,9 +166,9 @@ def _export_all(cfg: dict, root: Path) -> None:
 
 
 @app.command("export")
-def export() -> None:
+def export(county: CountyOpt = None) -> None:
     """Write the top-50 CSV, Folium map, one-page PDF, and run summary. (M5-M7)"""
-    cfg, root = _load()
+    cfg, root, _ = _load(county)
     scored_path = io.resolve_path(root, cfg["interim"]["scored"])
     if not scored_path.exists():
         typer.echo(f"no scored data at {scored_path}; run `parcels score` first", err=True)
@@ -145,12 +178,19 @@ def export() -> None:
 
 @app.command("run")
 def run(
+    county: CountyOpt = None,
     fresh: Annotated[
         bool, typer.Option("--fresh", help="ignore interim cache and recompute every stage")
     ] = False,
 ) -> None:
     """Execute every stage in order, reusing interim parquet unless --fresh. (M5)"""
-    cfg, root = _load()
+    cfg, root, fips = _load(county)
+
+    # fetch-if-missing: with no raw data for this county there is nothing to run.
+    if not _raw_present(cfg, root):
+        typer.echo(f"no raw data for {fips}; fetching first...")
+        fetch_mod.run_fetch(cfg, root, fips, force=False)
+
     reuse = cfg["run"]["reuse_interim"] and not fresh
 
     def have(*keys: str) -> bool:

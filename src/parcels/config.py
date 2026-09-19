@@ -1,11 +1,15 @@
-"""Load the YAML configuration.
+"""Load the YAML configuration and resolve the active county.
 
 Every threshold, weight, cutoff, regex, code list, and raw path lives in
-config.yaml (no magic numbers in code). This module only locates and parses it.
+config.yaml (no magic numbers in code). Paths are templated with ``{fips}`` so
+each county's raw/interim/output live under their own folder; ``resolve_county``
+picks the active county and expands those placeholders.
 """
 
 from __future__ import annotations
 
+import copy
+import json
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +27,55 @@ def find_config(start: Path | None = None) -> Path:
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
-    """Return the parsed configuration as a plain dict."""
+    """Return the parsed configuration as a plain dict (with {fips} placeholders)."""
     cfg_path = Path(path) if path is not None else find_config()
     with open(cfg_path, "r", encoding="utf-8") as handle:
         return yaml.safe_load(handle)
+
+
+def _expand(obj: Any, fips: str) -> Any:
+    """Recursively replace the {fips} placeholder in every string value."""
+    if isinstance(obj, str):
+        return obj.replace("{fips}", fips)
+    if isinstance(obj, dict):
+        return {k: _expand(v, fips) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_expand(v, fips) for v in obj]
+    return obj
+
+
+def _county_name(cfg: dict, fips: str, root: Path | None) -> str:
+    """County display name: fetch manifest first, then the config map, then a fallback."""
+    if root is not None:
+        manifest = Path(root) / "data" / "raw" / fips / "manifest.json"
+        try:
+            name = json.loads(manifest.read_text()).get("county_name")
+            if name:
+                return str(name)
+        except (OSError, ValueError):
+            pass
+    return cfg.get("project", {}).get("county_names", {}).get(fips, f"County {fips}")
+
+
+def resolve_county(
+    cfg: dict, fips: str | None = None, root: Path | None = None
+) -> tuple[dict, str]:
+    """Return (resolved_cfg, fips): choose the active county, derive state/county
+    codes, expand {fips} in all paths, and set project.county_name.
+
+    fips precedence: explicit arg (CLI --county) > project.default_fips.
+    """
+    proj_in = cfg.get("project", {})
+    fips = fips or proj_in.get("default_fips") or proj_in.get("county_fips")
+    if not fips:
+        raise ValueError("no county selected: pass --county or set project.default_fips")
+    fips = str(fips)
+    if len(fips) != 5 or not fips.isdigit():
+        raise ValueError(f"county fips must be 5 digits, got {fips!r}")
+    out = _expand(copy.deepcopy(cfg), fips)
+    proj = out.setdefault("project", {})
+    proj["county_fips"] = fips
+    proj["state_fips"] = fips[:2]
+    proj["county_fips_3"] = fips[2:]
+    proj["county_name"] = _county_name(cfg, fips, root)
+    return out, fips

@@ -1,17 +1,16 @@
-# Kaufman County raw-land screener (`parcels`)
+# Texas raw-land screener (`parcels`)
 
-A one-county, batch-run demo. It filters every vacant/ag parcel of 10–200 acres
-in Kaufman County, TX (FIPS 48257), applies three hard exclusions, scores
-survivors 0–100 on six factors, grades them A/B/C, and produces a Folium map, a
-top-50 CSV, a one-page PDF on the best parcel (with an illustrative offer at
-30–40% of appraised value), and a funnel summary.
+A batch-run land screener. For a Texas county it filters every vacant/ag parcel of
+10–200 acres, applies three hard exclusions, scores survivors 0–100 on six factors,
+grades them A/B/C, and produces a Folium map, a top-50 CSV, a one-page PDF on the
+best parcel (with an illustrative offer at 30–40% of appraised value), and a funnel
+summary.
 
-> **Status: complete (M0–M8).** The pipeline runs end to end — `check-data →
-> profile → filter → enrich → score → export`, or `run` for all of it — and
-> produces the map, top-50 CSV, one-page PDF, and funnel summary. See `CLAUDE.md`
-> for conventions and the resolved decisions (D1–D15), `data/raw/PROVENANCE.md`
-> (local, not in the repo) for how each source was obtained, **Data caveats**
-> below for what the outputs
+> **Status: any Texas county (Phase 1).** Built as a Kaufman demo (M0–M8), now
+> config-driven for any TX county: `parcels fetch --county <fips>` downloads every
+> source, and all commands take `--county` (default `48257`, Kaufman). Outputs are
+> namespaced under `out/<fips>/`. See `CLAUDE.md` for conventions and decisions
+> (D1–D18), **Screen any Texas county** below, **Data caveats** for what the outputs
 > flag, and **Manual checks before the demo** for the review steps that are yours.
 
 ## Install / run
@@ -22,9 +21,10 @@ uv run parcels --help         # list the seven commands
 uv run pytest -q              # run the test suite (networking blocked)
 ```
 
-Pipeline commands:
+Pipeline commands (each takes `--county <fips>`; default `48257`):
 
 ```bash
+uv run parcels fetch          # download every raw source for a county (network)
 uv run parcels check-data     # verify raw sources exist, load, and have a CRS
 uv run parcels profile        # parcel count, vintage, per-field null rates
 #   profile --source nfhl|roads   # schema + SFHA_TF / HSYS presence checks
@@ -33,11 +33,31 @@ uv run parcels filter         # clean, use/acreage filter, exclusions, funnel
 uv run parcels enrich         # slope, distances, tract growth, shape, owner
 uv run parcels score          # sub-scores, total, grade, rank, offers, flags
 uv run parcels export         # top-50 CSV, run summary, map, one-page PDF
-uv run parcels run            # all stages in order
+uv run parcels run            # all stages in order (fetches first if raw is missing)
 #   run --fresh                # ignore interim cache; recompute every stage
 ```
 
 `run` reuses interim parquet when present; `--fresh` forces a full recompute.
+
+## Screen any Texas county
+
+```bash
+uv run parcels run --county 48467      # Van Zandt: fetch (if needed) -> outputs in out/48467/
+```
+
+`fetch` acquires all six sources for a county into `data/raw/<fips>/`, clipped to
+the parcels' bounding box + 6 mi: parcels from TxGIO StratMap (all 254 counties),
+FEMA NFHL and TxDOT roads via ArcGIS REST, USGS 3DEP DEM tiles (shared cache,
+hard-linked per county), and TIGER places/tracts. A `data/raw/<fips>/manifest.json`
+records the county name and per-source status. Nothing but `acs.py` and `fetch.py`
+touches the network.
+
+> **Data varies by county.** StratMap field *names* are consistent statewide, but
+> some counties leave the land-use field (`STAT_LAND_`) blank (e.g. Van Zandt); the
+> use filter then falls back to `imp_value == 0` and flags each row `imp_zero_fallback`.
+> Run `profile --county <fips>` on a new county to see its null rates before trusting
+> the funnel. A few counties may be absent from TxGIO — fall back to the county CAD
+> or a commercial parcel source (Regrid).
 The only network access anywhere is the ACS fetch in `acs.py`, cached under
 `data/interim/acs_<vintage>.json`; once cached, `run` is fully offline. A full
 `run` from cached raw data finishes in well under a minute.

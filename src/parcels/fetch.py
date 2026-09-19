@@ -1,0 +1,303 @@
+"""fetch: programmatic acquisition of every raw source for a county. (network)
+
+`run_fetch` downloads each source for a 5-digit county FIPS into data/raw/<fips>/,
+clipped to the parcels' bounding box + buffer, and writes a manifest. It is the
+backbone that turns the screener into an any-(TX)-county tool.
+
+Sources (all free/keyless): parcels = TxGIO StratMap per-county zip; NFHL + TxDOT
+roads = ArcGIS REST (bbox envelope, OBJECTID/offset paging that halves on HTTP
+500); DEM = USGS 3DEP 1x1-degree tiles (shared cache, hard-linked per county);
+TIGER places/tracts = per-state shapefiles clipped to the bbox. ACS is pre-warmed
+via acs.get_growth. Network lives only here and in acs.py; tests use a fake
+requests.get and never open a socket.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import shutil
+import time
+import zipfile
+from pathlib import Path
+
+import geopandas as gpd
+import requests
+from shapely.geometry import box
+
+from . import acs, io
+
+M_PER_MILE = 1609.344
+
+
+# --- low-level helpers ------------------------------------------------------
+
+
+def _session(cfg: dict) -> requests.Session:
+    """A session with browser-like headers (TxGIO's CloudFront WAF 403s otherwise)."""
+    s = requests.Session()
+    s.headers.update(
+        {
+            "User-Agent": cfg["fetch"]["user_agent"],
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Sec-Fetch-Dest": "document",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Site": "same-origin",
+            "Upgrade-Insecure-Requests": "1",
+        }
+    )
+    return s
+
+
+def _download(sess: requests.Session, url: str, dest: Path, timeout: int, force: bool) -> int:
+    """Stream a URL to dest (skip if present unless force). Return bytes written."""
+    if dest.exists() and not force and dest.stat().st_size > 0:
+        return dest.stat().st_size
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    with sess.get(url, timeout=timeout, stream=True) as r:
+        r.raise_for_status()
+        with open(tmp, "wb") as fh:
+            for chunk in r.iter_content(chunk_size=1 << 20):
+                fh.write(chunk)
+    tmp.replace(dest)
+    return dest.stat().st_size
+
+
+def _unzip(zip_path: Path, dest_dir: Path) -> None:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path) as z:
+        z.extractall(dest_dir)
+
+
+def arcgis_fetch(
+    sess: requests.Session, url: str, bbox_wgs, out_fields: list[str], chunk: int, timeout: int
+) -> gpd.GeoDataFrame:
+    """Fetch all features intersecting bbox_wgs from an ArcGIS REST layer as a
+    GeoDataFrame (EPSG:4326), paging by resultOffset and halving the page size on
+    HTTP 500 (large-geometry transfer limit). Raises if a single record 500s.
+    """
+    xmin, ymin, xmax, ymax = bbox_wgs
+    base = {
+        "geometry": f"{xmin},{ymin},{xmax},{ymax}",
+        "geometryType": "esriGeometryEnvelope",
+        "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects",
+        "outFields": ",".join(out_fields),
+        "outSR": "4326",
+        "returnGeometry": "true",
+        "f": "geojson",
+    }
+    feats: list[dict] = []
+    offset, cur = 0, chunk
+    while True:
+        params = dict(base, resultOffset=offset, resultRecordCount=cur)
+        r = sess.get(url, params=params, timeout=timeout)
+        if r.status_code == 500 and cur > 1:
+            cur = max(1, cur // 2)  # transfer limit hit — smaller page, same offset
+            continue
+        r.raise_for_status()
+        gj = r.json()
+        page = gj.get("features", [])
+        feats.extend(page)
+        exceeded = gj.get("exceededTransferLimit") or gj.get("properties", {}).get(
+            "exceededTransferLimit"
+        )
+        if not page or (len(page) < cur and not exceeded):
+            break
+        offset += len(page)
+    if not feats:
+        return gpd.GeoDataFrame({f: [] for f in out_fields}, geometry=[], crs="EPSG:4326")
+    gdf = gpd.GeoDataFrame.from_features(feats, crs="EPSG:4326")
+    keep = [c for c in out_fields if c in gdf.columns] + ["geometry"]
+    return gdf[keep]
+
+
+def dem_tiles(minx: float, miny: float, maxx: float, maxy: float) -> list[tuple[int, int]]:
+    """1x1-degree 3DEP tiles covering a WGS84 bbox, as (north_lat, west_lon_pos).
+
+    A tile n{N}w{W} covers latitudes [N-1, N] and longitudes [-W, -W+1].
+    """
+    tiles = []
+    for lat in range(math.floor(miny), math.floor(maxy) + 1):
+        for lon in range(math.floor(minx), math.floor(maxx) + 1):
+            tiles.append((lat + 1, -lon))  # north corner, west corner (positive)
+    return tiles
+
+
+def _county_name(sess: requests.Session, cfg: dict, fips: str, timeout: int) -> str:
+    """'<County> County, <ST>' from the Census national county reference file."""
+    ref = sess.get(cfg["fetch"]["county_ref_url"], timeout=timeout)
+    ref.raise_for_status()
+    ref.encoding = ref.encoding or "utf-8"
+    st, cofp = fips[:2], fips[2:]
+    for line in ref.text.splitlines():
+        parts = line.split("|")
+        if len(parts) >= 5 and parts[1] == st and parts[2] == cofp:
+            return f"{parts[4]}, {parts[0]}"
+    return f"County {fips}"
+
+
+# --- per-source acquisition -------------------------------------------------
+
+
+def _bbox_from_parcels(cfg: dict, root: Path):
+    """Parcels' total bounds + buffer, returned in both working and WGS84 CRS."""
+    working = cfg["crs"]["working"]
+    parcels = io.load_vector("parcels", cfg["raw"]["parcels"], root, to_crs=working)
+    minx, miny, maxx, maxy = parcels.total_bounds
+    buf = cfg["clip"]["bbox_buffer_mi"] * M_PER_MILE
+    bbox_m = box(minx - buf, miny - buf, maxx + buf, maxy + buf)
+    bbox_wgs = gpd.GeoSeries([bbox_m], crs=working).to_crs(cfg["crs"]["wgs84"]).total_bounds
+    return tuple(bbox_wgs), len(parcels)
+
+
+def _fetch_tiger(
+    sess, cfg, root, fips, source_key, bbox_wgs, timeout, force
+) -> tuple[int, str]:
+    """Download a per-state TIGER zip, clip to bbox, keep a few fields, write a shp."""
+    fc = cfg["fetch"][source_key]
+    state = fips[:2]
+    url = fc["url_template"].format(state=state)
+    tmp_zip = io.resolve_path(root, cfg["interim"]["dir"]) / f"_dl_{source_key}.zip"
+    _download(sess, url, tmp_zip, timeout, force)
+    tmp_dir = tmp_zip.with_suffix("")
+    _unzip(tmp_zip, tmp_dir)
+    shp = next(tmp_dir.rglob("*.shp"))
+    gdf = gpd.read_file(shp)
+    xmin, ymin, xmax, ymax = bbox_wgs
+    clipped = gdf.cx[xmin:xmax, ymin:ymax]
+    keep = [c for c in fc["keep_fields"] if c in clipped.columns] + [clipped.geometry.name]
+    out_dir = io.resolve_path(root, cfg["raw"][source_key]["dir"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_shp = out_dir / f"{fc['out_name']}.shp"
+    clipped[keep].to_file(out_shp)
+    tmp_zip.unlink(missing_ok=True)
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    return len(clipped), str(out_shp)
+
+
+def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple[int, str]:
+    """Fetch an ArcGIS REST layer to a shapefile in the source's raw dir."""
+    fc = cfg["fetch"][source_key]
+    gdf = arcgis_fetch(sess, fc["query_url"], bbox_wgs, fc["out_fields"], cfg["fetch"]["arcgis_chunk"], timeout)
+    out_dir = io.resolve_path(root, cfg["raw"][source_key]["dir"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_shp = out_dir / f"{fc['out_name']}.shp"
+    if len(gdf) == 0:  # keep a valid, empty layer so downstream stages see "no features"
+        gdf = gpd.GeoDataFrame({c: [] for c in fc["out_fields"]}, geometry=[], crs="EPSG:4326")
+    gdf.to_file(out_shp)
+    return len(gdf), str(out_shp)
+
+
+def _fetch_dem(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, str]:
+    """Download the 3DEP tiles covering the bbox into a shared cache, hard-linked
+    into the county's dem dir."""
+    fc = cfg["fetch"]["dem"]
+    cache = io.resolve_path(root, fc["cache_dir"])
+    cache.mkdir(parents=True, exist_ok=True)
+    out_dir = io.resolve_path(root, cfg["raw"]["dem"]["dir"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tiles = dem_tiles(*bbox_wgs)
+    for n, w in tiles:
+        name = f"USGS_13_n{n:02d}w{w:03d}.tif"
+        cached = cache / name
+        if not (cached.exists() and cached.stat().st_size > 0):
+            _download(sess, fc["url_template"].format(n=n, w=w), cached, timeout, force)
+        link = out_dir / name
+        if not link.exists():
+            try:
+                os.link(cached, link)  # hard link — no extra disk
+            except OSError:
+                shutil.copy2(cached, link)
+    return len(tiles), str(out_dir)
+
+
+def _fetch_parcels(sess, cfg, root, fips, timeout, force) -> tuple[int, str]:
+    fc = cfg["fetch"]["parcels"]
+    url = fc["url_template"].format(collection_id=fc["collection_id"], fips=fips)
+    out_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = io.resolve_path(root, cfg["interim"]["dir"]) / f"parcels_{fips}.zip"
+    try:
+        _download(sess, url, zip_path, timeout, force)
+    except requests.HTTPError as e:
+        raise RuntimeError(
+            f"parcels for {fips} not on TxGIO ({e}); fall back to the county CAD or Regrid"
+        ) from e
+    extract = zip_path.with_suffix("")
+    shutil.rmtree(extract, ignore_errors=True)
+    _unzip(zip_path, extract)
+    # discover is non-recursive, so flatten the dataset into out_dir
+    gdbs = list(extract.rglob("*.gdb"))
+    shps = list(extract.rglob("*.shp"))
+    if gdbs:
+        for g in gdbs:
+            dest = out_dir / g.name
+            shutil.rmtree(dest, ignore_errors=True)
+            shutil.move(str(g), str(dest))
+    elif shps:
+        for s in shps:
+            for sib in s.parent.glob(s.stem + ".*"):
+                shutil.move(str(sib), str(out_dir / sib.name))
+    else:
+        raise RuntimeError(f"parcels zip for {fips} contained no .shp or .gdb")
+    shutil.rmtree(extract, ignore_errors=True)
+    zip_path.unlink(missing_ok=True)
+    return len(gdbs) or len(shps), str(out_dir)
+
+
+# --- orchestration ----------------------------------------------------------
+
+
+def run_fetch(cfg: dict, root: Path, fips: str, force: bool = False) -> dict:
+    """Acquire every raw source for a county; write a manifest; return stats."""
+    timeout = cfg["fetch"]["timeout_s"]
+    sess = _session(cfg)
+    sources: list[dict] = []
+
+    def step(name, fn):
+        try:
+            count, detail = fn()
+            sources.append({"name": name, "status": "ok", "count": count, "detail": detail})
+        except Exception as e:  # noqa: BLE001 — record and continue so one failure isn't fatal
+            sources.append({"name": name, "status": "FAILED", "detail": str(e)[:200]})
+
+    # parcels first — they define the county bbox everything else clips to.
+    step("parcels", lambda: _fetch_parcels(sess, cfg, root, fips, timeout, force))
+    parcels_ok = sources[-1]["status"] == "ok"
+    county_name = _county_name(sess, cfg, fips, timeout)
+
+    if parcels_ok:
+        bbox_wgs, _ = _bbox_from_parcels(cfg, root)
+        step("nfhl", lambda: _fetch_arcgis(sess, cfg, root, fips, "nfhl", bbox_wgs, timeout))
+        step("roads", lambda: _fetch_arcgis(sess, cfg, root, fips, "roads", bbox_wgs, timeout))
+        step("dem", lambda: _fetch_dem(sess, cfg, root, fips, bbox_wgs, timeout, force))
+        step("tiger_places", lambda: _fetch_tiger(sess, cfg, root, fips, "tiger_places", bbox_wgs, timeout, force))
+        step("tiger_tracts", lambda: _fetch_tiger(sess, cfg, root, fips, "tiger_tracts", bbox_wgs, timeout, force))
+        step("acs", lambda: (len(acs.get_growth(cfg, root)[0]), "pre-warmed cache"))
+    else:
+        for name in ("nfhl", "roads", "dem", "tiger_places", "tiger_tracts", "acs"):
+            sources.append({"name": name, "status": "skipped", "detail": "no parcels bbox"})
+
+    raw_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"]).parent
+    manifest = {
+        "fips": fips,
+        "county_name": county_name,
+        "acquired_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "sources": sources,
+    }
+    manifest_path = io.resolve_path(root, cfg["interim"]["manifest"])
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest, indent=2))
+
+    ok = sum(1 for s in sources if s["status"] == "ok")
+    return {
+        "county_name": county_name,
+        "raw_dir": str(raw_dir),
+        "total": len(sources),
+        "ok": ok,
+        "sources": sources,
+    }

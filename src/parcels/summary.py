@@ -20,11 +20,17 @@ def build_summary(cfg: dict, root: Path) -> dict:
     grades = {k: int(counts.get(k, 0)) for k in ("A", "B", "C")}
     tax_year = int(scored["tax_year"].iloc[0]) if len(scored) else None
 
+    # Prefer the vintages enrich actually used (enrich_meta.json); fall back to
+    # inferring from cached filenames only if that manifest is missing.
     acs_window = None
-    base = io.resolve_path(root, cfg["acs"]["cache_dir"])
-    vintages = sorted(int(p.stem.split("_")[1]) for p in base.glob("acs_*.json"))
-    if vintages:
-        acs_window = {"base": vintages[0], "current": vintages[-1]}
+    try:
+        meta = json.loads(io.resolve_path(root, cfg["interim"]["enrich_meta"]).read_text())
+        acs_window = {"base": int(meta["acs_base"]), "current": int(meta["acs_current"])}
+    except (OSError, ValueError, KeyError):
+        base = io.resolve_path(root, cfg["acs"]["cache_dir"])
+        vintages = sorted(int(p.stem.split("_")[1]) for p in base.glob("acs_*.json"))
+        if vintages:
+            acs_window = {"base": vintages[0], "current": vintages[-1]}
 
     # notes travel to outputs (this JSON now, the M7 PDF footer later) so uniform
     # flags and the shortened ACS window are explained rather than read as anomalies.

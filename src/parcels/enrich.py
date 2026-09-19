@@ -10,6 +10,7 @@ See M3.
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
@@ -226,6 +227,18 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
 
     surv = surv.sort_values("prop_id", kind="stable").reset_index(drop=True)
     io.write_geoparquet(surv, io.resolve_path(root, cfg["interim"]["enriched"]))
+
+    # Record the ACS vintages actually used, so `summary` reports the real growth
+    # window instead of guessing from cached filenames (M5 limitation, fixed).
+    meta = {
+        "acs_base": base_v,
+        "acs_current": cur_v,
+        "n": len(surv),
+        "tract_no_base": int(tract_no_base.sum()),
+    }
+    meta_path = io.resolve_path(root, cfg["interim"]["enrich_meta"])
+    meta_path.parent.mkdir(parents=True, exist_ok=True)
+    meta_path.write_text(json.dumps(meta))
 
     stats = {
         "n": len(surv),

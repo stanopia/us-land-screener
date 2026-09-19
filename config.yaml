@@ -7,10 +7,16 @@
 # the actual StratMap data — never guessed.
 
 project:
-  county_name: Kaufman County, TX
-  county_fips: "48257"      # full FIPS
-  state_fips: "48"          # Texas
-  county_fips_3: "257"      # county-only, for the Census API
+  # The active county is chosen at runtime: CLI --county > default_fips. state_fips
+  # and county_fips_3 are derived from the 5-digit fips; county_name comes from the
+  # per-county fetch manifest (data/raw/<fips>/manifest.json), then this map. All
+  # raw/interim/output paths below are templated with {fips} so counties coexist.
+  default_fips: "48257"     # Kaufman County (the original demo county)
+  county_names:
+    "48257": Kaufman County, TX
+  county_fips: "48257"      # set at runtime by resolve_county (do not rely on this)
+  state_fips: "48"          # set at runtime (fips[:2])
+  county_fips_3: "257"      # set at runtime (fips[2:])
 
 crs:
   working: 32138            # EPSG:32138 (NAD83 / Texas North Central, meters) — all vector work
@@ -21,51 +27,53 @@ crs:
 raw:
   parcels:                  # StratMap 2025 Land Parcels (Kaufman) — file geodatabase
     kind: vector
-    dir: data/raw/parcels
+    dir: data/raw/{fips}/parcels
     glob: ["*.gdb", "*.shp"]
     layer: null             # single layer; null = use the only layer
     encoding: null          # DBF/GDB text encoding override, if needed
   nfhl:                     # FEMA NFHL flood hazard zones (S_Fld_Haz_Ar)
     kind: vector
-    dir: data/raw/nfhl
+    dir: data/raw/{fips}/nfhl
     glob: ["*.shp", "*.gdb"]
     layer: S_Fld_Haz_Ar     # matched case-insensitively vs .gdb layers or .shp stems
   dem:                      # USGS 3DEP 1/3 arc-second DEM tile(s)
     kind: raster
-    dir: data/raw/dem
+    dir: data/raw/{fips}/dem
     glob: "*.tif"
   roads:                    # TxDOT Roadway Inventory 2023
     kind: vector
-    dir: data/raw/roads
+    dir: data/raw/{fips}/roads
     glob: ["*.shp", "*.gdb"]
     layer: null
   tiger_places:             # Census TIGER 2024 places
     kind: vector
-    dir: data/raw/tiger_places
+    dir: data/raw/{fips}/tiger_places
     glob: "*.shp"
     layer: null
   tiger_tracts:             # Census TIGER 2020 tracts
     kind: vector
-    dir: data/raw/tiger_tracts
+    dir: data/raw/{fips}/tiger_tracts
     glob: "*.shp"
     layer: null
 
 # --- interim + output paths ------------------------------------------------
 interim:
-  dir: data/interim
-  parcels_clean: data/interim/parcels_clean.parquet
-  filtered: data/interim/filtered.parquet
-  funnel: data/interim/funnel.json
-  enriched: data/interim/enriched.parquet
-  scored: data/interim/scored.parquet
-  acs_cache_glob: "data/interim/acs_*.json"   # acs_<vintage>.json
+  dir: data/interim/{fips}
+  parcels_clean: data/interim/{fips}/parcels_clean.parquet
+  filtered: data/interim/{fips}/filtered.parquet
+  funnel: data/interim/{fips}/funnel.json
+  enriched: data/interim/{fips}/enriched.parquet
+  scored: data/interim/{fips}/scored.parquet
+  enrich_meta: data/interim/{fips}/enrich_meta.json  # ACS vintages actually used, etc.
+  manifest: data/raw/{fips}/manifest.json            # written by `fetch` (county name, sources)
+  acs_cache_glob: "data/interim/{fips}/acs_*.json"   # acs_<vintage>.json
 
 output:
-  dir: out
-  csv: out/top50.csv
-  map: out/map.html
-  pdf: out/parcel_01.pdf
-  run_summary: out/run_summary.json
+  dir: out/{fips}
+  csv: out/{fips}/top50.csv
+  map: out/{fips}/map.html
+  pdf: out/{fips}/parcel_01.pdf
+  run_summary: out/{fips}/run_summary.json
   csv_decimals: 2           # sub-scores + total written to 2 decimals
 
 # --- field mapping: DATA MODEL name -> actual StratMap column name ----------
@@ -160,6 +168,41 @@ exclusions:
 clip:
   bbox_buffer_mi: 6              # at least 6 mi
 
+# --- programmatic data acquisition (`parcels fetch`) ------------------------
+# Every URL/endpoint the fetch command uses, per source. Network lives only in
+# fetch.py and acs.py. All sources are free/keyless. Parcels are TX-only (TxGIO);
+# the rest are national. See Phase 1 of the upgrade plan.
+fetch:
+  # TxGIO's CloudFront WAF 403s non-browser requests, so use a realistic browser
+  # User-Agent (fetch.py adds the matching Accept / Sec-Fetch-* headers).
+  user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36"
+  timeout_s: 600
+  arcgis_chunk: 1000            # ArcGIS REST page size; halves on HTTP 500
+  county_ref_url: "https://www2.census.gov/geo/docs/reference/codes2020/national_county2020.txt"
+  parcels:                      # TxGIO StratMap 2025 Land Parcels (per-county zip)
+    collection_id: "0fa04328-872e-481c-b453-126a74777593"
+    url_template: "https://data.geographic.texas.gov/{collection_id}/resources/stratmap25-landparcels_{fips}_lp.zip"
+    vintage: 2025
+  nfhl:                         # FEMA NFHL flood hazard zones (layer 28)
+    query_url: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query"
+    out_fields: [SFHA_TF]
+    out_name: S_Fld_Haz_Ar      # shapefile stem; matches raw.nfhl.layer
+  roads:                        # TxDOT Roadway Inventory (statewide, layer 0)
+    query_url: "https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Roadway_Inventory/FeatureServer/0/query"
+    out_fields: [HSYS, HWY]
+    out_name: roads
+  dem:                          # USGS 3DEP 1/3 arc-second tiles (1x1 degree)
+    url_template: "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n{n:02d}w{w:03d}/USGS_13_n{n:02d}w{w:03d}.tif"
+    cache_dir: data/cache/dem   # shared across counties (hard-linked into each county dir)
+  tiger_places:                 # Census TIGER 2024 places (per-state, clipped)
+    url_template: "https://www2.census.gov/geo/tiger/TIGER2024/PLACE/tl_2024_{state}_place.zip"
+    keep_fields: [NAME, LSAD]
+    out_name: places
+  tiger_tracts:                 # Census TIGER 2020 tracts (per-state, clipped)
+    url_template: "https://www2.census.gov/geo/tiger/TIGER2020/TRACT/tl_2020_{state}_tract.zip"
+    keep_fields: [GEOID]
+    out_name: tracts
+
 # --- enrichment ------------------------------------------------------------
 enrich:
   major_road:
@@ -191,7 +234,7 @@ acs:
   vintage_current: 2024          # latest available; acs.py falls back downward if absent
   state_fips: "48"
   county_fips: "257"
-  cache_dir: data/interim        # acs_<vintage>.json (cached county tracts)
+  cache_dir: data/interim/{fips}        # acs_<vintage>.json (cached county tracts)
   api_key_env: CENSUS_API_KEY    # only used if you switch back to the keyed API
   # D8 (resolved 2026-09-17): if a tract's base-year population is 0/null, score
   # growth = 0 and set a flag (see flags: tract_no_base).

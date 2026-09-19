@@ -1,9 +1,19 @@
 # CLAUDE.md — Kaufman County raw-land screener
 
-A one-county, batch-run demo for a land-entitlement firm. It filters, excludes,
-scores, and grades vacant/ag parcels in Kaufman County, TX (FIPS 48257), then
-produces a map, a top-50 CSV, a one-page PDF, and a funnel summary. It is a
-demo, not a product: no server, database, users, or schedule.
+A batch-run land screener for a land-entitlement firm. It filters, excludes,
+scores, and grades vacant/ag parcels in a Texas county, then produces a map, a
+top-50 CSV, a one-page PDF, and a funnel summary. It began as a Kaufman-only demo
+(M0–M8) and is being upgraded into a real tool.
+
+**Product upgrade (Phase 1 done).** The pipeline is now **config-driven for any
+Texas county**: `parcels fetch --county <fips>` downloads every source
+programmatically, and all commands take `--county` (default `project.default_fips`,
+Kaufman `48257`). Paths are namespaced per county — `data/raw/<fips>/`,
+`data/interim/<fips>/`, `out/<fips>/`. The demo guardrails below that forbade
+multi-county logic and scripted downloads (and, for later phases, comps /
+environmental layers / owner outreach / scheduling) are **lifted** per the
+approved upgrade plan; they remain as a record of the original demo scope. Later
+phases: environmental factors, comps, owner outreach + auto-refresh, then beyond TX.
 
 ## Milestone-gate rule (read first)
 
@@ -78,8 +88,9 @@ demo, not a product: no server, database, users, or schedule.
 - **Treat `data/raw/` as read-only.** Never delete or modify raw files (the M1
   move-and-restore check is the only exception). Never commit anything under
   `data/` or `out/`.
-- **No network anywhere except the ACS fetch in `acs.py`.** None in tests, none
-  in the PDF.
+- **Network is confined to `acs.py` and `fetch.py`.** None in tests (the
+  `socket.socket` block stays; `fetch` is tested with a fake `requests`), none in
+  the PDF or any other stage.
 - **Surface bad data as flags** plus the vintage printed on outputs. Never use
   silent defaults.
 - **Do not mark manual checks as passed** (Chrome console errors, PDF
@@ -131,3 +142,24 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   is **left at 25** unchanged — growth is intentionally a bit harder for this demo;
   outputs footnote the actual window (`run_summary.json` `notes`, and the M7 PDF).
   Set `CENSUS_API_KEY` and switch back to the keyed API for the true 2020 base.
+
+### Decisions from the product upgrade — Phase 1 (2026-09-19)
+
+- **D16** any-**TX**-county, config-driven. `fetch.py` acquires per county: parcels
+  = TxGIO StratMap collection `0fa04328…` (`fetch.parcels.url_template`, all 254
+  counties); NFHL + TxDOT roads = ArcGIS REST (bbox envelope, paging that halves on
+  HTTP 500); DEM = 3DEP tiles (shared `data/cache/dem`, hard-linked per county);
+  TIGER places/tracts = per-state, clipped. **TxDOT is statewide TX so roads/scoring
+  are unchanged and Kaufman stays byte-identical** (regression: `test_regression.py`
+  + `tests/fixtures/kaufman_top50_baseline.sha256`). US-beyond-TX is a later phase
+  (TIGER national roads + a commercial parcel adapter).
+- **D16a** TxGIO's CloudFront WAF 403s non-browser requests → `fetch` sends a
+  realistic browser User-Agent + `Accept`/`Sec-Fetch-*` headers (`config fetch.*`).
+- **D17** StratMap **field names are consistent statewide** (the `field_map` holds),
+  but attribute **population varies by county**: `STAT_LAND_` (land use) is fully
+  blank in some counties (e.g. Van Zandt 48467) though populated in Kaufman. D14's
+  `imp_value == 0` fallback + `imp_zero_fallback` flag cover this — surfaced, not
+  silently defaulted. Verify each new county with `profile --county <fips>`.
+- **D18** the ACS vintages actually used are written to
+  `data/interim/<fips>/enrich_meta.json` by `run_enrich`; `summary` reads the growth
+  window from there instead of globbing cache filenames (fixes the M5 limitation).

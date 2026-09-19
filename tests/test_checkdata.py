@@ -22,6 +22,7 @@ def test_bbox_union_contains():
 
 def _mini_cfg():
     return {
+        "project": {"default_fips": "48257"},
         "raw": {
             "parcels": {
                 "kind": "vector",
