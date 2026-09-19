@@ -12,7 +12,7 @@ from typing import Annotated
 
 import typer
 
-from parcels import checkdata, export_csv, filters, io, scoring, summary
+from parcels import checkdata, export_csv, export_map, filters, io, scoring, summary
 from parcels import enrich as enrich_mod
 from parcels import profile as profile_mod
 from parcels.config import find_config, load_config
@@ -110,19 +110,31 @@ def score() -> None:
     typer.echo(f"score: {dt:.1f}s")
 
 
+def _export_all(cfg: dict, root: Path) -> None:
+    """Top-50 CSV + Folium map + run summary. Shared by `export` and `run`. (PDF: M7)"""
+    csv_path, n = export_csv.run_export_csv(cfg, root)
+    typer.echo(f"wrote {csv_path} ({n} rows)")
+    map_path, size, tol = export_map.run_export_map(cfg, root)
+    limit = cfg["map"]["max_bytes"]
+    warn = "  OVER LIMIT" if size > limit else ""
+    typer.echo(
+        f"wrote {map_path} ({size / 1_048_576:.1f} MB, simplify {tol} m, "
+        f"limit {limit // 1_048_576} MB){warn}"
+    )
+    sum_path, s = summary.run_summary(cfg, root)
+    typer.echo(summary.format_summary(s))
+    typer.echo(f"wrote {sum_path}")
+
+
 @app.command("export")
 def export() -> None:
-    """Write the top-50 CSV and run summary (map + PDF added in M6-M7). (M5)"""
+    """Write the top-50 CSV, Folium map, and run summary (PDF added in M7). (M5-M6)"""
     cfg, root = _load()
     scored_path = io.resolve_path(root, cfg["interim"]["scored"])
     if not scored_path.exists():
         typer.echo(f"no scored data at {scored_path}; run `parcels score` first", err=True)
         raise typer.Exit(code=2)
-    csv_path, n = export_csv.run_export_csv(cfg, root)
-    typer.echo(f"wrote {csv_path} ({n} rows)")
-    sum_path, s = summary.run_summary(cfg, root)
-    typer.echo(summary.format_summary(s))
-    typer.echo(f"wrote {sum_path}")
+    _export_all(cfg, root)
 
 
 @app.command("run")
@@ -162,11 +174,7 @@ def run(
     else:
         typer.echo("score: reused interim")
 
-    csv_path, n = export_csv.run_export_csv(cfg, root)
-    typer.echo(f"wrote {csv_path} ({n} rows)")
-    sum_path, s = summary.run_summary(cfg, root)
-    typer.echo(summary.format_summary(s))
-    typer.echo(f"wrote {sum_path}")
+    _export_all(cfg, root)
 
 
 if __name__ == "__main__":
