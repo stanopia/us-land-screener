@@ -1,5 +1,238 @@
-"""export_pdf: write out/parcel_01.pdf, a one-page report on the top-ranked
-non-value_suspect parcel (locator plot, stats, sub-score bars, illustrative
-offer, vintage). Content built by a pure function. (Implemented in M7.)"""
+"""export_pdf: a one-page brief (out/parcel_01.pdf) for the best offer-able parcel.
+
+The page is a single matplotlib figure (Agg backend, no network, no basemap
+tiles) -> exactly one PDF page: a locator plot (parcel, roads, flood, city
+limit), a stats table, sub-score bars, the illustrative offer with $/acre, the
+data vintage, and a disclaimer. Page facts come from the pure `pdf_content`
+function (numbers in, dict out) so they unit-test offline. See M7.
+"""
 
 from __future__ import annotations
+
+import textwrap
+from collections.abc import Mapping
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")  # headless, no display, no network
+
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
+
+from . import io, summary  # noqa: E402
+
+M_PER_MILE = 1609.344
+GRADE_FILL = {"A": "#1a9850", "B": "#fdae61", "C": "#d73027"}
+
+# (label, scored column, weight key) for the sub-score bars
+FACTORS = [
+    ("Flatness", "s_flat", "flat"), ("Road", "s_road", "road"),
+    ("City", "s_city", "city"), ("Growth", "s_growth", "growth"),
+    ("Shape", "s_shape", "shape"), ("Owner", "s_owner", "owner"),
+]
+
+
+def select_pdf_parcel(scored, cfg):
+    """Highest-ranked parcel that is not value_suspect and has a usable mkt_value."""
+    cand = scored[(~scored["value_suspect"].astype(bool)) & (scored["mkt_value"] > 0)]
+    if cand.empty:
+        raise ValueError("no offer-able parcel (all value_suspect or mkt_value <= 0)")
+    return cand.sort_values("rank", kind="stable").iloc[0]
+
+
+def pdf_content(row: Mapping, cfg: dict) -> dict:
+    """Pure: the page's key facts for a parcel row. offers use the SPEC's round()."""
+    mkt = float(row["mkt_value"])
+    acres = float(row["gis_acres"])
+    lo = int(round(cfg["offer"]["low_pct"] * mkt))
+    hi = int(round(cfg["offer"]["high_pct"] * mkt))
+    return {
+        "prop_id": str(row["prop_id"]),
+        "mkt_value": mkt,
+        "offer_low": lo,
+        "offer_high": hi,
+        "offer_low_per_acre": lo / acres if acres else None,
+        "offer_high_per_acre": hi / acres if acres else None,
+        "value_per_acre": mkt / acres if acres else None,
+        "acres": acres,
+        "grade": str(row["grade"]),
+        "score": float(row["score"]),
+        "vintage": int(row["tax_year"]),
+        "disclaimer": (
+            "Illustrative offer at 30-40% of appraised market value. Not an appraisal "
+            "or an offer to purchase; excludes comparable-sales (comps) analysis."
+        ),
+    }
+
+
+def _money(v) -> str:
+    return f"${v:,.0f}"
+
+
+def _draw_locator(ax, parcel, roads, flood, places, grade_color: str) -> None:
+    minx, miny, maxx, maxy = parcel.total_bounds
+    cx, cy = (minx + maxx) / 2, (miny + maxy) / 2
+    half = max((maxx - minx), (maxy - miny)) / 2
+    buf = max(half * 1.4, M_PER_MILE)  # >= ~1 mile of context
+    x0, x1, y0, y1 = cx - buf, cx + buf, cy - buf, cy + buf
+
+    def clip(gdf):
+        return gdf.cx[x0:x1, y0:y1] if gdf is not None and len(gdf) else None
+
+    fc = clip(flood)
+    if fc is not None and len(fc):
+        fc.plot(ax=ax, color="#9ecae1", alpha=0.5, edgecolor="none")
+    rc = clip(roads)
+    if rc is not None and len(rc):
+        rc.plot(ax=ax, color="#e6550d", linewidth=0.9)
+    pc = clip(places)
+    if pc is not None and len(pc):
+        pc.boundary.plot(ax=ax, color="#756bb1", linewidth=1.2)
+    parcel.plot(ax=ax, facecolor=grade_color, alpha=0.4, edgecolor="black", linewidth=1.8)
+
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y0, y1)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_title("Locator (no basemap)", fontsize=10, fontweight="bold")
+
+    # 1-mile scale bar, lower-left
+    sx = x0 + buf * 0.10
+    sy = y0 + buf * 0.10
+    ax.plot([sx, sx + M_PER_MILE], [sy, sy], color="black", linewidth=2.5)
+    ax.text(sx + M_PER_MILE / 2, sy + buf * 0.04, "1 mi", ha="center", va="bottom", fontsize=8)
+
+    ax.legend(
+        handles=[
+            Patch(facecolor=grade_color, edgecolor="black", alpha=0.4, label="Parcel"),
+            Line2D([0], [0], color="#e6550d", lw=1.5, label="Major road"),
+            Patch(facecolor="#9ecae1", alpha=0.5, label="Flood (SFHA)"),
+            Line2D([0], [0], color="#756bb1", lw=1.5, label="City limit"),
+        ],
+        loc="upper right", fontsize=7, framealpha=0.9,
+    )
+
+
+def _draw_bars(ax, row, cfg) -> None:
+    weights = cfg["scoring"]["weights"]
+    labels = [f[0] for f in FACTORS]
+    vals = [float(row[f[1]]) for f in FACTORS]
+    maxes = [weights[f[2]] for f in FACTORS]
+    y = range(len(FACTORS))
+    ax.barh(list(y), maxes, color="#eeeeee")  # capacity
+    ax.barh(list(y), vals, color="#4575b4")   # achieved
+    ax.set_yticks(list(y))
+    ax.set_yticklabels(labels, fontsize=9)
+    ax.invert_yaxis()
+    ax.set_xlim(0, max(maxes) + 6)
+    ax.set_xlabel("points", fontsize=8)
+    ax.tick_params(axis="x", labelsize=8)
+    for i, (v, mx) in enumerate(zip(vals, maxes)):
+        ax.text(mx + 0.4, i, f"{v:.1f}/{mx}", va="center", fontsize=8)
+    ax.set_title("Sub-scores", fontsize=10, fontweight="bold")
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+
+
+def _draw_table(ax, row, content) -> None:
+    ax.axis("off")
+    rows = [
+        ["Owner", str(row["owner_name"]).strip() or "(blank)"],
+        ["Mailing state", str(row["mail_state"]).strip() or "(blank)"],
+        ["Land use", str(row["stat_land_use"]).strip() or "(blank)"],
+        ["Acres (from geometry)", f"{content['acres']:.1f}"],
+        ["Appraised market value", _money(content["mkt_value"])],
+        ["Value per acre", _money(content["value_per_acre"])],
+        ["Mean slope", f"{float(row['mean_slope_pct']):.1f}%"],
+        ["Nearest major road", f"{str(row['nearest_major_road'])} ({float(row['dist_major_road_mi']):.2f} mi)"],
+        ["Nearest city", f"{str(row['nearest_city'])} ({float(row['dist_city_mi']):.2f} mi)"],
+        ["Inside city limits", "yes" if bool(row["inside_city"]) else "no"],
+        ["Tract growth", f"{float(row['tract_growth_pct']):.1f}%"],
+        ["Shape (Polsby-Popper)", f"{float(row['polsby_popper']):.2f}"],
+        ["Flags", str(row["flags"]) or "(none)"],
+    ]
+    tbl = ax.table(cellText=rows, colWidths=[0.32, 0.68], cellLoc="left", loc="center")
+    tbl.auto_set_font_size(False)
+    tbl.set_fontsize(9)
+    tbl.scale(1, 1.35)
+    for (r, c), cell in tbl.get_celld().items():
+        cell.set_edgecolor("#cccccc")
+        if c == 0:
+            cell.set_text_props(fontweight="bold")
+
+
+def _draw_footer(ax, content, notes) -> None:
+    ax.axis("off")
+    lo, hi = content["offer_low"], content["offer_high"]
+    lopa, hipa = content["offer_low_per_acre"], content["offer_high_per_acre"]
+
+    ax.text(0.0, 0.95,
+            f"Illustrative offer:  {_money(lo)} - {_money(hi)}"
+            f"   (30-40% of {_money(content['mkt_value'])} appraised)",
+            fontsize=12, fontweight="bold", va="top", transform=ax.transAxes)
+    ax.text(0.0, 0.74,
+            f"Per acre:  {_money(lopa)} - {_money(hipa)} /acre"
+            f"   (appraised {_money(content['value_per_acre'])}/acre)",
+            fontsize=10, va="top", transform=ax.transAxes)
+
+    # small print: vintage + notes, each wrapped so nothing runs off the page
+    small = [f"Data vintage: tax year {content['vintage']} (StratMap 2025)."]
+    small += ["Note: " + n for n in notes]
+    wrapped = "\n".join("\n".join(textwrap.wrap(s, width=115)) for s in small)
+    ax.text(0.0, 0.55, wrapped, fontsize=7.5, color="#444444", va="top",
+            linespacing=1.5, transform=ax.transAxes)
+    disclaimer = "\n".join(textwrap.wrap(content["disclaimer"], width=115))
+    ax.text(0.0, 0.05, disclaimer, fontsize=7.5, style="italic", color="#444444",
+            va="top", linespacing=1.5, transform=ax.transAxes)
+
+
+def render_pdf(parcel, row, roads, flood, places, content, notes, cfg, path: Path) -> None:
+    fig = plt.figure(figsize=(8.5, 11))
+    gs = fig.add_gridspec(
+        3, 2, height_ratios=[1.15, 0.95, 0.55], hspace=0.32, wspace=0.22,
+        left=0.07, right=0.93, top=0.90, bottom=0.05,
+    )
+    fig.text(0.07, 0.955, "Kaufman County, TX - Raw-Land Screening",
+             fontsize=15, fontweight="bold")
+    fig.text(0.07, 0.925,
+             f"Parcel {content['prop_id']}   |   Rank {int(row['rank'])}   |   "
+             f"Grade {content['grade']}   |   Score {content['score']:.1f}/100",
+             fontsize=11)
+
+    _draw_locator(fig.add_subplot(gs[0, 0]), parcel, roads, flood, places,
+                  GRADE_FILL.get(content["grade"], "#888888"))
+    _draw_bars(fig.add_subplot(gs[0, 1]), row, cfg)
+    _draw_table(fig.add_subplot(gs[1, :]), row, content)
+    _draw_footer(fig.add_subplot(gs[2, :]), content, notes)
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(str(path), format="pdf", metadata={"Title": f"Parcel {content['prop_id']}",
+                                                   "Author": "parcels screener"})
+    plt.close(fig)
+
+
+def run_export_pdf(cfg: dict, root: Path) -> tuple[Path, dict]:
+    working = cfg["crs"]["working"]
+    scored = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["scored"]))
+    row = select_pdf_parcel(scored, cfg)
+    parcel = scored.loc[[row.name]]
+    content = pdf_content(row, cfg)
+
+    flood = io.load_vector("nfhl", cfg["raw"]["nfhl"], root, to_crs=working)
+    fld = cfg["exclusions"]["flood"]
+    if fld["sfha_field"] in flood.columns:
+        flood = flood[flood[fld["sfha_field"]] == fld["sfha_true_value"]]
+    places = io.load_vector("tiger_places", cfg["raw"]["tiger_places"], root, to_crs=working)
+    pc = cfg["enrich"]["places"]
+    if pc.get("exclude_cdp"):
+        places = places[places["LSAD"] != pc["cdp_lsad"]]
+    roads = io.load_vector("roads", cfg["raw"]["roads"], root, to_crs=working)
+    mr = cfg["enrich"]["major_road"]
+    roads = roads[roads[mr["prefix_field"]].isin(mr["prefixes"])]
+
+    notes = summary.build_summary(cfg, root)["notes"]
+    path = io.resolve_path(root, cfg["output"]["pdf"])
+    render_pdf(parcel, row, roads, flood, places, content, notes, cfg, path)
+    return path, content

@@ -12,7 +12,7 @@ from typing import Annotated
 
 import typer
 
-from parcels import checkdata, export_csv, export_map, filters, io, scoring, summary
+from parcels import checkdata, export_csv, export_map, export_pdf, filters, io, scoring, summary
 from parcels import enrich as enrich_mod
 from parcels import profile as profile_mod
 from parcels.config import find_config, load_config
@@ -111,7 +111,7 @@ def score() -> None:
 
 
 def _export_all(cfg: dict, root: Path) -> None:
-    """Top-50 CSV + Folium map + run summary. Shared by `export` and `run`. (PDF: M7)"""
+    """Top-50 CSV + Folium map + one-page PDF + run summary. Shared by export/run."""
     csv_path, n = export_csv.run_export_csv(cfg, root)
     typer.echo(f"wrote {csv_path} ({n} rows)")
     map_path, size, tol = export_map.run_export_map(cfg, root)
@@ -121,6 +121,12 @@ def _export_all(cfg: dict, root: Path) -> None:
         f"wrote {map_path} ({size / 1_048_576:.1f} MB, simplify {tol} m, "
         f"limit {limit // 1_048_576} MB){warn}"
     )
+    pdf_path, content = export_pdf.run_export_pdf(cfg, root)
+    typer.echo(
+        f"wrote {pdf_path} | parcel {content['prop_id']} "
+        f"mkt_value={content['mkt_value']:.0f} "
+        f"offer_low={content['offer_low']} offer_high={content['offer_high']}"
+    )
     sum_path, s = summary.run_summary(cfg, root)
     typer.echo(summary.format_summary(s))
     typer.echo(f"wrote {sum_path}")
@@ -128,7 +134,7 @@ def _export_all(cfg: dict, root: Path) -> None:
 
 @app.command("export")
 def export() -> None:
-    """Write the top-50 CSV, Folium map, and run summary (PDF added in M7). (M5-M6)"""
+    """Write the top-50 CSV, Folium map, one-page PDF, and run summary. (M5-M7)"""
     cfg, root = _load()
     scored_path = io.resolve_path(root, cfg["interim"]["scored"])
     if not scored_path.exists():
