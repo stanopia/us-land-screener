@@ -6,12 +6,13 @@ survivors 0–100 on six factors, grades them A/B/C, and produces a Folium map, 
 top-50 CSV, a one-page PDF on the best parcel (with an illustrative offer at
 30–40% of appraised value), and a funnel summary.
 
-> **Status: M1 (data spike) complete.** All six sources are downloaded and
-> `check-data` + `profile` are implemented. See `CLAUDE.md` for conventions and
-> the resolved decisions (D1–D12), and `data/raw/PROVENANCE.md` for exactly how
-> each source was obtained. Two data caveats surfaced in M1 — see the M1 findings
-> (constant `DATE_ACQ`; land-use codes don't match the SPEC list) — pending
-> decisions D13/D14 before M2.
+> **Status: complete (M0–M8).** The pipeline runs end to end — `check-data →
+> profile → filter → enrich → score → export`, or `run` for all of it — and
+> produces the map, top-50 CSV, one-page PDF, and funnel summary. See `CLAUDE.md`
+> for conventions and the resolved decisions (D1–D15), `data/raw/PROVENANCE.md`
+> (local, not in the repo) for how each source was obtained, **Data caveats**
+> below for what the outputs
+> flag, and **Manual checks before the demo** for the review steps that are yours.
 
 ## Install / run
 
@@ -21,7 +22,7 @@ uv run parcels --help         # list the seven commands
 uv run pytest -q              # run the test suite (networking blocked)
 ```
 
-Pipeline commands (each filled in during its milestone):
+Pipeline commands:
 
 ```bash
 uv run parcels check-data     # verify raw sources exist, load, and have a CRS
@@ -33,7 +34,65 @@ uv run parcels enrich         # slope, distances, tract growth, shape, owner
 uv run parcels score          # sub-scores, total, grade, rank, offers, flags
 uv run parcels export         # top-50 CSV, run summary, map, one-page PDF
 uv run parcels run            # all stages in order
+#   run --fresh                # ignore interim cache; recompute every stage
 ```
+
+`run` reuses interim parquet when present; `--fresh` forces a full recompute.
+The only network access anywhere is the ACS fetch in `acs.py`, cached under
+`data/interim/acs_<vintage>.json`; once cached, `run` is fully offline. A full
+`run` from cached raw data finishes in well under a minute.
+
+## Outputs (`out/`, git-ignored)
+
+| File | What |
+|------|------|
+| `out/top50.csv` | Ranked top 50 with all sub-scores, offers, flags, lat/lon, and a Google Maps link per parcel. |
+| `out/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the six sub-scores, toggle layers (flood, city, roads). |
+| `out/parcel_01.pdf` | One-page brief for the best offer-able parcel: locator plot, stats, sub-score bars, illustrative offer with $/acre, vintage, disclaimer. |
+| `out/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
+
+**`out/` and `data/` are git-ignored.** Owner names and mailing addresses appear
+in `top50.csv`, `map.html`, and the PDF; those are deliverables for local review
+and are never committed.
+
+## Manual checks before the demo (Stan)
+
+These are **not** automated and are **not** marked passed by the tooling.
+
+### Top-10 satellite review (criterion 15)
+1. Open `out/top50.csv`. For each of the **top 10** rows, open its `maps_url`
+   (Google Maps) and switch to **satellite** view.
+2. Record whether the parcel is (a) visibly **undeveloped raw land** and (b) has
+   **road access** (fronts or adjoins a public road).
+3. **At least 8 of 10** must be undeveloped raw land with road access.
+4. Write a one-line note explaining **every miss** (e.g. "has a house",
+   "landlocked", "already cleared/graded") **before** the demo is shown.
+
+### Map (criterion 10)
+Open `out/map.html` in Chrome with the DevTools console open. Confirm: no console
+errors; the basemap loads (Esri street tiles; switch to Satellite via the
+top-right control); the three-grade legend; clicking a top-50 parcel shows a
+popup with all six sub-scores; the flood/city/roads toggles work.
+
+### PDF (criterion 11)
+Open `out/parcel_01.pdf`. Confirm it is **one page** and the locator plot, stats
+table, sub-score bars, offer range with $/acre, vintage, and illustrative-offer
+line all fit **legibly**.
+
+## Data caveats (surfaced as flags/notes, never silently defaulted)
+
+- **No acquisition dates.** StratMap's `DATE_ACQ` is a constant snapshot
+  (`20250101`) on every parcel, so the owner-hold sub-score is 0 for all and
+  every row carries `no_acq_date` — uniform by design (D13), not a per-parcel
+  anomaly. A real acquisition-date source would re-enable that component.
+- **3-year growth window.** The keyless ACS Summary File has no 2020 5-year
+  table, so tract growth is measured **2021→2024** (3 years) against the
+  unchanged 25% "full" threshold (D15) — growth is intentionally a bit harder
+  here. Set `CENSUS_API_KEY` and switch to the keyed API for the true 2020 base.
+- **`value_suspect`.** Parcels with null/zero market value, or value/acre below
+  the `$3,000` floor, are flagged and shown `n/a` for offers but stay ranked (D9).
+- **Blank owner / parcel-id** on a few source rows are carried through as-is
+  (visible in map popups); none are in the top 50.
 
 ## Data download checklist
 
