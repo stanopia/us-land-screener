@@ -24,6 +24,13 @@ from . import io
 
 GRADE_COLORS = {"A": "#1a9850", "B": "#fdae61", "C": "#d73027"}  # green / amber / red
 
+# Keyless online basemaps (D10). Esri's tile services allow anonymous browser use
+# and, unlike OSM's tile CDN, do not 403 embedded/webview requests; CartoDB now
+# needs an API key. Streets is the default; satellite helps the parcel review.
+ESRI_ATTR = "Tiles &copy; Esri"
+ESRI_STREET = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+ESRI_IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+
 # slim popup schema: only what the SPEC popup needs (keeps the embedded GeoJSON
 # small and avoids carrying mailing address / value fields into the HTML).
 POPUP_FIELDS = [
@@ -80,8 +87,11 @@ def build_map(
     slim = _prep(slim, tol, wgs)
 
     minx, miny, maxx, maxy = slim.total_bounds
-    # OpenStreetMap: keyless online tiles (D10). CartoDB now needs an API key.
-    m = folium.Map(tiles="OpenStreetMap", control_scale=True)
+    m = folium.Map(tiles=None, control_scale=True)
+    # add the non-default first; folium makes the LAST-added base layer active, so
+    # Streets ends up the default (grade fills read best on a light basemap).
+    folium.TileLayer(ESRI_IMAGERY, attr=ESRI_ATTR, name="Satellite (Esri)").add_to(m)
+    folium.TileLayer(ESRI_STREET, attr=ESRI_ATTR, name="Streets (Esri)").add_to(m)
     m.fit_bounds([[miny, minx], [maxy, maxx]])
 
     # all scored parcels, filled by grade

@@ -40,8 +40,8 @@ def test_build_map_grades_legend_and_subscore_popups(scoring_cfg):
         assert k in html
     # legend and keyless basemap
     assert "Grade" in html
-    assert "openstreetmap" in html.lower()
-    # no CartoDB / api-key basemap slipped back in
+    assert "arcgisonline" in html.lower()  # keyless Esri tiles (street + satellite)
+    # no CartoDB / api-key / OSM basemap slipped back in
     assert "apikey" not in html.lower() and "cartodb" not in html.lower()
 
 
