@@ -128,17 +128,14 @@ def _column_config() -> dict:
 
 
 def _style(view: pd.DataFrame):
-    """Tint the grade cell (green/amber/red), matching the map and PDF. Falls back
-    to no styling if the pandas Styler path errors under this pandas build."""
+    """Tint the grade cell green/amber/red to match the map and PDF (verified live
+    against the pinned pandas/streamlit)."""
     if "grade" not in view.columns:
         return view
-    try:
-        return view.style.map(
-            lambda g: f"background-color: {GRADE_COLORS.get(g, '')}; color: white",
-            subset=["grade"],
-        )
-    except Exception:  # noqa: BLE001
-        return view
+    return view.style.map(
+        lambda g: f"background-color: {GRADE_COLORS.get(g, '')}; color: white",
+        subset=["grade"],
+    )
 
 
 def _show_results(cfg: dict, root: Path) -> None:
@@ -241,9 +238,19 @@ def main() -> None:
 
     st.sidebar.title(cfg_raw["ui"]["title"])
     options = ui_model.list_counties(cfg_raw, root)
+    by_fips = {o.fips: o for o in options}
+    fips_options = [o.fips for o in options]  # stable across runs (sorted by name)
     default_fips = cfg_raw.get("project", {}).get("default_fips")
-    default_idx = next((i for i, o in enumerate(options) if o.fips == default_fips), 0)
-    choice = st.sidebar.selectbox("County", options, index=default_idx, format_func=_county_label)
+    default_idx = fips_options.index(default_fips) if default_fips in fips_options else 0
+    # Options are FIPS strings (stable) with a key, so the selection survives the
+    # rerun after a run finishes; the raw/results markers refresh via format_func,
+    # which isn't part of the widget identity. Passing CountyOption objects would
+    # reset the picker to the default whenever a run changed a county's last_run.
+    choice_fips = st.sidebar.selectbox(
+        "County", fips_options, index=default_idx, key="county_fips",
+        format_func=lambda f: _county_label(by_fips[f]),
+    )
+    choice = by_fips[choice_fips]
     fresh = st.sidebar.checkbox("Recompute every stage (ignore cached interim)", value=False)
     run_clicked = st.sidebar.button("Run screener", type="primary", width="stretch")
     if not choice.has_raw:

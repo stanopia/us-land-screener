@@ -56,6 +56,17 @@ def test_list_counties_covers_all_tx_and_marks_disk_state(tmp_path):
     assert "notafips" not in by_fips
 
 
+def test_list_counties_fips_order_stable_when_a_run_completes(tmp_path):
+    # The selectbox uses this FIPS sequence as its options; it must NOT change when
+    # an existing TX county gains results, or Streamlit resets the picker mid-use.
+    cfg = _cfg_raw()
+    before = [o.fips for o in ui_model.list_counties(cfg, tmp_path)]
+    (tmp_path / "out/48467").mkdir(parents=True)
+    (tmp_path / "out/48467/run_summary.json").write_text("{}")  # a run just finished
+    after = [o.fips for o in ui_model.list_counties(cfg, tmp_path)]
+    assert before == after
+
+
 # --- funnel / flags / caveats ----------------------------------------------
 
 
