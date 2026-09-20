@@ -8,12 +8,16 @@ namespaced under that county, so counties coexist.
 
 from __future__ import annotations
 
+import importlib.util
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from parcels import checkdata, export_csv, export_map, export_pdf, filters, io, scoring, summary
+from parcels import checkdata, filters, io, pipeline, scoring, ui_model
 from parcels import enrich as enrich_mod
 from parcels import fetch as fetch_mod
 from parcels import profile as profile_mod
@@ -48,10 +52,10 @@ def _load(county: str | None = None) -> tuple[dict, Path, str]:
     return cfg, root, fips
 
 
-def _raw_present(cfg: dict, root: Path) -> bool:
-    """True if the parcels raw dir for the active county holds at least one file."""
-    d = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
-    return d.is_dir() and any(d.iterdir())
+def _echo(event: pipeline.StageEvent) -> None:
+    """Reporter for `run`/`export`: print the CLI-parity line for each stage."""
+    if event.detail:
+        typer.echo(event.detail)
 
 
 @app.command("fetch")
@@ -143,28 +147,6 @@ def score(county: CountyOpt = None) -> None:
     typer.echo(f"score: {dt:.1f}s")
 
 
-def _export_all(cfg: dict, root: Path) -> None:
-    """Top-50 CSV + Folium map + one-page PDF + run summary. Shared by export/run."""
-    csv_path, n = export_csv.run_export_csv(cfg, root)
-    typer.echo(f"wrote {csv_path} ({n} rows)")
-    map_path, size, tol = export_map.run_export_map(cfg, root)
-    limit = cfg["map"]["max_bytes"]
-    warn = "  OVER LIMIT" if size > limit else ""
-    typer.echo(
-        f"wrote {map_path} ({size / 1_048_576:.1f} MB, simplify {tol} m, "
-        f"limit {limit // 1_048_576} MB){warn}"
-    )
-    pdf_path, content = export_pdf.run_export_pdf(cfg, root)
-    typer.echo(
-        f"wrote {pdf_path} | parcel {content['prop_id']} "
-        f"mkt_value={content['mkt_value']:.0f} "
-        f"offer_low={content['offer_low']} offer_high={content['offer_high']}"
-    )
-    sum_path, s = summary.run_summary(cfg, root)
-    typer.echo(summary.format_summary(s))
-    typer.echo(f"wrote {sum_path}")
-
-
 @app.command("export")
 def export(county: CountyOpt = None) -> None:
     """Write the top-50 CSV, Folium map, one-page PDF, and run summary. (M5-M7)"""
@@ -173,7 +155,7 @@ def export(county: CountyOpt = None) -> None:
     if not scored_path.exists():
         typer.echo(f"no scored data at {scored_path}; run `parcels score` first", err=True)
         raise typer.Exit(code=2)
-    _export_all(cfg, root)
+    pipeline.export_all(cfg, root, report=_echo)
 
 
 @app.command("run")
@@ -185,42 +167,41 @@ def run(
 ) -> None:
     """Execute every stage in order, reusing interim parquet unless --fresh. (M5)"""
     cfg, root, fips = _load(county)
+    pipeline.run_pipeline(cfg, root, fips, fresh=fresh, report=_echo)
 
-    # fetch-if-missing: with no raw data for this county there is nothing to run.
-    if not _raw_present(cfg, root):
-        typer.echo(f"no raw data for {fips}; fetching first...")
-        fetch_mod.run_fetch(cfg, root, fips, force=False)
 
-    reuse = cfg["run"]["reuse_interim"] and not fresh
+def launch_command(port: int, headless: bool, python: str = sys.executable) -> list[str]:
+    """The `streamlit run` command line for the dashboard (no streamlit import here,
+    so the CLI stays fast). Built as a list so it is testable without spawning."""
+    script = Path(__file__).with_name("ui_app.py")
+    return [python, "-m", "streamlit", "run", str(script),
+            "--server.port", str(port), "--server.headless", "true" if headless else "false"]
 
-    def have(*keys: str) -> bool:
-        return all(io.resolve_path(root, cfg["interim"][k]).exists() for k in keys)
 
-    # Once any stage recomputes, every downstream stage must too, or it would
-    # reuse an interim built from now-stale upstream output (a silent default).
-    recompute = not reuse
-    if recompute or not have("filtered", "funnel"):
-        filters.run_filter(cfg, root)
-        recompute = True
-        typer.echo("filter: computed")
-    else:
-        typer.echo("filter: reused interim")
-
-    if recompute or not have("enriched"):
-        enrich_mod.run_enrich(cfg, root)
-        recompute = True
-        typer.echo("enrich: computed")
-    else:
-        typer.echo("enrich: reused interim")
-
-    if recompute or not have("scored"):
-        scoring.run_score(cfg, root)
-        recompute = True
-        typer.echo("score: computed")
-    else:
-        typer.echo("score: reused interim")
-
-    _export_all(cfg, root)
+@app.command("ui")
+def ui(
+    county: CountyOpt = None,
+    port: Annotated[
+        int | None, typer.Option("--port", help="dashboard port (default: config ui.port)")
+    ] = None,
+    headless: Annotated[
+        bool, typer.Option("--headless", help="don't auto-open a browser tab")
+    ] = False,
+) -> None:
+    """Launch the local Streamlit dashboard (D19). No pipeline logic here — it just
+    starts the app, which drives pipeline.run_pipeline like `run` does."""
+    cfg, root, _ = _load(county)
+    if importlib.util.find_spec("streamlit") is None:
+        typer.echo("streamlit is not installed; run `uv sync`", err=True)
+        raise typer.Exit(code=2)
+    port = port or cfg["ui"]["port"]
+    typer.echo(
+        f"Starting the dashboard at http://localhost:{port} — "
+        "close this window or press Ctrl-C to stop."
+    )
+    cmd = launch_command(port, headless)
+    env = {**os.environ, ui_model.ROOT_ENV: str(root)}
+    raise typer.Exit(code=subprocess.call(cmd, cwd=root, env=env))
 
 
 if __name__ == "__main__":

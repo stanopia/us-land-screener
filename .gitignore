@@ -20,5 +20,8 @@ wheels/
 .ruff_cache/
 .DS_Store
 
+# Streamlit local secrets (never used by this app, but never commit if created)
+.streamlit/secrets.toml
+
 # Claude Code session/local state
 .claude/

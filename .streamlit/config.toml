@@ -1,0 +1,16 @@
+# Streamlit settings for `parcels ui` (read from the repo root, which the ui
+# command uses as its cwd). Local dashboard only (D19): no telemetry, no first-run
+# email prompt (which would otherwise hang the double-click launcher waiting for
+# input), and no file watcher. Developers editing the app can pass
+# `--server.fileWatcherType auto` to re-enable hot reload.
+[browser]
+gatherUsageStats = false
+
+[server]
+showEmailPrompt = false
+fileWatcherType = "none"
+runOnSave = false
+
+[theme]
+base = "light"
+primaryColor = "#1f3b8b"

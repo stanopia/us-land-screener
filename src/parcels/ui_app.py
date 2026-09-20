@@ -1,0 +1,272 @@
+"""ui_app: the local Streamlit dashboard (D19). Launch it with `parcels ui`.
+
+A thin shell over `pipeline.run_pipeline` — it changes no scoring or output. Pick
+a Texas county, click Run (fetches if needed, then the reuse cascade + exports),
+watch per-stage progress, and read the funnel, caveats, map, and top-50 table with
+CSV/PDF downloads. All UI tunables live in config.yaml `ui:`.
+"""
+
+from __future__ import annotations
+
+import sys
+import threading
+from pathlib import Path
+
+# `streamlit run src/parcels/ui_app.py` prepends this file's directory
+# (src/parcels) to sys.path, which would shadow stdlib/third-party modules that
+# share a name with our files (io.py, profile.py, ...). Remove it before importing
+# the package so `from parcels import io` resolves to the real modules.
+_PKG_DIR = str(Path(__file__).resolve().parent)
+sys.path[:] = [p for p in sys.path if p and str(Path(p).resolve()) != _PKG_DIR]
+
+import pandas as pd  # noqa: E402
+import streamlit as st  # noqa: E402
+import streamlit.components.v1 as components  # noqa: E402
+
+from parcels import io, pipeline, ui_model  # noqa: E402
+from parcels.config import load_config, resolve_county  # noqa: E402
+from parcels.export_map import GRADE_COLORS  # noqa: E402
+
+STAGE_LABELS = {
+    "fetch": "Downloading data",
+    "filter": "Filtering parcels",
+    "enrich": "Enriching",
+    "score": "Scoring & grading",
+    "csv": "Writing CSV",
+    "map": "Building map",
+    "pdf": "Building PDF",
+    "summary": "Writing summary",
+}
+
+
+@st.cache_resource
+def _run_lock() -> threading.Lock:
+    """One lock across sessions/reruns (a module-level lock is recreated on every
+    Streamlit rerun; cache_resource persists it)."""
+    return threading.Lock()
+
+
+@st.cache_data(show_spinner=False)
+def _read_text(path: str, mtime_ns: int, size: int) -> str:
+    """Cache the (large) map HTML by path + mtime + size so reruns don't re-read it."""
+    return Path(path).read_text()
+
+
+def _county_label(o: ui_model.CountyOption) -> str:
+    if o.has_outputs:
+        tag = "  ✓ results"
+    elif o.has_raw:
+        tag = "  • data ready"
+    else:
+        tag = ""
+    return f"{o.name} — {o.fips}{tag}"
+
+
+def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
+    """Drive run_pipeline, mapping each StageEvent to an st.status container."""
+    lock = _run_lock()
+    if not lock.acquire(blocking=False):
+        st.warning("A run is already in progress (another browser tab). Wait for it to finish.")
+        return
+
+    st.session_state["last_run_log"] = []
+    statuses: dict[str, object] = {}
+
+    def report(ev: pipeline.StageEvent) -> None:
+        st.session_state["last_run_log"].append((ev.stage, ev.status, ev.detail))
+        if ev.status == "start":
+            c = st.status(STAGE_LABELS[ev.stage] + "…", state="running",
+                          expanded=(ev.stage == "fetch"))
+            statuses[ev.stage] = c
+            if ev.detail:
+                c.write(ev.detail)
+        elif ev.status == "reused":
+            st.status(STAGE_LABELS[ev.stage] + " — reused cached interim", state="complete")
+        elif ev.status == "done":
+            c = statuses.get(ev.stage)
+            if ev.stage == "fetch":
+                stats = ev.result or {}
+                ok, total = stats.get("ok"), stats.get("total")
+                if c is not None:
+                    c.update(label=f"{STAGE_LABELS['fetch']} — {ok}/{total} sources",
+                             state="complete" if ok == total else "error")
+                    if stats.get("sources"):
+                        c.dataframe(pd.DataFrame(stats["sources"]), hide_index=True)
+            elif c is not None:
+                secs = f" — {ev.seconds:.1f}s" if ev.seconds is not None else ""
+                c.update(label=STAGE_LABELS[ev.stage] + f" — done{secs}", state="complete")
+
+    try:
+        pipeline.run_pipeline(cfg, root, fips, fresh=fresh, report=report)
+        st.success(f"Done — results for {cfg['project']['county_name']} are below.")
+    except io.DataError as e:
+        st.error(f"Data problem — {e}. Try re-fetching this county, or check the source.")
+    except Exception as e:  # noqa: BLE001 — surface any failure to the user, don't crash the app
+        st.error(f"Run failed: {e}")
+        with st.expander("Error detail"):
+            st.exception(e)
+    finally:
+        lock.release()
+
+
+def _column_config() -> dict:
+    """Display formatting for the top-50 table (cosmetic only — no domain values):
+    money columns as whole dollars, scores/distances/acres to a sensible precision,
+    and the Google-Maps link as an 'Open' button."""
+    money = ["mkt_value", "value_per_acre", "offer_low", "offer_high"]
+    two = ["score", "s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
+           "gis_acres", "polsby_popper", "dist_city_mi", "dist_major_road_mi"]
+    one = ["mean_slope_pct", "pct_floodplain", "tract_growth_pct"]
+    cfg: dict = {"maps_url": st.column_config.LinkColumn("Map", display_text="Open")}
+    for c in money:
+        cfg[c] = st.column_config.NumberColumn(c, format="$%d")
+    for c in two:
+        cfg[c] = st.column_config.NumberColumn(c, format="%.2f")
+    for c in one:
+        cfg[c] = st.column_config.NumberColumn(c, format="%.1f")
+    return cfg
+
+
+def _style(view: pd.DataFrame):
+    """Tint the grade cell (green/amber/red), matching the map and PDF. Falls back
+    to no styling if the pandas Styler path errors under this pandas build."""
+    if "grade" not in view.columns:
+        return view
+    try:
+        return view.style.map(
+            lambda g: f"background-color: {GRADE_COLORS.get(g, '')}; color: white",
+            subset=["grade"],
+        )
+    except Exception:  # noqa: BLE001
+        return view
+
+
+def _show_results(cfg: dict, root: Path) -> None:
+    dash = ui_model.load_dashboard(cfg, root)
+    if dash is None:
+        st.info("No results yet for this county. Pick it in the sidebar and click "
+                "**Run screener**.")
+        return
+
+    bits = []
+    if dash.tax_year:
+        bits.append(f"tax year {dash.tax_year}")
+    if dash.acs_window:
+        bits.append(f"ACS growth {dash.acs_window['base']}→{dash.acs_window['current']}")
+    bits.append(f"data acquired {dash.acquired_at}" if dash.acquired_at
+                else "raw data: manual download")
+    if dash.generated_at:
+        bits.append(f"last run {dash.generated_at:%Y-%m-%d %H:%M}")
+    st.caption(" · ".join(bits))
+
+    cols = st.columns(5)
+    cols[0].metric("Scored", f"{dash.scored:,}")
+    cols[1].metric("Grade A", dash.grades.get("A", 0))
+    cols[2].metric("Grade B", dash.grades.get("B", 0))
+    cols[3].metric("Grade C", dash.grades.get("C", 0))
+    cols[4].metric("Value-suspect", dash.value_suspect)
+
+    st.subheader("Funnel")
+    funnel_df = ui_model.funnel_table(dash.funnel, cfg)
+    st.dataframe(
+        funnel_df[["label", "remaining", "removed", "share_pct"]],
+        hide_index=True, width="stretch",
+        column_config={
+            "label": "Stage",
+            "remaining": st.column_config.NumberColumn("Remaining", format="%d"),
+            "removed": st.column_config.NumberColumn("Removed", format="%d"),
+            "share_pct": st.column_config.ProgressColumn(
+                "Share of all parcels", min_value=0, max_value=100, format="%.1f%%"),
+        },
+    )
+
+    for cav in dash.caveats:
+        st.warning(f"**{cav.flag}** — {cav.count} of {cav.total} top rows: {cav.text}")
+    for note in dash.notes:
+        st.info(note)
+
+    st.subheader("Map")
+    paths = ui_model.output_paths(cfg, root)
+    map_p = paths["map"]
+    if map_p.exists():
+        html = _read_text(str(map_p), map_p.stat().st_mtime_ns, map_p.stat().st_size)
+        # components.html embeds the full self-contained map document in a sandboxed
+        # srcdoc iframe. st.iframe takes only a URL/Path src (the file isn't served)
+        # and st.html injects into the main DOM (wrong for a whole HTML document), so
+        # neither replaces this; the streamlit pin keeps components.html available.
+        components.html(html, height=cfg["ui"]["map_height_px"], scrolling=False)
+        st.caption("Basemap tiles need an internet connection.")
+    else:
+        st.warning("No map yet for this county — run the screener.")
+
+    st.subheader("Top 50")
+    df = dash.top50
+    c1, c2 = st.columns([2, 3])
+    grades_sel = c1.multiselect("Grade", ["A", "B", "C"], default=["A", "B", "C"])
+    flags_sel = c2.multiselect("Has any flag", list(dash.flag_counts.keys()), default=[])
+    acres_sel = None
+    if "gis_acres" in df.columns and len(df):
+        amin, amax = float(df["gis_acres"].min()), float(df["gis_acres"].max())
+        if amin < amax:
+            acres_sel = st.slider("Acres", min_value=amin, max_value=amax, value=(amin, amax))
+    query = st.text_input("Search (owner, situs, prop id, city)", "")
+
+    filtered = ui_model.filter_top50(
+        df, grades=grades_sel, acres=acres_sel, flags_any=flags_sel,
+        query=query, search_columns=cfg["ui"]["search_columns"],
+    )
+    view, missing = ui_model.table_view(filtered, cfg["ui"]["table_columns"])
+    st.caption(f"{len(view)} of {len(df)} rows")
+    if missing:
+        st.caption("columns not present in this county's data: " + ", ".join(missing))
+    st.dataframe(
+        _style(view), hide_index=True, height=cfg["ui"]["table_height_px"],
+        column_config=_column_config(),
+    )
+
+    d1, d2 = st.columns(2)
+    if paths["csv"].exists():
+        d1.download_button("Download top50.csv", data=paths["csv"].read_bytes(),
+                           file_name=f"top50_{dash.fips}.csv", mime="text/csv")
+    if paths["pdf"].exists():
+        d2.download_button("Download parcel_01.pdf", data=paths["pdf"].read_bytes(),
+                           file_name=f"parcel_01_{dash.fips}.pdf", mime="application/pdf")
+
+
+def main() -> None:
+    cfg_path = ui_model.locate_config()
+    root = cfg_path.parent
+    cfg_raw = load_config(cfg_path)
+    st.set_page_config(page_title=cfg_raw["ui"]["title"], layout="wide")
+
+    st.sidebar.title(cfg_raw["ui"]["title"])
+    options = ui_model.list_counties(cfg_raw, root)
+    default_fips = cfg_raw.get("project", {}).get("default_fips")
+    default_idx = next((i for i, o in enumerate(options) if o.fips == default_fips), 0)
+    choice = st.sidebar.selectbox("County", options, index=default_idx, format_func=_county_label)
+    fresh = st.sidebar.checkbox("Recompute every stage (ignore cached interim)", value=False)
+    run_clicked = st.sidebar.button("Run screener", type="primary", width="stretch")
+    if not choice.has_raw:
+        st.sidebar.caption("First run of a new county downloads ~1–2 GB (DEM tiles) and can "
+                           "take 10–30 minutes.")
+    st.sidebar.caption("Please don't click while a run is in progress — it is interrupted "
+                       "between stages.")
+
+    cfg, fips = resolve_county(cfg_raw, choice.fips, root=root)
+    st.title(cfg["project"]["county_name"])
+    st.caption(f"FIPS {fips} · StratMap parcels vintage {cfg['fetch']['parcels']['vintage']}")
+
+    if run_clicked:
+        _run(cfg, root, fips, fresh)
+
+    _show_results(cfg, root)
+
+    log = st.session_state.get("last_run_log")
+    if log:
+        with st.expander("Last run log"):
+            st.dataframe(pd.DataFrame(log, columns=["stage", "status", "detail"]),
+                         hide_index=True, width="stretch")
+
+
+if __name__ == "__main__":
+    main()

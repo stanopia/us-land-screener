@@ -17,7 +17,8 @@ summary.
 
 ```bash
 uv sync                       # create the venv and install deps (Python 3.12)
-uv run parcels --help         # list the seven commands
+uv run parcels --help         # list the commands
+uv run parcels ui             # local dashboard in your browser (no terminal use after)
 uv run pytest -q              # run the test suite (networking blocked, no side effects)
 PARCELS_REGRESSION=1 uv run pytest -q tests/test_regression.py   # Kaufman byte-identical gate*
 ```
@@ -40,9 +41,37 @@ uv run parcels score          # sub-scores, total, grade, rank, offers, flags
 uv run parcels export         # top-50 CSV, run summary, map, one-page PDF
 uv run parcels run            # all stages in order (fetches first if raw is missing)
 #   run --fresh                # ignore interim cache; recompute every stage
+uv run parcels ui             # launch the local dashboard (Streamlit)
 ```
 
 `run` reuses interim parquet when present; `--fresh` forces a full recompute.
+
+## Dashboard (no terminal needed)
+
+`parcels ui` opens a local **Streamlit** dashboard in your browser: pick a Texas
+county from the dropdown (all 254), click **Run screener** (it fetches the data
+first if that county isn't downloaded yet, then runs the pipeline with per-stage
+progress), and read the results — funnel with grade counts, the interactive map,
+a sortable/filterable top-50 table, data caveats (the same flags the CSV carries),
+and **Download** buttons for the CSV and PDF. It's a thin shell over the same
+pipeline the CLI runs (D19), so Kaufman stays byte-identical and no scoring changes.
+
+**Double-click launch (macOS).** Double-click `Launch Parcels Screener.command`.
+A small **Terminal window opens and stays open — that window is the server**;
+leave it open while you use the app and close it (or press Ctrl-C) to quit. Your
+browser opens automatically at `http://localhost:8501`.
+
+- The launcher lives in the repo, so macOS won't quarantine it. (Only if you ever
+  receive it from a zip/download would Gatekeeper prompt — then right-click →
+  **Open** once. If Finder says it can't be executed, run
+  `chmod +x "Launch Parcels Screener.command"` once.)
+- Only one instance at a time (it uses port 8501 — close the other window first).
+- **Don't click while a run is in progress** — a run is interrupted between stages.
+- The **first run of a new county downloads ~1–2 GB** (DEM tiles) and can take
+  10–30 minutes; already-fetched counties finish in well under a minute.
+- Prefer a real app icon with no terminal window? Make an Automator **Application**
+  ("Run Shell Script": `cd "/path/to/Kaufman Screener" && uv run parcels ui`) and
+  keep it in your Dock. (Not committed — an Automator bundle is an opaque binary.)
 
 ## Screen any Texas county
 

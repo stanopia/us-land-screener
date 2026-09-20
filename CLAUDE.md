@@ -9,11 +9,14 @@ top-50 CSV, a one-page PDF, and a funnel summary. It began as a Kaufman-only dem
 Texas county**: `parcels fetch --county <fips>` downloads every source
 programmatically, and all commands take `--county` (default `project.default_fips`,
 Kaufman `48257`). Paths are namespaced per county — `data/raw/<fips>/`,
-`data/interim/<fips>/`, `out/<fips>/`. The demo guardrails below that forbade
-multi-county logic and scripted downloads (and, for later phases, comps /
-environmental layers / owner outreach / scheduling) are **lifted** per the
-approved upgrade plan; they remain as a record of the original demo scope. Later
-phases: environmental factors, comps, owner outreach + auto-refresh, then beyond TX.
+`data/interim/<fips>/`, `out/<fips>/`. A **local Streamlit dashboard**
+(`parcels ui`, D19) now wraps the pipeline so a non-terminal user can pick a
+county, run it, and read the results (map, top-50 table, PDF) in a browser. The
+demo guardrails below that forbade multi-county logic, scripted downloads, and a
+UI (and, for later phases, comps / environmental layers / owner outreach /
+scheduling) are **lifted** per the approved upgrade plan; they remain as a record
+of the original demo scope. Later phases: environmental factors, comps, owner
+outreach + auto-refresh, then beyond TX.
 
 ## Milestone-gate rule (read first)
 
@@ -28,10 +31,11 @@ phases: environmental factors, comps, owner outreach + auto-refresh, then beyond
 
 - **Python 3.12**, managed with `uv`. Console script: `parcels`
   (`uv run parcels <cmd>`). Commands: check-data, profile, filter, enrich,
-  score, export, run.
+  score, export, run, fetch, ui.
 - **Runtime deps, exactly these**: geopandas>=1.0 (pyogrio engine, shapely>=2),
   pandas, numpy, rasterio, rasterstats, folium, matplotlib, reportlab, requests,
-  pyyaml, typer, plus pyarrow (for the GeoParquet cache). Dev: pytest.
+  pyyaml, typer, pyarrow (GeoParquet cache), and streamlit (the local `ui`
+  dashboard, D19). Dev: pytest, ruff.
 - **Working CRS is EPSG:32138 (meters)** for all vector work. Areas/distances are
   computed there and converted to acres and miles for output. `gis_acres` comes
   from geometry, never from `legal_acres`.
@@ -90,7 +94,8 @@ phases: environmental factors, comps, owner outreach + auto-refresh, then beyond
   `data/` or `out/`.
 - **Network is confined to `acs.py` and `fetch.py`.** None in tests (the
   `socket.socket` block stays; `fetch` is tested with a fake `requests`), none in
-  the PDF or any other stage.
+  the PDF or any other stage. The UI (`ui_app.py`) reaches the network only by
+  calling `pipeline.run_pipeline` (which may call `fetch`); `ui_model.py` is pure.
 - **Surface bad data as flags** plus the vintage printed on outputs. Never use
   silent defaults.
 - **Do not mark manual checks as passed** (Chrome console errors, PDF
@@ -163,3 +168,23 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
 - **D18** the ACS vintages actually used are written to
   `data/interim/<fips>/enrich_meta.json` by `run_enrich`; `summary` reads the growth
   window from there instead of globbing cache filenames (fixes the M5 limitation).
+
+### Decisions from the UI phase (2026-09-20, Stan asked for a no-terminal UI)
+
+- **D19** Local **Streamlit dashboard** (`parcels ui` → `src/parcels/ui_app.py`,
+  launched by `Launch Parcels Screener.command`), per Stan's explicit choice;
+  reverses the demo-era no-UI stance for a **local** app only — still no hosting,
+  database, auth, scheduling, or auto-refresh. It is a **thin shell**: `pipeline.py`
+  holds the `run` orchestration shared with the CLI (so the CLI stdout is
+  byte-identical — guarded by a stdout diff), the UI calls it unchanged, pure
+  view-model prep lives in `ui_model.py` (no `streamlit` import; a test asserts it),
+  and UI tunables live in `config.yaml` `ui:`. The county picker lists all 254 TX
+  counties from the committed `src/parcels/tx_counties.json` (built offline from the
+  Census reference; **not** wired into `_county_name`, so outputs are unchanged).
+  `streamlit` is a runtime dependency (verified: no change to pandas/numpy/pyarrow
+  pins); telemetry + the first-run email prompt are off in `.streamlit/config.toml`.
+  Kaufman stays byte-identical.
+- **D20** `run`/`run_pipeline` deletes **downstream** interim before recomputing a
+  stage (filter → enriched, enrich_meta, scored; enrich → scored) so an interrupted
+  run cannot leave a fresh upstream beside a stale downstream for D12 reuse to pick
+  up. Outputs are unchanged; the ACS cache is never touched.

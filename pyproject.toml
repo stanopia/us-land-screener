@@ -17,6 +17,7 @@ dependencies = [
     "pyyaml",
     "typer",
     "pyarrow",
+    "streamlit>=1.64.0",
 ]
 
 [project.scripts]

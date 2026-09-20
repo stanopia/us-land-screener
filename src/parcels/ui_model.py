@@ -1,0 +1,266 @@
+"""ui_model: pure view-model helpers for the Streamlit dashboard (D19).
+
+Everything the dashboard needs that can be computed without Streamlit lives here
+so it is testable offline (the project's pattern: pure functions, no I/O beyond
+reading the pipeline's own outputs). **No `streamlit` import in this module** —
+a test asserts that, so the model stays reusable and unit-testable.
+
+The county list is built from the committed 254-county Texas table
+(`tx_counties.json`) plus any FIPS already present on disk, using cheap templated
+path checks — never `resolve_county` per county (that deep-copies the config).
+Only the *selected* county is resolved, in the app.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from datetime import datetime
+from functools import lru_cache
+from pathlib import Path
+
+import pandas as pd
+
+from . import io
+from .config import find_config
+
+ROOT_ENV = "PARCELS_ROOT"
+_TX_COUNTIES_PATH = Path(__file__).with_name("tx_counties.json")
+
+
+# --- config / county discovery ---------------------------------------------
+
+
+def locate_config() -> Path:
+    """Find config.yaml, honoring PARCELS_ROOT (set by `parcels ui`) so the app
+    and AppTest find the repo root regardless of the Streamlit working dir."""
+    root = os.environ.get(ROOT_ENV)
+    return find_config(Path(root)) if root else find_config()
+
+
+@lru_cache(maxsize=1)
+def load_tx_counties() -> dict[str, str]:
+    """{fips: '<Name> County, TX'} for all 254 TX counties (committed table)."""
+    return json.loads(_TX_COUNTIES_PATH.read_text())
+
+
+@dataclass(frozen=True)
+class CountyOption:
+    fips: str
+    name: str
+    has_raw: bool
+    has_outputs: bool
+    last_run: datetime | None
+
+
+def list_counties(cfg_raw: dict, root: Path) -> list[CountyOption]:
+    """Every selectable county, sorted by name. `cfg_raw` is the UNexpanded config
+    (paths still hold `{fips}`); existence is checked with a cheap string replace
+    so this stays fast enough to run on every Streamlit rerun."""
+    table = load_tx_counties()
+    fips_set = set(table)
+    # include any county already on disk even if (somehow) absent from the table
+    for base in ("data/raw", "data/interim", "out"):
+        d = io.resolve_path(root, base)
+        if d.is_dir():
+            for child in d.iterdir():
+                if child.is_dir() and len(child.name) == 5 and child.name.isdigit():
+                    fips_set.add(child.name)
+
+    raw_tpl = cfg_raw["raw"]["parcels"]["dir"]
+    sum_tpl = cfg_raw["output"]["run_summary"]
+    options: list[CountyOption] = []
+    for f in fips_set:
+        raw_dir = io.resolve_path(root, raw_tpl.replace("{fips}", f))
+        has_raw = raw_dir.is_dir() and any(raw_dir.iterdir())
+        sum_path = io.resolve_path(root, sum_tpl.replace("{fips}", f))
+        has_outputs = sum_path.exists()
+        last_run = datetime.fromtimestamp(sum_path.stat().st_mtime) if has_outputs else None
+        options.append(CountyOption(f, table.get(f, f"County {f}"), has_raw, has_outputs, last_run))
+    return sorted(options, key=lambda o: o.name)
+
+
+def output_paths(cfg: dict, root: Path) -> dict[str, Path]:
+    """Resolved output paths for the active (already county-resolved) cfg."""
+    return {
+        "csv": io.resolve_path(root, cfg["output"]["csv"]),
+        "map": io.resolve_path(root, cfg["output"]["map"]),
+        "pdf": io.resolve_path(root, cfg["output"]["pdf"]),
+        "run_summary": io.resolve_path(root, cfg["output"]["run_summary"]),
+        "manifest": io.resolve_path(root, cfg["interim"]["manifest"]),
+    }
+
+
+# --- funnel / flags / caveats ----------------------------------------------
+
+
+def _threshold_suffixes(cfg: dict) -> dict[str, str]:
+    """Human threshold hints appended to funnel labels, read defensively from the
+    real filter/exclusion config so nothing is duplicated as a magic number."""
+    f = cfg.get("filters", {})
+    ex = cfg.get("exclusions", {})
+    out: dict[str, str] = {}
+    if "acres_min" in f and "acres_max" in f:
+        out["acreage"] = f" ({f['acres_min']}–{f['acres_max']} ac)"
+    if "max_pct_area" in ex.get("flood", {}):
+        out["excl_flood"] = f" (>{ex['flood']['max_pct_area']}% SFHA)"
+    if "max_dist_m" in ex.get("frontage", {}):
+        out["excl_frontage"] = f" (>{ex['frontage']['max_dist_m']} m from a road)"
+    return out
+
+
+def funnel_table(funnel: list[dict], cfg: dict) -> pd.DataFrame:
+    """Funnel stages as a DataFrame: stage, label, remaining, removed, share_pct
+    (remaining as a percentage of the first stage's count)."""
+    labels = cfg.get("ui", {}).get("funnel_labels", {})
+    suffix = _threshold_suffixes(cfg)
+    total = funnel[0]["remaining"] if funnel else 0
+    rows = []
+    for st in funnel:
+        stage = st["stage"]
+        rows.append({
+            "stage": stage,
+            "label": labels.get(stage, stage) + suffix.get(stage, ""),
+            "remaining": st["remaining"],
+            "removed": st["removed"],
+            "share_pct": round(st["remaining"] / total * 100, 1) if total else 0.0,
+        })
+    return pd.DataFrame(rows, columns=["stage", "label", "remaining", "removed", "share_pct"])
+
+
+def flag_counts(flags: pd.Series) -> dict[str, int]:
+    """Count each `;`-joined flag across the rows, sorted by count desc then name.
+    Pass the column as df['flags'] (never df.flags)."""
+    counts: dict[str, int] = {}
+    for cell in flags.fillna(""):
+        for f in str(cell).split(";"):
+            f = f.strip()
+            if f:
+                counts[f] = counts.get(f, 0) + 1
+    return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
+@dataclass(frozen=True)
+class Caveat:
+    flag: str
+    count: int
+    total: int
+    text: str
+
+
+def caveats(counts: dict[str, int], glossary: dict[str, str], total: int) -> list[Caveat]:
+    """One Caveat per flag present in the top N; unknown flags get a visible
+    placeholder rather than being hidden."""
+    placeholder = "no description configured (add it to config ui.flag_glossary)"
+    return [Caveat(flag, count, total, glossary.get(flag, placeholder))
+            for flag, count in counts.items()]
+
+
+# --- top-50 table -----------------------------------------------------------
+
+
+def filter_top50(
+    df: pd.DataFrame,
+    grades: list[str] | None = None,
+    acres: tuple[float, float] | None = None,
+    flags_any: list[str] | None = None,
+    query: str = "",
+    search_columns: list[str] | None = None,
+) -> pd.DataFrame:
+    """Filter the top-50 rows by grade, acreage range, any-of flags, and a
+    case-insensitive substring over `search_columns` (pure; returns a view)."""
+    out = df
+    if grades:
+        out = out[out["grade"].isin(grades)]
+    if acres:
+        lo, hi = acres
+        out = out[(out["gis_acres"] >= lo) & (out["gis_acres"] <= hi)]
+    if flags_any:
+        out = out[out["flags"].apply(
+            lambda s: any(f in str(s).split(";") for f in flags_any))]
+    if query and search_columns:
+        q = query.strip().lower()
+        cols = [c for c in search_columns if c in out.columns]
+        mask = pd.Series(False, index=out.index)
+        for c in cols:
+            mask = mask | out[c].astype(str).str.lower().str.contains(q, na=False, regex=False)
+        out = out[mask]
+    return out
+
+
+def table_view(df: pd.DataFrame, columns: list[str]) -> tuple[pd.DataFrame, list[str]]:
+    """Return (df with the configured columns that exist, in order; list of any
+    configured columns missing from the data — surfaced, not dropped silently)."""
+    present = [c for c in columns if c in df.columns]
+    missing = [c for c in columns if c not in df.columns]
+    return df[present], missing
+
+
+# --- the whole dashboard ----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Dashboard:
+    county: str
+    fips: str
+    tax_year: int | None
+    generated_at: datetime | None
+    acquired_at: str | None
+    sources: list[dict] | None
+    funnel: list[dict]
+    scored: int
+    grades: dict[str, int]
+    value_suspect: int
+    acs_window: dict | None
+    notes: list[str]
+    top50: pd.DataFrame
+    flag_counts: dict[str, int]
+    caveats: list[Caveat]
+
+
+def load_dashboard(cfg: dict, root: Path) -> Dashboard | None:
+    """Assemble a Dashboard from a county's run_summary.json + top50.csv (+ the
+    optional fetch manifest). Returns None when there are no results yet."""
+    paths = output_paths(cfg, root)
+    if not paths["run_summary"].exists():
+        return None
+    s = json.loads(paths["run_summary"].read_text())
+
+    top50 = pd.read_csv(
+        paths["csv"], dtype={"prop_id": str, "geo_id": str, "tract_geoid": str}
+    )
+    top50["flags"] = top50["flags"].fillna("") if "flags" in top50.columns else ""
+    for col in ("offer_low", "offer_high"):
+        if col in top50.columns:  # "n/a" -> NA so the column sorts numerically and renders blank
+            top50[col] = pd.to_numeric(top50[col], errors="coerce").astype("Int64")
+
+    acquired_at, sources = None, None
+    if paths["manifest"].exists():
+        try:
+            man = json.loads(paths["manifest"].read_text())
+            acquired_at = man.get("acquired_at")
+            sources = man.get("sources")
+        except (OSError, ValueError):
+            pass
+
+    counts = flag_counts(top50["flags"]) if "flags" in top50.columns else {}
+    glossary = cfg.get("ui", {}).get("flag_glossary", {})
+    total = int(s.get("scored") or len(top50))
+    return Dashboard(
+        county=s.get("county") or cfg["project"]["county_name"],
+        fips=cfg["project"]["county_fips"],
+        tax_year=s.get("tax_year"),
+        generated_at=datetime.fromtimestamp(paths["run_summary"].stat().st_mtime),
+        acquired_at=acquired_at,
+        sources=sources,
+        funnel=s.get("funnel", []),
+        scored=int(s.get("scored", 0)),
+        grades=s.get("grades", {}),
+        value_suspect=int(s.get("value_suspect", 0)),
+        acs_window=s.get("acs_growth_window"),
+        notes=s.get("notes", []),
+        top50=top50,
+        flag_counts=counts,
+        caveats=caveats(counts, glossary, min(len(top50), total)),
+    )

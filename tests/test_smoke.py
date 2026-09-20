@@ -1,4 +1,4 @@
-"""M0 smoke test: the CLI loads and exposes all seven commands."""
+"""M0 smoke test: the CLI loads and exposes every command."""
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ EXPECTED_COMMANDS = [
     "score",
     "export",
     "run",
+    "fetch",
+    "ui",
 ]
 
 

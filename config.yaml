@@ -339,3 +339,36 @@ run:
   # `run --fresh` forces a full recompute. Timing (crit 13) and the byte-identical
   # check (crit 12) are both run on a full recompute (interim cleared first).
   reuse_interim: true
+
+# --- local dashboard (`parcels ui`, Streamlit) — D19 ------------------------
+# Every UI tunable lives here (no magic numbers in code). The dashboard is a thin
+# shell over `pipeline.run_pipeline`; it changes no scoring or output. Purely
+# cosmetic labels/glossary text so a non-terminal user can pick a county, run it,
+# and read the results.
+ui:
+  title: Texas raw-land screener
+  port: 8501
+  map_height_px: 640
+  table_height_px: 560
+  # top-50 columns to show, in order (DATA MODEL / CSV names). Any missing from
+  # the CSV are reported in the UI, never dropped silently.
+  table_columns: [rank, prop_id, grade, score, gis_acres, owner_name, mail_state,
+                  situs, stat_land_use, mkt_value, value_per_acre, offer_low,
+                  offer_high, nearest_city, dist_city_mi, inside_city,
+                  nearest_major_road, dist_major_road_mi, mean_slope_pct,
+                  pct_floodplain, tract_growth_pct, polsby_popper, s_flat, s_road,
+                  s_city, s_growth, s_shape, s_owner, flags, maps_url]
+  search_columns: [prop_id, owner_name, situs, nearest_city]   # free-text filter targets
+  funnel_labels:                # human labels for the funnel stages
+    total: All parcels (deduplicated)
+    use_filter: Vacant / agricultural use
+    acreage: Acreage window
+    excl_flood: Flood exclusion
+    excl_frontage: Road-frontage exclusion
+    excl_gov: Government-owner exclusion
+  flag_glossary:                # shown as a caveat whenever the flag appears in the top 50
+    no_acq_date: "On every parcel by design: StratMap's acquisition date is a constant snapshot, so the owner-hold component scores 0 for all (D13)."
+    imp_zero_fallback: "State land-use code was blank, so the vacant/ag test fell back to improvement value == 0 (D14/D17); common where the appraisal district leaves the land-use field empty."
+    value_suspect: "Market value is null/zero or value per acre is below the configured floor; the parcel stays in the ranking but its offer shows blank (D9)."
+    no_mail_state: "Mailing state is blank, so the out-of-state owner signal scores 0 rather than assuming out-of-state (D7)."
+    tract_no_base: "The census tract had 0/null base-year population, so tract growth scores 0 (D8)."
