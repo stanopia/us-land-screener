@@ -66,6 +66,12 @@ raw:
     dir: data/raw/{fips}/canopy
     glob: "*.tif"
     optional: true
+  soils:                    # USDA SSURGO map-unit polygons (Phase 2)
+    kind: vector
+    dir: data/raw/{fips}/soils
+    glob: ["*.shp"]
+    layer: null
+    optional: true
 
 # --- interim + output paths ------------------------------------------------
 interim:
@@ -238,6 +244,17 @@ fetch:
     output_crs: "http://www.opengis.net/def/crs/EPSG/0/5070"  # native CRS; keep 30 m pixels
     format: "image/tiff"
     out_name: nlcd_tcc_2021
+  soils:                        # USDA SSURGO via Soil Data Access (POST + SQL)
+    post_url: "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest"
+    format: "JSON+COLUMNNAME"
+    tile_deg: 0.1               # map-unit polygons fetched per tile, deduped on POLYKEY
+    rules:                      # SSURGO interpretation rule names (exact)
+      septic: "ENG - Septic Tank Absorption Fields"
+      dwelling: "ENG - Dwellings W/O Basements"
+    out_name: mupolygon         # map-unit polygons shapefile stem
+    out_ratings: mu_ratings.csv   # raw per-(mukey,cokey,rule) interp rows
+    out_survey: survey_areas.json # areasymbol/areaname/saverest (soil-survey vintage)
+    geometry_type: Polygon
 
 # --- enrichment ------------------------------------------------------------
 enrich:
@@ -266,6 +283,13 @@ enrich:
     # MRLC's GeoServer tags the GeoTIFF nodata=0, but 0 is a valid 0% canopy -> mask
     # only the TCC non-processing / no-data classes, never 0.
     nodata_values: [254, 255]
+  soils:                            # Phase 2: worse-of-two SSURGO limitation rating
+    ratings_csv: data/raw/{fips}/soils/mu_ratings.csv     # written by fetch
+    survey_json: data/raw/{fips}/soils/survey_areas.json  # written by fetch (vintage)
+    mukey_field: MUKEY
+    min_rated_comppct: 50           # a map unit is rated only if >= this % of its components are rated
+    min_rated_share: 0.5            # a parcel is rated only if >= this share of its area is over a rated MU
+    combine: worst                  # worse of septic & dwellings-without-basements (Stan's call)
 
 # --- Census ACS (the only network call, in acs.py) -------------------------
 # D2/CUT #3 (2026-09-17): the keyless ACS API now requires a key for every query,
@@ -346,6 +370,9 @@ scoring:
   canopy:
     pct_full: 40                # <= 40% canopy -> full points (partial cover is fine/an asset)
     pct_zero: 90                # >= 90% canopy -> 0 (heavy clearing cost)
+  soils:
+    rating_full: 0.0            # SSURGO "Not limited" (0.0) -> full points
+    rating_zero: 1.0            # "Very limited" (1.0) -> 0 points (worse-of-two)
 
 # --- grade cutoffs ---------------------------------------------------------
 grades:

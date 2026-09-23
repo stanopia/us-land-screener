@@ -293,3 +293,88 @@ def test_fetch_canopy_raises_on_xml_error(tmp_path):
 
     with pytest.raises(RuntimeError, match="canopy WCS returned"):
         fetch._fetch_canopy(S(), _canopy_cfg(), tmp_path, "48257", (0, 0, 1, 1), 5, False)
+
+
+# --- Phase 2: soils (SDA POST/SQL) ------------------------------------------
+
+
+class _PostResp:
+    def __init__(self, status=200, payload=None, text="ok"):
+        self.status_code, self._payload, self.text = status, payload, text
+
+    def json(self):
+        return self._payload
+
+
+def test_sda_query_parses_table_and_empty():
+    class S:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def post(self, url, json=None, headers=None, timeout=None):
+            return _PostResp(200, self.payload)
+
+    # plain JSON returns rows as-is; JSON+COLUMNNAME puts the header in row 0 (dropped)
+    assert fetch._sda_query(S({"Table": [["a", "b"]]}), "u", "sql", "JSON", 5) == [["a", "b"]]
+    hdr = fetch._sda_query(S({"Table": [["c1", "c2"], ["a", "b"]]}), "u", "sql", "JSON+COLUMNNAME", 5)
+    assert hdr == [["a", "b"]]
+    assert fetch._sda_query(S({}), "u", "sql", "JSON+COLUMNNAME", 5) == []  # {} = zero rows
+
+
+def test_sda_query_raises_on_xml_error():
+    class S:
+        def post(self, url, json=None, headers=None, timeout=None):
+            return _PostResp(400, None, "<ServiceExceptionReport>boom</ServiceExceptionReport>")
+
+    with pytest.raises(RuntimeError, match="SDA query failed"):
+        fetch._sda_query(S(), "u", "sql", "JSON", 5)
+
+
+class _SoilSession:
+    """Routes SDA queries by SQL fragment: polygons (repeated across tiles for the
+    dedupe), one septic rating row, one survey area."""
+
+    _WKT = "POLYGON((0 0,0 0.01,0.01 0.01,0.01 0,0 0))"
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        sql = json["query"]  # JSON+COLUMNNAME -> first Table row is the header
+        if "FROM mupolygon" in sql and "STAsText" in sql:
+            return _PostResp(200, {"Table": [["mupolygonkey", "mukey", "wkt"],
+                                             ["1", "100", self._WKT], ["2", "100", self._WKT]]})
+        if "FROM component" in sql:
+            return _PostResp(200, {"Table": [
+                ["mukey", "cokey", "compname", "comppct_r", "majcompflag", "mrulename",
+                 "interphr", "interphrc"],
+                ["100", "c1", "Crockett", "100", "Yes",
+                 "ENG - Septic Tank Absorption Fields", "1.0", "Very limited"]]})
+        if "FROM sacatalog" in sql:
+            return _PostResp(200, {"Table": [["areasymbol", "areaname", "saverest"],
+                                             ["TX612", "Kaufman and Rockwall Counties", "2025-09-04"]]})
+        return _PostResp(200, {})
+
+
+def _soils_cfg():
+    return {
+        "fetch": {"retries": 0, "retry_wait_s": 0, "soils": {
+            "post_url": "http://x/sda", "format": "JSON+COLUMNNAME", "tile_deg": 0.1,
+            "rules": {"septic": "ENG - Septic Tank Absorption Fields",
+                      "dwelling": "ENG - Dwellings W/O Basements"},
+            "out_name": "mupolygon", "out_ratings": "mu_ratings.csv",
+            "out_survey": "survey_areas.json", "geometry_type": "Polygon"}},
+        "raw": {"soils": {"dir": "data/raw/48257/soils"}},
+    }
+
+
+def test_fetch_soils_writes_polys_ratings_survey(tmp_path):
+    import json as _json
+
+    n, path = fetch._fetch_soils(_SoilSession(), _soils_cfg(), tmp_path, "48257", (0, 0, 0.15, 0.05), 5, False)
+    assert n == 2  # POLYKEY 1 & 2, deduped across the two tiles
+    d = tmp_path / "data/raw/48257/soils"
+    assert (d / "mupolygon.shp").exists()
+    r = gpd.read_file(d / "mupolygon.shp")
+    assert set(r["MUKEY"].astype(str)) == {"100"} and len(r) == 2
+    ratings = __import__("pandas").read_csv(d / "mu_ratings.csv")
+    assert "ENG - Septic Tank Absorption Fields" in set(ratings["mrulename"])
+    survey = _json.loads((d / "survey_areas.json").read_text())
+    assert survey[0]["areasymbol"] == "TX612"

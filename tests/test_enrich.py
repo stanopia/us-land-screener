@@ -119,3 +119,40 @@ def test_compute_canopy_pct_all_nodata_is_nan(tmp_path):
     _write_u8_tif(tmp_path / "n.tif", [[255, 255], [255, 255]])  # non-processing class
     s = enrich.compute_canopy_pct(_canopy_parcel(), [tmp_path / "n.tif"], "EPSG:32138", [254, 255])
     assert s.isna().all()
+
+
+# --- Phase 2: soils (SSURGO aggregation + parcel overlay) --------------------
+
+
+def test_aggregate_mu_ratings_weights_drops_notrated_and_gates():
+    rules = {"septic": "SEP", "dwelling": "DWL"}
+    rows = pd.DataFrame([
+        {"mukey": "1", "comppct_r": "60", "mrulename": "SEP", "interphr": "1.0"},
+        {"mukey": "1", "comppct_r": "40", "mrulename": "SEP", "interphr": "0.0"},
+        {"mukey": "1", "comppct_r": "60", "mrulename": "DWL", "interphr": "1.0"},
+        {"mukey": "1", "comppct_r": "40", "mrulename": "DWL", "interphr": None},   # Not rated -> dropped
+        {"mukey": "2", "comppct_r": "100", "mrulename": "SEP", "interphr": None},  # all unrated -> NaN
+    ])
+    out = enrich.aggregate_mu_ratings(rows, rules, min_rated_comppct=50).set_index("mukey")
+    assert abs(out.loc["1", "septic"] - 0.6) < 1e-9    # (1*60 + 0*40)/100
+    assert abs(out.loc["1", "dwelling"] - 1.0) < 1e-9  # only the rated 60-comp counts
+    assert pd.isna(out.loc["2", "septic"]) and pd.isna(out.loc["2", "dwelling"])
+
+
+def test_soil_parcel_ratings_area_weight():
+    surv = gpd.GeoDataFrame({"prop_id": ["1"]}, geometry=[box(0, 0, 10, 10)], crs=32138)
+    mupoly = gpd.GeoDataFrame({"MUKEY": ["A", "B"]},
+                              geometry=[box(0, 0, 5, 10), box(5, 0, 10, 10)], crs=32138)
+    agg = pd.DataFrame({"mukey": ["A", "B"], "septic": [1.0, 0.0], "dwelling": [1.0, 0.0]})
+    septic, dwelling, share = enrich.soil_parcel_ratings(surv, mupoly, agg, "MUKEY", 0.5)
+    assert abs(septic.iloc[0] - 0.5) < 1e-9 and abs(share.iloc[0] - 1.0) < 1e-9
+
+
+def test_soil_parcel_ratings_gate_below_min_share_is_nan():
+    surv = gpd.GeoDataFrame({"prop_id": ["1"]}, geometry=[box(0, 0, 10, 10)], crs=32138)
+    mupoly = gpd.GeoDataFrame({"MUKEY": ["A", "B"]},
+                              geometry=[box(0, 0, 7, 10), box(7, 0, 10, 10)], crs=32138)
+    agg = pd.DataFrame({"mukey": ["A", "B"], "septic": [float("nan"), 0.0],
+                        "dwelling": [float("nan"), 0.0]})  # only MU B (30%) rated
+    septic, _dwelling, share = enrich.soil_parcel_ratings(surv, mupoly, agg, "MUKEY", 0.5)
+    assert pd.isna(septic.iloc[0]) and abs(share.iloc[0] - 0.3) < 1e-9

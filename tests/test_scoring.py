@@ -229,3 +229,12 @@ def test_s_canopy_curve_and_missing_half():
     assert scoring.s_canopy(90, cfg) == 0
     assert scoring.s_canopy(100, cfg) == 0
     assert scoring.s_canopy(float("nan"), cfg) == 2  # missing -> half
+
+
+def test_s_soils_curve_and_missing_half():
+    cfg = {"scoring": {"weights": {"soils": 8},
+                       "soils": {"rating_full": 0.0, "rating_zero": 1.0}, "missing_data_factor": 0.5}}
+    assert scoring.s_soils(0.0, cfg) == 8    # "Not limited" -> full
+    assert scoring.s_soils(0.5, cfg) == 4
+    assert scoring.s_soils(1.0, cfg) == 0    # "Very limited" -> 0
+    assert scoring.s_soils(float("nan"), cfg) == 4

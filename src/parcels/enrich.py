@@ -170,6 +170,69 @@ def compute_canopy_pct(survivors, tif_paths, working_crs, nodata_values) -> pd.S
     return pd.Series(vals, index=survivors.index, dtype="float64")
 
 
+def aggregate_mu_ratings(rows: pd.DataFrame, rules: dict, min_rated_comppct) -> pd.DataFrame:
+    """Per mukey: comppct-weighted septic & dwelling interp ratings over the RATED
+    components (null interphr = 'Not rated' -> dropped and renormalized). A map unit
+    with < min_rated_comppct of its components rated -> NaN. SDA numbers arrive as
+    strings, hence the casts. Returns [mukey, septic, dwelling, rated_comppct]."""
+    df = rows.copy()
+    df["comppct_r"] = pd.to_numeric(df["comppct_r"], errors="coerce")
+    df["interphr"] = pd.to_numeric(df["interphr"], errors="coerce")
+    df["mukey"] = df["mukey"].astype(str)
+    out = []
+    for mukey, g in df.groupby("mukey"):
+        rec = {"mukey": mukey}
+        rated_pcts = []
+        for key, rule in (("septic", rules["septic"]), ("dwelling", rules["dwelling"])):
+            rated = g[(g["mrulename"] == rule) & g["interphr"].notna()]
+            tot = float(rated["comppct_r"].sum())
+            rec[key] = (float((rated["interphr"] * rated["comppct_r"]).sum() / tot)
+                        if tot > 0 else float("nan"))
+            rated_pcts.append(tot)
+        rec["rated_comppct"] = max(rated_pcts) if rated_pcts else 0.0
+        if rec["rated_comppct"] < min_rated_comppct:
+            rec["septic"] = rec["dwelling"] = float("nan")
+        out.append(rec)
+    return pd.DataFrame(out, columns=["mukey", "septic", "dwelling", "rated_comppct"])
+
+
+def soil_parcel_ratings(survivors, mupoly, mu_ratings, mukey_field, min_rated_share):
+    """Area-weight the per-mukey septic/dwelling ratings to each parcel. Returns
+    (septic, dwelling, rated_share); a parcel with < min_rated_share of its area over
+    a rated map unit -> NaN ratings (a data gap, not good/bad land)."""
+    idx = survivors.index
+    nan = pd.Series(np.nan, index=idx)
+    if mupoly is None or len(mupoly) == 0 or mu_ratings is None or len(mu_ratings) == 0:
+        return nan.copy(), nan.copy(), pd.Series(0.0, index=idx)
+    mup = mupoly.to_crs(survivors.crs).copy()
+    mup[mukey_field] = mup[mukey_field].astype(str)
+    r = mu_ratings.copy()
+    r["mukey"] = r["mukey"].astype(str)
+    mup = mup.merge(r[["mukey", "septic", "dwelling"]], left_on=mukey_field, right_on="mukey", how="left")
+    geom = survivors.geometry.name
+    surv = survivors[[geom]].copy()
+    surv["_pid"] = idx
+    inter = gpd.overlay(surv, mup[[mukey_field, "septic", "dwelling", mup.geometry.name]],
+                        how="intersection", keep_geom_type=True)
+    if len(inter) == 0:
+        return nan.copy(), nan.copy(), pd.Series(0.0, index=idx)
+    inter["_a"] = inter.geometry.area
+
+    def _wmean(col):
+        rated = inter[inter[col].notna()]
+        if len(rated) == 0:
+            return nan.copy()
+        num = (rated[col] * rated["_a"]).groupby(rated["_pid"]).sum()
+        den = rated["_a"].groupby(rated["_pid"]).sum()
+        return (num / den).reindex(idx)
+
+    rated_mask = inter["septic"].notna() | inter["dwelling"].notna()
+    rated_area = inter[rated_mask].groupby("_pid")["_a"].sum().reindex(idx).fillna(0.0)
+    rated_share = (rated_area / survivors.geometry.area).reindex(idx).fillna(0.0)
+    ungated = rated_share < min_rated_share
+    return _wmean("septic").mask(ungated), _wmean("dwelling").mask(ungated), rated_share
+
+
 # --- tract growth -----------------------------------------------------------
 
 
@@ -298,6 +361,28 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
         surv["pct_canopy"] = pd.Series(np.nan, index=surv.index)
         can_status = "missing: no raster"
     env_meta["canopy"] = {"status": can_status, "n_missing": int(surv["pct_canopy"].isna().sum())}
+
+    # soils (SSURGO): worse-of-two limitation rating, area-weighted to the parcel
+    sc = cfg["enrich"]["soils"]
+    soil_shps = io.discover(io.resolve_path(root, cfg["raw"]["soils"]["dir"]), cfg["raw"]["soils"]["glob"])
+    ratings_csv = io.resolve_path(root, sc["ratings_csv"])
+    if soil_shps and ratings_csv.exists():
+        mupoly = io.load_vector("soils", cfg["raw"]["soils"], root, to_crs=working)
+        agg = aggregate_mu_ratings(pd.read_csv(ratings_csv), cfg["fetch"]["soils"]["rules"],
+                                   sc["min_rated_comppct"])
+        septic, dwelling, rated_share = soil_parcel_ratings(
+            surv, mupoly, agg, sc["mukey_field"], sc["min_rated_share"])
+        soil_status = "ok"
+    else:
+        septic = pd.Series(np.nan, index=surv.index)
+        dwelling = pd.Series(np.nan, index=surv.index)
+        rated_share = pd.Series(0.0, index=surv.index)
+        soil_status = "missing: no soils data"
+    surv["soil_septic_rating"] = septic
+    surv["soil_dwelling_rating"] = dwelling
+    surv["soil_rated_share"] = rated_share
+    surv["soil_rating"] = np.fmax(septic, dwelling)  # worse of the two (NaN only if both NaN)
+    env_meta["soils"] = {"status": soil_status, "n_missing": int(surv["soil_rating"].isna().sum())}
 
     # flags (append to imp_zero_fallback set in M2)
     surv["flags"] = merge_flags(

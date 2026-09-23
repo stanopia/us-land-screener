@@ -268,6 +268,105 @@ def _fetch_canopy(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int,
     return 1, str(out_tif)
 
 
+def _sda_query(sess, url, sql, fmt, timeout, retries: int = 0, wait: float = 0) -> list[list]:
+    """POST a query to USDA Soil Data Access; return the Table rows ([] if none).
+    SDA returns {} for zero rows and an XML ServiceExceptionReport (not JSON) on
+    error — the latter is raised."""
+    payload = {"query": sql, "format": fmt}
+    last = None
+    r = None
+    for attempt in range(retries + 1):
+        try:
+            r = sess.post(url, json=payload, headers={"Accept": "application/json"}, timeout=timeout)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            last = e
+            if attempt < retries:
+                time.sleep(wait)
+                continue
+            raise
+        if r.status_code in (502, 503, 504) and attempt < retries:
+            time.sleep(wait)
+            continue
+        break
+    if r is None:
+        raise last  # pragma: no cover
+    if r.status_code >= 400 or r.text.lstrip()[:1] == "<":
+        raise RuntimeError(f"SDA query failed ({r.status_code}): {r.text[:300]}")
+    data = r.json()
+    rows = data.get("Table", []) if isinstance(data, dict) else []
+    if rows and "COLUMNNAME" in fmt.upper():
+        rows = rows[1:]  # JSON+COLUMNNAME returns the column names as the first row
+    return rows
+
+
+def _tile_wkt(xmin, ymin, xmax, ymax) -> str:
+    return f"POLYGON(({xmin} {ymin},{xmax} {ymin},{xmax} {ymax},{xmin} {ymax},{xmin} {ymin}))"
+
+
+def _fetch_soils(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, str]:
+    """SSURGO via Soil Data Access: map-unit polygons (per tile, deduped), the
+    septic + dwelling interpretation ratings (one bbox query -> mu_ratings.csv), and
+    the soil-survey vintages (survey_areas.json)."""
+    from shapely import from_wkt
+
+    fc = cfg["fetch"]["soils"]
+    fmt = fc["format"]
+    retries = cfg["fetch"].get("retries", 0)
+    wait = cfg["fetch"].get("retry_wait_s", 0)
+    out_dir = io.resolve_path(root, cfg["raw"]["soils"]["dir"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_shp = out_dir / f"{fc['out_name']}.shp"
+
+    # 1. map-unit polygons, per tile (a whole-bbox spatial query is large/slow)
+    frames = []
+    for (xmin, ymin, xmax, ymax) in tiles(bbox_wgs, fc["tile_deg"]):
+        sql = ("SELECT mupolygonkey, mukey, mupolygongeo.STAsText() AS wkt FROM mupolygon "
+               "WHERE mupolygongeo.STIntersects("
+               f"geometry::STGeomFromText('{_tile_wkt(xmin, ymin, xmax, ymax)}', 4326)) = 1")
+        rows = _sda_query(sess, fc["post_url"], sql, fmt, timeout, retries, wait)
+        if rows:
+            df = pd.DataFrame(rows, columns=["POLYKEY", "MUKEY", "wkt"])
+            df["geometry"] = from_wkt(df["wkt"])
+            frames.append(gpd.GeoDataFrame(df.drop(columns="wkt"), geometry="geometry", crs="EPSG:4326"))
+    if frames:
+        mupoly = pd.concat(frames, ignore_index=True).drop_duplicates("POLYKEY").sort_values("POLYKEY")
+        mupoly = gpd.GeoDataFrame(mupoly, geometry="geometry", crs="EPSG:4326").reset_index(drop=True)
+        mupoly[["POLYKEY", "MUKEY", "geometry"]].to_file(out_shp)
+        n = len(mupoly)
+    else:
+        empty = gpd.GeoDataFrame({"POLYKEY": [], "MUKEY": []},
+                                 geometry=gpd.GeoSeries([], crs="EPSG:4326"))
+        pyogrio.write_dataframe(empty, out_shp, geometry_type=fc["geometry_type"])
+        n = 0
+
+    # 2. ratings over the whole bbox (one spatial subquery) -> raw component rows
+    bbwkt = _tile_wkt(*bbox_wgs)
+    rule_in = ",".join("'" + r.replace("'", "''") + "'" for r in fc["rules"].values())
+    subq = ("SELECT DISTINCT mukey FROM mupolygon WHERE mupolygongeo.STIntersects("
+            f"geometry::STGeomFromText('{bbwkt}', 4326)) = 1")
+    rating_sql = (
+        "SELECT c.mukey, c.cokey, c.compname, c.comppct_r, c.majcompflag, "
+        "ci.mrulename, ci.interphr, ci.interphrc "
+        "FROM component c JOIN cointerp ci ON ci.cokey = c.cokey "
+        f"WHERE ci.ruledepth = 0 AND ci.mrulename IN ({rule_in}) AND c.mukey IN ({subq})"
+    )
+    rrows = _sda_query(sess, fc["post_url"], rating_sql, fmt, timeout, retries, wait)
+    cols = ["mukey", "cokey", "compname", "comppct_r", "majcompflag", "mrulename", "interphr", "interphrc"]
+    pd.DataFrame(rrows, columns=cols).to_csv(out_dir / fc["out_ratings"], index=False)
+
+    # 3. soil-survey areas + vintage (saverest)
+    survey_sql = (
+        "SELECT DISTINCT sac.areasymbol, sac.areaname, sac.saverest FROM sacatalog sac "
+        "JOIN legend l ON l.areasymbol = sac.areasymbol JOIN mapunit mu ON mu.lkey = l.lkey "
+        f"WHERE mu.mukey IN ({subq})"
+    )
+    srows = _sda_query(sess, fc["post_url"], survey_sql, fmt, timeout, retries, wait)
+    survey = [{"areasymbol": r[0], "areaname": r[1], "saverest": r[2]} for r in srows]
+    (out_dir / fc["out_survey"]).write_text(json.dumps(survey, indent=2))
+
+    return n, str(out_shp)
+
+
 def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple[int, str]:
     """Fetch an ArcGIS REST layer to a shapefile in the source's raw dir. Uses the
     tiled path when the source configures `tile_deg`, and applies `field_rename`
@@ -385,11 +484,13 @@ def _source_steps(sess, cfg, root, fips, timeout, force) -> dict:
         "tiger_tracts": lambda b: _fetch_tiger(sess, cfg, root, fips, "tiger_tracts", b, timeout, force),
         "wetlands": lambda b: _fetch_arcgis(sess, cfg, root, fips, "wetlands", b, timeout),
         "canopy": lambda b: _fetch_canopy(sess, cfg, root, fips, b, timeout, force),
+        "soils": lambda b: _fetch_soils(sess, cfg, root, fips, b, timeout, force),
         "acs": lambda b: (len(acs.get_growth(cfg, root)[0]), "pre-warmed cache"),
     }
 
 
-_FULL_ORDER = ("nfhl", "roads", "dem", "tiger_places", "tiger_tracts", "wetlands", "canopy", "acs")
+_FULL_ORDER = ("nfhl", "roads", "dem", "tiger_places", "tiger_tracts",
+               "wetlands", "canopy", "soils", "acs")
 
 
 def run_fetch(
