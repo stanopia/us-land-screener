@@ -60,7 +60,9 @@ def _reason(b_row, a_row, shared, new) -> str:
         if abs(d) < 0.05:
             continue
         mf = _MISSING_FLAG.get(f)
-        tag = " (half, no data)" if mf and mf in flags else ""
+        tag = ""
+        if mf and mf in flags:  # points are the half-for-missing fallback, not a reward
+            tag = " (half, no comps)" if f == "s_value" else " (half, no data)"
         bits.append(f"{f} {d:+.1f}{tag}")
     if a_row.get("_capped"):
         bits.append("wetland cap->C")
