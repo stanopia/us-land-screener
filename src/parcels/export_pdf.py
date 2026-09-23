@@ -32,7 +32,7 @@ FACTORS = [
     ("City", "s_city", "city"), ("Growth", "s_growth", "growth"),
     ("Shape", "s_shape", "shape"), ("Owner", "s_owner", "owner"),
     ("Wetlands", "s_wetlands", "wetlands"), ("Soils", "s_soils", "soils"),
-    ("Canopy", "s_canopy", "canopy"),
+    ("Canopy", "s_canopy", "canopy"), ("Value", "s_value", "value"),
 ]
 
 
@@ -67,7 +67,8 @@ def pdf_content(row: Mapping, cfg: dict) -> dict:
         "vintage": int(row["tax_year"]),
         "disclaimer": (
             "Illustrative offer at 30-40% of appraised market value. Not an appraisal "
-            "or an offer to purchase; excludes comparable-sales (comps) analysis."
+            "or an offer to purchase; excludes comparable-sales (comps) analysis -- the "
+            "value factor compares appraisals of nearby vacant parcels, not sale prices."
         ),
     }
 
@@ -174,6 +175,9 @@ def _draw_table(ax, row, content) -> None:
         ["Tree canopy", _na(row["pct_canopy"], "{:.0f}%")],
         ["Soil limit. septic / dwellings",
          f"{_na(row['soil_septic_rating'], '{:.2f}')} / {_na(row['soil_dwelling_rating'], '{:.2f}')}"],
+        ["Appraised vs peers",
+         "n/a (no usable comparison)" if row.get("value_ratio") != row.get("value_ratio")
+         else f"{float(row['value_ratio']):.2f}x peer median $/ac ({int(row['comp_n'])} comps)"],
         ["Flags", str(row["flags"]) or "(none)"],
     ]
     tbl = ax.table(cellText=rows, colWidths=[0.32, 0.68], cellLoc="left", loc="center")

@@ -330,16 +330,17 @@ owner:
 # --- scoring (each sub-score is linear between two thresholds, then clamped) -
 scoring:
   weights:                      # max points per factor (sum = 100). Reweighted for the
-                                # Phase 2 environmental factors (D21); load-time assert checks the sum.
-    flat: 16
-    road: 18
-    city: 18
-    growth: 14
-    shape: 8
+                                # Phase 3 value factor (D25); load-time assert checks the sum.
+    flat: 14
+    road: 16
+    city: 16
+    growth: 12
+    shape: 6
     owner: 6
     wetlands: 8
     soils: 8
     canopy: 4
+    value: 10
   flat:
     slope_full_pct: 2           # mean slope <= 2% -> full
     slope_zero_pct: 10          # >= 10% -> 0

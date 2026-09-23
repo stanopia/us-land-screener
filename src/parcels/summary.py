@@ -59,6 +59,18 @@ def build_summary(cfg: dict, root: Path) -> dict:
         elif info.get("n_missing"):
             notes.append(f"{name}: {info['n_missing']} parcels had no data (half points, flagged).")
 
+    val = meta.get("valuation")
+    if val:
+        p = val.get("params", {})
+        notes.append(
+            "value factor: appraised $/acre vs the median of comparable vacant/ag parcels "
+            f"({val.get('source')}: within {p.get('radius_mi')} mi, "
+            f"+/-{int(p.get('acreage_band', 0) * 100)}% acreage, >={p.get('min_peers')} peers) "
+            "-- a noisy lead-finder, not a valuation; "
+            f"{val.get('n_few_peers', 0)} parcels had too few peers and "
+            f"{val.get('n_unusable_value', 0)} no usable value (half points, flagged no_comps)."
+        )
+
     return {
         "county": cfg["project"]["county_name"],
         "tax_year": tax_year,
@@ -68,6 +80,7 @@ def build_summary(cfg: dict, root: Path) -> dict:
         "value_suspect": int(scored["value_suspect"].sum()),
         "acs_growth_window": acs_window,
         "env": env,
+        "valuation": val,
         "notes": notes,
     }
 

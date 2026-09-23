@@ -16,8 +16,9 @@ demo guardrails below that forbade multi-county logic, scripted downloads, and a
 UI (and, for later phases, comps / environmental layers / owner outreach /
 scheduling) are **lifted** per the approved upgrade plan; they remain as a record
 of the original demo scope. **Phase 2 (environmental factors — wetlands, soils,
-tree canopy) is done** and the score is now nine factors (D21–D24). Later phases:
-comps, owner outreach + auto-refresh, then beyond TX.
+tree canopy) and Phase 3 (a free appraisal-peer "value" factor with a paid-comps
+seam) are done**; the score is now **ten factors** (D21–D28). Later phases: owner
+outreach + auto-refresh, then beyond TX.
 
 ## Milestone-gate rule (read first)
 
@@ -52,8 +53,8 @@ comps, owner outreach + auto-refresh, then beyond TX.
 - Every stage sorts by `prop_id` before writing.
 - Ranking: full-precision score **desc**, then `gis_acres` **desc**, then
   `prop_id` **asc** (the last key only so ties are stable).
-- CSV sub-scores and total are written to 2 decimals; the nine sub-scores
-  (six base + wetlands/soils/canopy, D21) sum to the total within 0.1.
+- CSV sub-scores and total are written to 2 decimals; the ten sub-scores
+  (six base + wetlands/soils/canopy (D21) + value (D25)) sum to the total within 0.1.
 - `flags` is a sorted list joined with `;`. Always access the column as
   `df['flags']`, never `df.flags` (that returns pandas' `Flags` object).
 - CSV column names are the DATA MODEL field names.
@@ -217,3 +218,26 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   and flags the parcel (`no_wetland_data`/`no_canopy_data`/`no_soil_data`); a missing
   *source* (fetch failed / county lacks it) lets the run continue, and `check-data`
   WARNs (not FAILs) on an `optional: true` source. Data gaps must not read as bad land.
+
+### Decisions from Phase 3 — value factor (2026-09-23, Stan approved)
+
+- **D25** a 10th scoring factor, **value** (weight 10), reweighted from the nine:
+  flat 14, road 16, city 16, growth 12, shape 6, owner 6, wetlands 8, soils 8, canopy
+  4, **value 10** (Stan-approved). It is `s_value(value_ratio)` where `value_ratio`
+  = subject appraised $/acre ÷ the median of comparable vacant/ag parcels; ratio ≤ 0.5
+  → full, ≥ 1.0 → 0 (under-appraised = a bargain lead). This **changed Kaufman's
+  scores** (A 966→477, top-20 4/20 kept) — re-baselined after Stan reviewed
+  `out/<fips>/phase3_compare.md` and **kept 70/50** (see D25 in the M2b commit).
+- **D26** the free **appraisal-peer** model (`valuation.py`, offline, no new data):
+  peers = vacant/ag `parcels_clean` rows with a usable $/acre, pruned to the acreage
+  window ±band, within `radius_mi` (STRtree dwithin), acreage `±band`, and same D14
+  land-use family, ≥ `min_peers` or `no_comps`. Basis = `mkt_value`/acre (land_value
+  is 0 on ~84% of some counties' parcels, D17). It is a **noisy lead-finder, not a
+  valuation** (TX is non-disclosure — no sale prices). The 30–40% offer is unchanged.
+- **D27** the **paid-comps seam**: `valuation.SOURCES = {source: fn}`, selected by
+  `valuation.source`; every source returns `comp_n, comp_median_vpa, value_ratio` +
+  a meta dict, so a paid sales-comp adapter drops in later with no scoring/output
+  change. No paid adapter or network is implemented now.
+- **D28** `no_comps` (half points, D24-style) covers **both** too-few-peers and an
+  unusable own value (a `value_suspect` parcel's ratio is masked so the value factor
+  can't reward a data problem) — so the flag count matches the rows scored at half.

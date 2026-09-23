@@ -36,15 +36,15 @@ ESRI_IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Image
 POPUP_FIELDS = [
     "prop_id", "gis_acres", "owner_name", "score", "grade",
     "s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
-    "s_wetlands", "s_soils", "s_canopy",
-    "pct_floodplain", "flags",
+    "s_wetlands", "s_soils", "s_canopy", "s_value",
+    "pct_floodplain", "value_ratio", "flags",
 ]
 POPUP_ALIASES = [
     "Parcel ID", "Acres", "Owner", "Score", "Grade",
     "Flatness (s_flat)", "Road (s_road)", "City (s_city)", "Growth (s_growth)",
     "Shape (s_shape)", "Owner sig. (s_owner)",
-    "Wetlands (s_wetlands)", "Soils (s_soils)", "Canopy (s_canopy)",
-    "% floodplain", "Flags",
+    "Wetlands (s_wetlands)", "Soils (s_soils)", "Canopy (s_canopy)", "Value (s_value)",
+    "% floodplain", "Appraised / peer $/ac", "Flags",
 ]
 
 
@@ -84,7 +84,7 @@ def build_map(
 
     slim = scored[POPUP_FIELDS + [scored.geometry.name]].copy()
     for c in ["gis_acres", "score", "s_flat", "s_road", "s_city", "s_growth", "s_shape",
-              "s_owner", "s_wetlands", "s_soils", "s_canopy"]:
+              "s_owner", "s_wetlands", "s_soils", "s_canopy", "s_value", "value_ratio"]:
         slim[c] = slim[c].round(2)
     slim["pct_floodplain"] = slim["pct_floodplain"].round(1)
     slim["rank"] = scored["rank"].to_numpy()

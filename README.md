@@ -1,20 +1,21 @@
 # Texas raw-land screener (`parcels`)
 
 A batch-run land screener. For a Texas county it filters every vacant/ag parcel of
-10–200 acres, applies three hard exclusions, scores survivors 0–100 on **nine
+10–200 acres, applies three hard exclusions, scores survivors 0–100 on **ten
 factors** (slope, road access, city proximity, tract growth, shape, owner signal,
-plus **wetlands, soils, and tree canopy**), grades them A/B/C, and produces a Folium
+wetlands, soils, tree canopy, plus a **value** factor — how under-appraised the
+parcel is vs comparable nearby vacant land), grades them A/B/C, and produces a Folium
 map, a top-50 CSV, a one-page PDF on the best parcel (with an illustrative offer at
 30–40% of appraised value), and a funnel summary.
 
-> **Status: any Texas county, nine-factor score (Phase 2).** Built as a Kaufman
-> demo (M0–M8), generalized to any TX county (Phase 1), and extended with three
-> environmental factors (Phase 2): `parcels fetch --county <fips>` downloads every
-> source, and all commands take `--county` (default `48257`, Kaufman). Outputs are
-> namespaced under `out/<fips>/`. See `CLAUDE.md` for conventions and decisions
-> (D1–D24 — the nine-factor reweight is D21–D24), **Screen any Texas county** below,
-> **Data caveats** for what the outputs flag, and **Manual checks before the demo**
-> for the review steps that are yours.
+> **Status: any Texas county, ten-factor score (Phase 3).** Built as a Kaufman
+> demo (M0–M8), generalized to any TX county (Phase 1), extended with three
+> environmental factors (Phase 2) and an appraisal-peer value factor (Phase 3):
+> `parcels fetch --county <fips>` downloads every source, and all commands take
+> `--county` (default `48257`, Kaufman). Outputs are namespaced under `out/<fips>/`.
+> See `CLAUDE.md` for conventions and decisions (D1–D28 — the value factor is
+> D25–D28), **Screen any Texas county** below, **Data caveats** for what the outputs
+> flag, and **Manual checks before the demo** for the review steps that are yours.
 
 ## Install / run
 
@@ -108,7 +109,7 @@ The only network access anywhere is the ACS fetch in `acs.py`, cached under
 | File | What |
 |------|------|
 | `out/top50.csv` | Ranked top 50 with all sub-scores, offers, flags, lat/lon, and a Google Maps link per parcel. |
-| `out/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the nine sub-scores, toggle layers (flood, city, roads). |
+| `out/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the ten sub-scores, toggle layers (flood, city, roads). |
 | `out/parcel_01.pdf` | One-page brief for the best offer-able parcel: locator plot, stats, sub-score bars, illustrative offer with $/acre, vintage, disclaimer. |
 | `out/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
 
@@ -133,7 +134,7 @@ These are **not** automated and are **not** marked passed by the tooling.
 Open `out/map.html` in Chrome with the DevTools console open. Confirm: no console
 errors; the basemap loads (Esri street tiles; switch to Satellite via the
 top-right control); the three-grade legend; clicking a top-50 parcel shows a
-popup with all nine sub-scores; the flood/city/roads toggles work.
+popup with all ten sub-scores; the flood/city/roads toggles work.
 
 ### PDF (criterion 11)
 Open `out/parcel_01.pdf`. Confirm it is **one page** and the locator plot, stats
@@ -164,6 +165,14 @@ line all fit **legibly**.
 - **Missing environmental layer → half points.** If a county lacks a fetched
   wetlands/canopy/soils layer, that factor scores half (not 0) and the row is
   flagged `no_*_data` (D24) — a data gap must not read as bad land.
+- **Value factor is a noisy lead-finder, not a valuation.** TX is non-disclosure,
+  so there are no free sale comps; the value factor compares a parcel's appraised
+  $/acre to the median of nearby comparable vacant parcels (D25–D28). A low ratio
+  can mean a genuine bargain *or* land the appraiser marked down for real reasons.
+  Fewer than 5 comparables (or an unusable own value) → half points + `no_comps`.
+  On Kaufman the current leaders are appraised *above* their peers, so this factor
+  reshuffles the ranking toward under-appraised land (the A count drops). A paid
+  sales-comp source can be plugged into `valuation.SOURCES` later (D27).
 
 ## Data download checklist
 
@@ -235,10 +244,15 @@ are landing/search pages.
 > Census TIGER files are statewide; the pipeline clips roads/places to the county
 > bbox plus a buffer, so statewide inputs are fine.
 
-## NEXT STEPS (out of scope for this demo)
+## NEXT STEPS
 
-- **Comps / resale pricing** — replace the flat 30–40% of appraised value with
-  comparable-sales analysis and resale modeling.
-- **Owner contact lookup** — skip tracing and outreach for the top parcels.
-- **Tree cover / land cover** — screen for clearing cost and usable area.
-- **Multi-county** — generalize beyond Kaufman to a configurable county set.
+Done since the demo: any-TX-county + programmatic fetch (Phase 1), a local
+dashboard (UI), environmental factors — wetlands/soils/tree canopy (Phase 2), and a
+free appraisal-peer **value** factor (Phase 3). Remaining roadmap:
+
+- **Paid sales comps** — real comparable *sales* (ATTOM / CoreLogic / Regrid) via a
+  drop-in `valuation.SOURCES` adapter, replacing the appraisal-peer proxy where sale
+  data is available (needs an API key + budget).
+- **Owner outreach** — a mailing-list export (PII-gated) + skip tracing for the top
+  parcels; plus auto-refresh scheduling and packaging.
+- **Beyond TX** — national TIGER roads + a commercial parcel adapter for US counties.

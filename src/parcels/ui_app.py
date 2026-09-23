@@ -113,13 +113,14 @@ def _column_config() -> dict:
     """Display formatting for the top-50 table (cosmetic only — no domain values):
     money columns as whole dollars, scores/distances/acres to a sensible precision,
     and the Google-Maps link as an 'Open' button."""
-    money = ["mkt_value", "value_per_acre", "offer_low", "offer_high"]
+    money = ["mkt_value", "value_per_acre", "offer_low", "offer_high", "comp_median_vpa"]
     two = ["score", "s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
-           "s_wetlands", "s_soils", "s_canopy", "gis_acres", "polsby_popper",
+           "s_wetlands", "s_soils", "s_canopy", "s_value", "gis_acres", "polsby_popper",
            "dist_city_mi", "dist_major_road_mi",
-           "soil_septic_rating", "soil_dwelling_rating", "soil_rating"]
+           "soil_septic_rating", "soil_dwelling_rating", "soil_rating", "value_ratio"]
     one = ["mean_slope_pct", "pct_floodplain", "tract_growth_pct", "pct_wetland", "pct_canopy"]
-    cfg: dict = {"maps_url": st.column_config.LinkColumn("Map", display_text="Open")}
+    cfg: dict = {"maps_url": st.column_config.LinkColumn("Map", display_text="Open"),
+                 "comp_n": st.column_config.NumberColumn("comp_n", format="%d")}
     for c in money:
         cfg[c] = st.column_config.NumberColumn(c, format="$%d")
     for c in two:

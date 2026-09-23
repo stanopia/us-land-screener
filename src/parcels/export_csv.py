@@ -22,14 +22,14 @@ CSV_COLUMNS = [
     "pct_floodplain", "mean_slope_pct", "dist_major_road_mi", "nearest_major_road",
     "dist_city_mi", "nearest_city", "inside_city", "tract_geoid", "tract_growth_pct",
     "polsby_popper", "pct_wetland", "pct_canopy", "soil_septic_rating",
-    "soil_dwelling_rating", "soil_rating",
+    "soil_dwelling_rating", "soil_rating", "comp_n", "comp_median_vpa", "value_ratio",
     "s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
-    "s_wetlands", "s_soils", "s_canopy",
+    "s_wetlands", "s_soils", "s_canopy", "s_value",
     "score", "grade", "offer_low", "offer_high", "flags", "lat", "lon", "maps_url",
 ]
 
 _SCORE_COLS = ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
-               "s_wetlands", "s_soils", "s_canopy", "score"]
+               "s_wetlands", "s_soils", "s_canopy", "s_value", "score"]
 
 # readability-only rounding (sub-scores/total use csv_decimals; these do not feed
 # any acceptance check).
@@ -37,7 +37,7 @@ _ROUND = {
     "gis_acres": 2, "value_per_acre": 2, "pct_floodplain": 2, "mean_slope_pct": 2,
     "dist_major_road_mi": 3, "dist_city_mi": 3, "tract_growth_pct": 1, "polsby_popper": 3,
     "pct_wetland": 2, "pct_canopy": 1, "soil_septic_rating": 3, "soil_dwelling_rating": 3,
-    "soil_rating": 3, "lat": 6, "lon": 6,
+    "soil_rating": 3, "comp_median_vpa": 2, "value_ratio": 3, "lat": 6, "lon": 6,
 }
 
 
