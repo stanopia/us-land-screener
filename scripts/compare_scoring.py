@@ -28,15 +28,26 @@ def _mix(df: pd.DataFrame) -> dict[str, int]:
     return {g: int((df["grade"] == g).sum()) for g in GRADES}
 
 
+_MISSING_FLAG = {"s_wetlands": "no_wetland_data", "s_soils": "no_soil_data",
+                 "s_canopy": "no_canopy_data"}
+
+
 def _reason(b_row, a_row) -> str:
-    """The biggest per-factor point changes explaining a parcel's score move."""
+    """The biggest per-factor point changes explaining a parcel's score move. A new
+    env factor's points are a gain UNLESS the parcel carries its no_*_data flag, in
+    which case the points are the half-for-missing fallback, not a soil/wetland reward."""
+    flags = str(a_row.get("flags") or "")
     deltas = {f: float(a_row.get(f, 0.0)) - float(b_row.get(f, 0.0)) for f in SHARED}
-    for f in NEW:  # new factors are pure gains (absent in the old model)
+    for f in NEW:  # new factors are absent in the old model
         deltas[f] = float(a_row.get(f, 0.0))
-    if a_row.get("_capped"):
-        deltas["wetland_cap"] = 0.0  # a label, surfaced below
     top = sorted(deltas.items(), key=lambda kv: abs(kv[1]), reverse=True)[:3]
-    bits = [f"{f} {d:+.1f}" for f, d in top if abs(d) >= 0.05]
+    bits = []
+    for f, d in top:
+        if abs(d) < 0.05:
+            continue
+        mf = _MISSING_FLAG.get(f)
+        tag = " (half, no data)" if mf and mf in flags else ""
+        bits.append(f"{f} {d:+.1f}{tag}")
     if a_row.get("_capped"):
         bits.append("wetland cap->C")
     return ", ".join(bits) or "no material change"

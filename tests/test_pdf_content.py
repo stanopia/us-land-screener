@@ -13,15 +13,16 @@ from parcels import export_pdf
 from parcels.config import resolve_county
 
 
-def _scored(value_suspect_rank1: bool) -> gpd.GeoDataFrame:
-    # rank 1 and rank 2 parcels; rank 1 may be value_suspect
+def _scored(value_suspect_rank1: bool, capped_rank1: bool = False) -> gpd.GeoDataFrame:
+    # rank 1 and rank 2 parcels; rank 1 may be value_suspect or wetland-capped
     rows = [
         {"prop_id": "1", "rank": 1, "value_suspect": value_suspect_rank1,
          "mkt_value": 0.0 if value_suspect_rank1 else 900_000.0, "gis_acres": 30.0,
-         "grade": "A", "score": 90.0, "tax_year": 2025},
+         "grade": "C" if capped_rank1 else "A", "score": 90.0, "tax_year": 2025,
+         "flags": "wetland_grade_cap" if capped_rank1 else ""},
         {"prop_id": "2", "rank": 2, "value_suspect": False,
          "mkt_value": 500_000.0, "gis_acres": 25.0, "grade": "A", "score": 85.0,
-         "tax_year": 2025},
+         "tax_year": 2025, "flags": ""},
     ]
     df = pd.DataFrame(rows)
     geom = [box(0, 0, 100, 100), box(200, 0, 300, 100)]
@@ -51,6 +52,13 @@ def test_select_skips_value_suspect_top(scoring_cfg):
     # rank 1 is fine -> pick rank 1
     picked = export_pdf.select_pdf_parcel(_scored(False), scoring_cfg)
     assert picked["prop_id"] == "1"
+
+
+def test_select_skips_wetland_capped_top(scoring_cfg):
+    # rank 1 keeps its full score but is grade-capped to C (D22): don't present it
+    # as the "best" parcel -> pick rank 2 instead.
+    picked = export_pdf.select_pdf_parcel(_scored(False, capped_rank1=True), scoring_cfg)
+    assert picked["prop_id"] == "2"
 
 
 def test_per_acre_values(scoring_cfg):

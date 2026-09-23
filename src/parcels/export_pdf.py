@@ -37,10 +37,13 @@ FACTORS = [
 
 
 def select_pdf_parcel(scored, cfg):
-    """Highest-ranked parcel that is not value_suspect and has a usable mkt_value."""
-    cand = scored[(~scored["value_suspect"].astype(bool)) & (scored["mkt_value"] > 0)]
+    """Highest-ranked parcel that is not value_suspect, has a usable mkt_value, and
+    is not wetland-grade-capped (D22) — a capped parcel keeps its full score and
+    could otherwise rank #1 and be presented as the 'best' parcel while graded C."""
+    capped = scored["flags"].fillna("").str.contains("wetland_grade_cap")
+    cand = scored[(~scored["value_suspect"].astype(bool)) & (scored["mkt_value"] > 0) & (~capped)]
     if cand.empty:
-        raise ValueError("no offer-able parcel (all value_suspect or mkt_value <= 0)")
+        raise ValueError("no offer-able parcel (all value_suspect, capped, or mkt_value <= 0)")
     return cand.sort_values("rank", kind="stable").iloc[0]
 
 
