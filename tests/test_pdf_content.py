@@ -10,6 +10,7 @@ import pandas as pd
 from shapely.geometry import box
 
 from parcels import export_pdf
+from parcels.config import resolve_county
 
 
 def _scored(value_suspect_rank1: bool) -> gpd.GeoDataFrame:
@@ -56,3 +57,16 @@ def test_per_acre_values(scoring_cfg):
     c = export_pdf.pdf_content(_scored(False).iloc[0], scoring_cfg)  # 900k / 30 ac
     assert c["value_per_acre"] == 900_000.0 / 30.0
     assert c["offer_low_per_acre"] == c["offer_low"] / 30.0
+
+
+def test_title_reflects_configured_county(scoring_cfg):
+    # Kaufman via the real resolved config: byte-identical to the legacy title (D16).
+    # root=None so it never reads a local data/raw/<fips>/manifest.json.
+    kaufman, _ = resolve_county(scoring_cfg, "48257", root=None)
+    assert export_pdf._page_title(kaufman) == "Kaufman County, TX - Raw-Land Screening"
+
+    # Any other county flows through from cfg instead of the old hardcode.
+    other = {"project": {"county_name": "Van Zandt County, TX"}}
+    title = export_pdf._page_title(other)
+    assert title == "Van Zandt County, TX - Raw-Land Screening"
+    assert "Kaufman" not in title
