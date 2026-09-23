@@ -200,7 +200,10 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   pure `s_wetlands/s_soils/s_canopy` in `scoring.py`; `run`/`fetch` acquire the three
   layers (M1 wetlands, M2 canopy, M3 soils). This **changed Kaufman's scores**, so the
   byte-identical baseline was re-captured after Stan reviewed the old-vs-new report
-  (`scripts/compare_scoring.py` -> `out/<fips>/phase2_compare.md`).
+  (`scripts/compare_scoring.py` -> `out/<fips>/phase2_compare.md`). Stan reviewed the
+  shift (A 846->974, C 316->136), **approved it and kept the 70/50 grade cutoffs
+  unchanged (2026-09-23)**; the `kaufman_top50_baseline.sha256` hash was then
+  re-captured (M4b).
 - **D22** **wetlands** is scored by vegetated-wetland (NWI Emergent + Forested/Shrub
   only — the §404 constraint) share of the parcel, full at 0% to 0 at ≥50%; a parcel
   **> 50% wetland has its grade capped at C** (`scoring.wetlands.cap_pct/cap_grade`)
