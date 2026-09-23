@@ -71,3 +71,29 @@ def test_inspect_raster_crs(tmp_path, helpers):
 def test_crs_label():
     assert io.crs_label("EPSG:2277") == "EPSG:2277"
     assert io.crs_label(None) is None
+
+
+def _dup_pair():
+    import geopandas as gpd
+    from shapely.geometry import box
+    # identical geometry; the ONLY difference in non-null count is mail_addr.
+    return gpd.GeoDataFrame(
+        {"prop_id": ["1", "2"], "mkt_value": [100.0, 100.0], "mail_addr": [None, "X"]},
+        geometry=[box(0, 0, 1, 1), box(0, 0, 1, 1)], crs=32138,
+    )
+
+
+def test_dedupe_most_non_null_counts_mail_by_default():
+    # without an exclude list, the mail-richer row wins the completeness tiebreak.
+    out = io.dedupe_polygons(_dup_pair(), ["most_non_null", "mkt_value_desc", "prop_id_asc"])
+    assert list(out["prop_id"]) == ["2"]
+
+
+def test_dedupe_non_null_exclude_ignores_mail_fields():
+    # D29: excluding mail_addr makes the counts equal, so the tiebreak falls
+    # through to mkt_value (tied) then prop_id_asc -> the lowest prop_id survives.
+    out = io.dedupe_polygons(
+        _dup_pair(), ["most_non_null", "mkt_value_desc", "prop_id_asc"],
+        non_null_exclude=["mail_addr"],
+    )
+    assert list(out["prop_id"]) == ["1"]

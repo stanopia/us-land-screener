@@ -45,6 +45,8 @@ uv run parcels score          # sub-scores, total, grade, rank, offers, flags
 uv run parcels export         # top-50 CSV, run summary, map, one-page PDF
 uv run parcels run            # all stages in order (fetches first if raw is missing)
 #   run --fresh                # ignore interim cache; recompute every stage
+uv run parcels outreach       # owner mailing-list CSV for the top owners (PII; public roll only)
+#   outreach --top N           # export the top N owners instead of the configured default
 uv run parcels ui             # launch the local dashboard (Streamlit)
 ```
 
@@ -112,10 +114,13 @@ The only network access anywhere is the ACS fetch in `acs.py`, cached under
 | `out/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the ten sub-scores, toggle layers (flood, city, roads). |
 | `out/parcel_01.pdf` | One-page brief for the best offer-able parcel: locator plot, stats, sub-score bars, illustrative offer with $/acre, vintage, disclaimer. |
 | `out/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
+| `out/owner_mailing_list.csv` | *(only after `parcels outreach`)* Mail-merge list of the top owners from the **public appraisal roll** — full mailing address plus `review_reason`/`dup_of_rank` aids. No skip tracing. |
 
 **`out/` and `data/` are git-ignored.** Owner names and mailing addresses appear
-in `top50.csv`, `map.html`, and the PDF; those are deliverables for local review
-and are never committed.
+in `top50.csv`, `map.html`, the PDF, and `owner_mailing_list.csv`; those are
+deliverables for local review and are never committed. The mailing list adds the
+full street address (the other outputs carry only owner + city/state), so treat
+that file as the most sensitive and keep it off shared drives.
 
 ## Manual checks before the demo (Stan)
 
@@ -247,12 +252,15 @@ are landing/search pages.
 ## NEXT STEPS
 
 Done since the demo: any-TX-county + programmatic fetch (Phase 1), a local
-dashboard (UI), environmental factors — wetlands/soils/tree canopy (Phase 2), and a
-free appraisal-peer **value** factor (Phase 3). Remaining roadmap:
+dashboard (UI), environmental factors — wetlands/soils/tree canopy (Phase 2), a
+free appraisal-peer **value** factor (Phase 3), and the **owner mailing-list
+export** (`parcels outreach`, Phase 4 M1). Remaining roadmap:
 
 - **Paid sales comps** — real comparable *sales* (ATTOM / CoreLogic / Regrid) via a
   drop-in `valuation.SOURCES` adapter, replacing the appraisal-peer proxy where sale
   data is available (needs an API key + budget).
-- **Owner outreach** — a mailing-list export (PII-gated) + skip tracing for the top
-  parcels; plus auto-refresh scheduling and packaging.
+- **Operational (Phase 4, rest)** — data-staleness warnings, `run --refetch` +
+  a generated refresh schedule, and packaging (`uv tool`/pipx). Owner outreach
+  beyond the public-roll mailing list (e.g. skip tracing) is intentionally **out
+  of scope**.
 - **Beyond TX** — national TIGER roads + a commercial parcel adapter for US counties.

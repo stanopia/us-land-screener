@@ -15,6 +15,7 @@ EXPECTED_COMMANDS = [
     "enrich",
     "score",
     "export",
+    "outreach",
     "run",
     "fetch",
     "ui",

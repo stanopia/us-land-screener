@@ -242,3 +242,25 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
 - **D28** `no_comps` (half points, D24-style) covers **both** too-few-peers and an
   unusable own value (a `value_suspect` parcel's ratio is masked so the value factor
   can't reward a data problem) — so the flag count matches the rows scored at half.
+
+### Decisions from Phase 4 — operational (in progress, 2026-09-23)
+
+- **D29** the D4 `most_non_null` completeness count **excludes** the outreach-only
+  mailing fields (`dedupe.non_null_exclude: [mail_addr, mail_line1, mail_line2,
+  mail_zip]`), so adding owner mailing columns can never re-order which
+  duplicate-polygon row survives. Kept Kaufman byte-identical (diagnostic: 51 dup
+  rows / 7 groups, 0 would have flipped even without the exclude — the fix is
+  defensive and, more importantly, stops the coupling for **every** county).
+- **D30** `parcels outreach` (P4-M1) writes `out/{fips}/owner_mailing_list.csv`, a
+  mail-merge list of the top-N ranked owners drawn **only from the public appraisal
+  roll** already in the pipeline — **no skip tracing, no third-party lookup**. The
+  four street-level mailing fields (`mail_addr/line1/line2/zip`) are added to
+  `field_map` and flow clean→filtered→enriched→scored, but are confined to this list:
+  they never enter the top-50 CSV, map, PDF, or UI table (a test asserts it), and the
+  file is gitignored PII (never committed). `outreach.build_mailing_list` is pure and
+  adds `review_reason` (config `review_flags` ∩ the row's flags, plus
+  `incomplete_address` when a required mailing field is blank) and `dup_of_rank` (rows
+  sharing owner+address point back to the first). A pre-P4-M1 `filtered.parquet` lacks
+  the mail columns, so `filtered_current` treats it as stale → `run` recomputes filter
+  (mirrors the D18 `enriched_current` guard); the CLI exits 2 with a re-run hint if
+  `scored.parquet` is missing or predates the fields.

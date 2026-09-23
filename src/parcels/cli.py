@@ -17,7 +17,7 @@ from typing import Annotated
 
 import typer
 
-from parcels import checkdata, filters, io, pipeline, scoring, ui_model
+from parcels import checkdata, filters, io, outreach, pipeline, scoring, ui_model
 from parcels import enrich as enrich_mod
 from parcels import fetch as fetch_mod
 from parcels import profile as profile_mod
@@ -173,6 +173,35 @@ def export(county: CountyOpt = None) -> None:
         typer.echo(f"no scored data at {scored_path}; run `parcels score` first", err=True)
         raise typer.Exit(code=2)
     pipeline.export_all(cfg, root, report=_echo)
+
+
+@app.command("outreach")
+def outreach_cmd(
+    county: CountyOpt = None,
+    top: Annotated[
+        int | None, typer.Option("--top", min=1, help="how many ranked owners (default: config outreach.top_n)")
+    ] = None,
+) -> None:
+    """Write the top-N owner mailing list from the public roll to out/<fips>/. (P4-M1)
+
+    Contains owner PII (names + mailing addresses); it is written under out/ (which
+    is gitignored) and must never be committed. No skip tracing — public roll only.
+    """
+    cfg, root, fips = _load(county)
+    scored_path = io.resolve_path(root, cfg["interim"]["scored"])
+    if not scored_path.exists():
+        typer.echo(f"no scored data at {scored_path}; run `parcels run --county {fips}` first", err=True)
+        raise typer.Exit(code=2)
+    try:
+        path, n = outreach.run_export_mailing(cfg, root, top_n=top)
+    except ValueError as e:
+        typer.echo(
+            f"scored data for {fips} predates the mailing fields; "
+            f"run `parcels run --county {fips}` to regenerate it ({e})",
+            err=True,
+        )
+        raise typer.Exit(code=2)
+    typer.echo(f"wrote {path} ({n} rows) — contains owner PII: keep under out/, never commit")
 
 
 @app.command("run")

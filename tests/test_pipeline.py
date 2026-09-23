@@ -203,6 +203,28 @@ def test_enriched_missing_invalidates_scored_before_enrich(monkeypatch, tmp_path
     assert calls == ["enrich", "score", "csv", "map", "pdf", "summary"]
 
 
+def test_stale_filtered_recomputes_from_filter(monkeypatch, tmp_path, cfg):
+    # D30: a pre-P4-M1 filtered.parquet lacks the mailing columns -> filtered_current
+    # is False -> filter recomputes, cascading to enrich + score.
+    import pandas as pd
+    calls, events = [], []
+    _install(monkeypatch, calls)
+    cfg = {**cfg, "interim": {**cfg["interim"], "filtered_required_columns": ["mail_addr"]}}
+    d = pipeline.io.resolve_path(tmp_path, cfg["raw"]["parcels"]["dir"])
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "parcels.shp").write_text("x")
+    # a REAL parquet WITHOUT mail_addr at the filtered path; the rest present
+    fp = pipeline.io.resolve_path(tmp_path, cfg["interim"]["filtered"])
+    fp.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"prop_id": [1]}).to_parquet(fp)
+    for k in ("funnel", "enriched", "scored"):
+        _touch(tmp_path, cfg, k)
+
+    res = pipeline.run_pipeline(cfg, tmp_path, "48257", report=events.append)
+    assert res["stages"] == {"filter": "computed", "enrich": "computed", "score": "computed"}
+    assert calls[:3] == ["filter", "enrich", "score"]
+
+
 def test_fresh_recomputes_all_without_fetch(monkeypatch, tmp_path, cfg):
     calls, events = [], []
     _install(monkeypatch, calls)

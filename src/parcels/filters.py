@@ -233,7 +233,10 @@ def run_filter(cfg: dict, root: Path) -> tuple[list[dict], dict, float]:
     gdf = gdf.rename(columns={v: k for k, v in fm.items()})
     gdf = io.repair_geometries(gdf)
     n_raw = len(gdf)
-    gdf = io.dedupe_polygons(gdf, cfg["dedupe"]["tiebreak"])
+    gdf = io.dedupe_polygons(
+        gdf, cfg["dedupe"]["tiebreak"],
+        non_null_exclude=cfg["dedupe"].get("non_null_exclude"),
+    )
     n_clean = len(gdf)
     gdf["gis_acres"] = gdf.geometry.area / SQM_PER_ACRE
     gdf = gdf.sort_values("prop_id", kind="stable").reset_index(drop=True)

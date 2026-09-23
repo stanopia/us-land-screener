@@ -23,7 +23,7 @@ import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 
-from parcels import io, pipeline, ui_model  # noqa: E402
+from parcels import io, outreach, pipeline, ui_model  # noqa: E402
 from parcels.config import load_config, resolve_county  # noqa: E402
 from parcels.export_map import GRADE_COLORS  # noqa: E402
 
@@ -224,13 +224,26 @@ def _show_results(cfg: dict, root: Path) -> None:
         column_config=_column_config(),
     )
 
-    d1, d2 = st.columns(2)
+    d1, d2, d3 = st.columns(3)
     if paths["csv"].exists():
         d1.download_button("Download top50.csv", data=paths["csv"].read_bytes(),
                            file_name=f"top50_{dash.fips}.csv", mime="text/csv")
     if paths["pdf"].exists():
         d2.download_button("Download parcel_01.pdf", data=paths["pdf"].read_bytes(),
                            file_name=f"parcel_01_{dash.fips}.pdf", mime="application/pdf")
+    # Owner mailing list carries PII (names + addresses): built in memory on click,
+    # never written into the app or committed. Hidden if scored data predates P4-M1.
+    try:
+        mail_bytes = outreach.mailing_list_bytes(cfg, root)
+    except (ValueError, FileNotFoundError):
+        mail_bytes = None
+    if mail_bytes is not None:
+        d3.download_button(
+            "Download owner mailing list (PII)", data=mail_bytes,
+            file_name=f"owner_mailing_list_{dash.fips}.csv", mime="text/csv",
+            help="Public appraisal-roll names + mailing addresses for the top owners. "
+                 "Keep private; do not commit.",
+        )
 
 
 def main() -> None:

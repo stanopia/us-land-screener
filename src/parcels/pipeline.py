@@ -62,22 +62,35 @@ def raw_present(cfg: dict, root: Path) -> bool:
     return d.is_dir() and any(d.iterdir())
 
 
-def enriched_current(cfg: dict, root: Path) -> bool:
-    """True if enriched.parquet exists AND carries the columns the current scoring
-    needs. A pre-Phase-2 interim lacks the env columns, so it is stale -> recompute
-    (an unreadable schema is treated as present, i.e. the pre-guard behavior)."""
-    p = io.resolve_path(root, cfg["interim"]["enriched"])
-    if not p.exists():
+def _has_columns(path: Path, required: list[str] | None) -> bool:
+    """True if `path` exists and (when `required` is given) its parquet schema has
+    every required column. A missing file -> False; an unreadable schema -> True
+    (treated as present, the pre-guard behavior, so we never force a recompute on a
+    file we simply can't introspect)."""
+    if not path.exists():
         return False
-    required = cfg.get("interim", {}).get("enriched_required_columns")
     if not required:
         return True
     try:
         import pyarrow.parquet as pq
-        names = set(pq.read_schema(p).names)
+        names = set(pq.read_schema(path).names)
     except Exception:  # noqa: BLE001 - can't read schema -> don't force a recompute
         return True
     return all(c in names for c in required)
+
+
+def filtered_current(cfg: dict, root: Path) -> bool:
+    """True if filtered.parquet exists AND carries the mailing columns P4-M1 added.
+    A pre-P4-M1 interim lacks them, so it is stale -> recompute filter (D30)."""
+    p = io.resolve_path(root, cfg["interim"]["filtered"])
+    return _has_columns(p, cfg.get("interim", {}).get("filtered_required_columns"))
+
+
+def enriched_current(cfg: dict, root: Path) -> bool:
+    """True if enriched.parquet exists AND carries the columns the current scoring
+    needs. A pre-Phase-2 interim lacks the env columns, so it is stale -> recompute."""
+    p = io.resolve_path(root, cfg["interim"]["enriched"])
+    return _has_columns(p, cfg.get("interim", {}).get("enriched_required_columns"))
 
 
 def plan_stages(present: dict[str, bool], reuse: bool) -> dict[str, str]:
@@ -194,6 +207,7 @@ def run_pipeline(
     reuse = cfg["run"]["reuse_interim"] and not fresh
     present = {k: io.resolve_path(root, cfg["interim"][k]).exists()
                for k in ("filtered", "funnel", "enriched", "scored")}
+    present["filtered"] = filtered_current(cfg, root)  # stale (pre-P4-M1) columns -> recompute
     present["enriched"] = enriched_current(cfg, root)  # stale (pre-Phase-2) columns -> recompute
     plan = plan_stages(present, reuse)
 

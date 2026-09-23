@@ -240,16 +240,23 @@ def dedupe_polygons(
     tiebreak: list[str],
     id_field: str = "prop_id",
     value_field: str = "mkt_value",
+    non_null_exclude: list[str] | None = None,
 ) -> gpd.GeoDataFrame:
     """Drop exact-duplicate polygons (identical geometry), keeping one per D4.
 
     Duplicate prop_ids with DIFFERENT geometry are NOT dropped (distinct parcels).
+
+    `non_null_exclude` names columns kept OUT of the `most_non_null` completeness
+    count (D29): outreach-only fields (owner mailing address) must not influence
+    which duplicate-polygon row survives, or adding them would silently re-order
+    cleaning across counties.
     """
     g = gdf.copy()
     g["_wkb"] = g.geometry.to_wkb()
     if not bool(g["_wkb"].duplicated(keep=False).any()):
         return gdf.copy()  # uniform: callers always get a frame they own
-    attr_cols = [c for c in g.columns if c not in (g.geometry.name, "_wkb")]
+    skip = {g.geometry.name, "_wkb", *(non_null_exclude or [])}
+    attr_cols = [c for c in g.columns if c not in skip]
     g["_nonnull"] = g[attr_cols].notna().sum(axis=1)
     sort_cols: list[str] = ["_wkb"]
     ascending: list[bool] = [True]

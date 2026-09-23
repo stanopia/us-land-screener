@@ -85,6 +85,9 @@ interim:
   manifest: data/raw/{fips}/manifest.json            # written by `fetch` (county name, sources)
   # a pre-Phase-2/3 enriched.parquet lacks these columns; `run` treats it as stale and recomputes.
   enriched_required_columns: [pct_wetland, pct_canopy, soil_rating, value_ratio]
+  # a pre-P4-M1 filtered.parquet lacks the mailing fields; `run` treats it as stale and recomputes
+  # filter (so `outreach` always has owner mail columns to read from scored.parquet).
+  filtered_required_columns: [mail_addr, mail_line1, mail_line2, mail_zip]
   acs_cache_glob: "data/interim/{fips}/acs_*.json"   # acs_<vintage>.json
 
 output:
@@ -105,6 +108,10 @@ field_map:
     owner_name: OWNER_NAME
     mail_city: MAIL_CITY
     mail_state: MAIL_STAT       # source column is truncated "MAIL_STATE"
+    mail_addr: MAIL_ADDR        # full one-line mailing address (P4-M1); never blank in Kaufman
+    mail_line1: MAIL_LINE1      # care-of / secondary line (often blank)
+    mail_line2: MAIL_LINE2      # street line
+    mail_zip: MAIL_ZIP          # mailing ZIP
     situs: SITUS_ADDR
     stat_land_use: STAT_LAND_   # truncated "STAT_LAND_USE"; PTAD categories, see M1 report
     mkt_value: MKT_VALUE
@@ -123,7 +130,8 @@ profile:
   id_field: prop_id             # DATA MODEL id (determinism / distinct count)
   vintage_field: tax_year       # DATA MODEL vintage field
   null_rate_fields: [stat_land_use, owner_name, mail_state, date_acq,
-                     mkt_value, land_value, imp_value, legal_acres]
+                     mkt_value, land_value, imp_value, legal_acres,
+                     mail_addr, mail_line2, mail_zip]   # mailing coverage (P4-M1); verify per county
   schema_dump:
     sample_values: 3            # first N distinct non-null values per column
     top_values: 8              # N most frequent values per column
@@ -150,6 +158,10 @@ dedupe:
     - most_non_null               # keep the row with the most non-null attributes
     - mkt_value_desc              # then the higher market value
     - prop_id_asc                 # then the lowest prop_id (deterministic)
+  # D29 (P4-M1): the most_non_null completeness count EXCLUDES these outreach-only
+  # fields, so adding owner mailing columns can't re-order which duplicate-polygon
+  # row survives (keeps Kaufman byte-identical and every county's cleaning stable).
+  non_null_exclude: [mail_addr, mail_line1, mail_line2, mail_zip]
 
 # --- hard exclusions (applied in this order; first failure is the reason) ---
 exclusions:
@@ -415,6 +427,29 @@ valuation:
     min_peers: 5               # fewer -> no ratio (half points + no_comps flag)
     match_use_family: true     # peer shares a land-use family token (D14; blank matches blank)
     chunk_size: 5000           # subjects per spatial-query batch (bounds memory at metro scale)
+
+# --- owner mailing list (`parcels outreach`) — Phase 4 (D30) ----------------
+# A mail-merge CSV for the top-N ranked owners, built ONLY from the public
+# appraisal roll already in the pipeline (no skip tracing, no third-party lookup).
+# It carries owner PII (names + mailing addresses), so the file is written under
+# out/{fips}/ (gitignored) and NEVER committed; no mailing column is added to the
+# top-50 CSV, the map, the PDF, or the UI table.
+outreach:
+  top_n: 50                    # how many ranked owners to export (usually == ranking.top_n)
+  csv: out/{fips}/owner_mailing_list.csv
+  # output columns, in order (rank/grade/score/offers come from scored.parquet;
+  # review_reason + dup_of_rank are computed by outreach.build_mailing_list).
+  columns: [rank, prop_id, grade, score, gis_acres, owner_name,
+            mail_line1, mail_line2, mail_city, mail_state, mail_zip, mail_addr,
+            situs, mkt_value, offer_low, offer_high, flags, review_reason, dup_of_rank]
+  # flags that mean "review this parcel before mailing an offer" -> surfaced in review_reason.
+  review_flags: [value_suspect, wetland_grade_cap]
+  # a row is address-incomplete (review_reason gets `incomplete_address`) if any of
+  # these mailing fields is blank; mail_addr (the full line) is emitted regardless.
+  address_required: [mail_city, mail_state, mail_zip]
+  # two rows collapse to one mailing when these (normalized) fields match; the
+  # later (higher-rank-number) row keeps dup_of_rank = the first row's rank.
+  dedupe_key: [owner_name, mail_addr]
 
 # --- ranking (determinism) -------------------------------------------------
 ranking:
