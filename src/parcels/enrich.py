@@ -18,7 +18,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from . import acs, filters, io
+from . import acs, filters, io, valuation
 
 M_PER_MILE = 1609.344
 M_PER_DEG = 111320.0  # meters per degree of latitude (spherical approximation)
@@ -384,6 +384,12 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
     surv["soil_rating"] = np.fmax(septic, dwelling)  # worse of the two (NaN only if both NaN)
     env_meta["soils"] = {"status": soil_status, "n_missing": int(surv["soil_rating"].isna().sum())}
 
+    # valuation (Phase 3): appraisal-peer value ratio (offline; reads parcels_clean)
+    val, val_meta = valuation.compute_value_ratio(surv, cfg, root)
+    surv["comp_n"] = val["comp_n"]
+    surv["comp_median_vpa"] = val["comp_median_vpa"]
+    surv["value_ratio"] = val["value_ratio"]
+
     # flags (append to imp_zero_fallback set in M2)
     surv["flags"] = merge_flags(
         surv["flags"],
@@ -401,6 +407,7 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
         "n": len(surv),
         "tract_no_base": int(tract_no_base.sum()),
         "env": env_meta,
+        "valuation": val_meta,
     }
     meta_path = io.resolve_path(root, cfg["interim"]["enrich_meta"])
     meta_path.parent.mkdir(parents=True, exist_ok=True)

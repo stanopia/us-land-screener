@@ -57,6 +57,29 @@ def use_code_mask(series: pd.Series, codes: list[str], rule: str) -> pd.Series:
     return series.apply(lambda v: fn(v, codes))
 
 
+def family_bits(value, codes) -> int:
+    """Bitmask of the land-use families `value` belongs to (D14 rule). Blank /
+    non-string / no-match -> the 'blank/other' bit (1 << len(codes)). Two parcels
+    are the same family when their bits share a set bit (so blank matches blank).
+    Used to match valuation peers of the same use family."""
+    blank_bit = 1 << len(codes)
+    if not isinstance(value, str):
+        return blank_bit
+    bits = 0
+    for tok in value.split(","):
+        t = tok.strip()
+        if not t:
+            continue
+        for i, c in enumerate(codes):
+            if t == c or (len(c) == 1 and c.isalpha() and t.startswith(c) and t[len(c):].isdigit()):
+                bits |= 1 << i
+    return bits or blank_bit
+
+
+def use_family_mask(series: pd.Series, codes: list[str]) -> pd.Series:
+    return series.apply(lambda v: family_bits(v, codes)).astype("int64")
+
+
 # --- filters ----------------------------------------------------------------
 
 

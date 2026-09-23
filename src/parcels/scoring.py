@@ -98,6 +98,13 @@ def s_soils(rating, cfg) -> float:
     return _env_score(rating, c["rating_full"], c["rating_zero"], cfg["scoring"]["weights"]["soils"], cfg)
 
 
+def s_value(ratio, cfg) -> float:
+    # appraised/peer ratio <= ratio_full (well under peers) -> full; >= ratio_zero -> 0;
+    # missing (too few peers or unusable own value) -> half points (D24-style). Phase 3.
+    c = cfg["scoring"]["value"]
+    return _env_score(ratio, c["ratio_full"], c["ratio_zero"], cfg["scoring"]["weights"]["value"], cfg)
+
+
 def wetland_cap_mask(pct, cap_pct) -> bool:
     """True where wetland share exceeds the cap (grade then forced no better than cap_grade)."""
     if _is_missing(pct):

@@ -83,8 +83,8 @@ interim:
   scored: data/interim/{fips}/scored.parquet
   enrich_meta: data/interim/{fips}/enrich_meta.json  # ACS vintages actually used, etc.
   manifest: data/raw/{fips}/manifest.json            # written by `fetch` (county name, sources)
-  # a pre-Phase-2 enriched.parquet lacks these columns; `run` treats it as stale and recomputes.
-  enriched_required_columns: [pct_wetland, pct_canopy, soil_rating]
+  # a pre-Phase-2/3 enriched.parquet lacks these columns; `run` treats it as stale and recomputes.
+  enriched_required_columns: [pct_wetland, pct_canopy, soil_rating, value_ratio]
   acs_cache_glob: "data/interim/{fips}/acs_*.json"   # acs_<vintage>.json
 
 output:
@@ -380,6 +380,9 @@ scoring:
   soils:
     rating_full: 0.0            # SSURGO "Not limited" (0.0) -> full points
     rating_zero: 1.0            # "Very limited" (1.0) -> 0 points (worse-of-two)
+  value:                        # Phase 3: appraisal-peer under-appraisal factor (weight added at M2)
+    ratio_full: 0.5             # appraised at <= 50% of the peer-median $/acre -> full points (bargain)
+    ratio_zero: 1.0             # at/above the peer median -> 0
 
 # --- grade cutoffs ---------------------------------------------------------
 grades:
@@ -395,6 +398,22 @@ value:
 offer:
   low_pct: 0.30                 # offer_low  = round(0.30 * mkt_value)
   high_pct: 0.40                # offer_high = round(0.40 * mkt_value)
+
+# --- valuation: the comparable-value benchmark behind the 10th factor (Phase 3) --
+# Free appraisal-peer model (no new data, offline): a parcel's appraised $/acre vs
+# the median of nearby comparable vacant/ag parcels. `source` selects an entry in
+# valuation.SOURCES; a paid sales-comp adapter is a drop-in later (same output
+# columns), so scoring/outputs never change. TX is non-disclosure -> no free sale
+# prices; this is a noisy lead-finder, not a valuation.
+valuation:
+  source: appraisal_peers       # key in valuation.SOURCES
+  value_field: mkt_value        # $/acre basis; land_value is 0 on ~84% of some counties' parcels (D17)
+  appraisal_peers:
+    radius_mi: 5                # representative-point to representative-point
+    acreage_band: 0.5          # peer gis_acres within +/-50% of the subject's
+    min_peers: 5               # fewer -> no ratio (half points + no_comps flag)
+    match_use_family: true     # peer shares a land-use family token (D14; blank matches blank)
+    chunk_size: 5000           # subjects per spatial-query batch (bounds memory at metro scale)
 
 # --- ranking (determinism) -------------------------------------------------
 ranking:

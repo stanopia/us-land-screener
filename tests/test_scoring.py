@@ -271,3 +271,14 @@ def test_s_soils_curve_and_missing_half():
     assert scoring.s_soils(0.5, cfg) == 4
     assert scoring.s_soils(1.0, cfg) == 0    # "Very limited" -> 0
     assert scoring.s_soils(float("nan"), cfg) == 4
+
+
+def test_s_value_curve_and_missing_half():
+    cfg = {"scoring": {"weights": {"value": 10},
+                       "value": {"ratio_full": 0.5, "ratio_zero": 1.0}, "missing_data_factor": 0.5}}
+    assert scoring.s_value(0.2, cfg) == 10   # well under peers -> full (bargain)
+    assert scoring.s_value(0.5, cfg) == 10
+    assert scoring.s_value(0.75, cfg) == 5   # midpoint
+    assert scoring.s_value(1.0, cfg) == 0    # at peer median
+    assert scoring.s_value(1.5, cfg) == 0    # over-appraised -> floor 0
+    assert scoring.s_value(float("nan"), cfg) == 5  # no comps -> half

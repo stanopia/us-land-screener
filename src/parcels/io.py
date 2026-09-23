@@ -274,5 +274,6 @@ def write_geoparquet(gdf: gpd.GeoDataFrame, path) -> None:
     gdf.to_parquet(path)
 
 
-def read_geoparquet(path) -> gpd.GeoDataFrame:
-    return gpd.read_parquet(path)
+def read_geoparquet(path, columns=None) -> gpd.GeoDataFrame:
+    # columns must include "geometry" when given, or geopandas raises.
+    return gpd.read_parquet(path, columns=columns)
