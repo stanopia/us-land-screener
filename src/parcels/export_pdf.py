@@ -71,6 +71,15 @@ def _money(v) -> str:
     return f"${v:,.0f}"
 
 
+def _page_title(cfg: dict) -> str:
+    """Report title for the active county (from resolved cfg, like summary.py).
+
+    Byte-identical to the legacy hardcode for Kaufman (D16); reflects the real
+    county for any other fips.
+    """
+    return f"{cfg['project']['county_name']} - Raw-Land Screening"
+
+
 def _draw_locator(ax, parcel, roads, flood, places, grade_color: str) -> None:
     minx, miny, maxx, maxy = parcel.total_bounds
     cx, cy = (minx + maxx) / 2, (miny + maxy) / 2
@@ -194,7 +203,7 @@ def render_pdf(parcel, row, roads, flood, places, content, notes, cfg, path: Pat
         3, 2, height_ratios=[1.15, 0.95, 0.55], hspace=0.32, wspace=0.22,
         left=0.07, right=0.93, top=0.90, bottom=0.05,
     )
-    fig.text(0.07, 0.955, "Kaufman County, TX - Raw-Land Screening",
+    fig.text(0.07, 0.955, _page_title(cfg),
              fontsize=15, fontweight="bold")
     fig.text(0.07, 0.925,
              f"Parcel {content['prop_id']}   |   Rank {int(row['rank'])}   |   "
