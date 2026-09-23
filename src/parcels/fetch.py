@@ -240,6 +240,34 @@ def _fetch_tiger(
     return len(clipped), str(out_shp)
 
 
+def _fetch_canopy(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, str]:
+    """Download the NLCD Tree Canopy Cover clip for the bbox via MRLC's WCS."""
+    fc = cfg["fetch"]["canopy"]
+    out_dir = io.resolve_path(root, cfg["raw"]["canopy"]["dir"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_tif = out_dir / f"{fc['out_name']}.tif"
+    if out_tif.exists() and not force and out_tif.stat().st_size > 0:
+        return 1, str(out_tif)
+    xmin, ymin, xmax, ymax = bbox_wgs
+    params = [  # `subset` repeats (Long + Lat), so pass a list of pairs
+        ("service", "WCS"), ("version", "2.0.1"), ("request", "GetCoverage"),
+        ("coverageId", fc["coverage_id"]),
+        ("subset", f"Long({xmin},{xmax})"), ("subset", f"Lat({ymin},{ymax})"),
+        ("subsettingCrs", fc["subsetting_crs"]), ("outputCrs", fc["output_crs"]),
+        ("format", fc["format"]),
+    ]
+    r = _get_retry(sess, fc["wcs_url"], params, timeout,
+                   cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0))
+    r.raise_for_status()
+    ctype = r.headers.get("Content-Type", "")
+    if "image/tiff" not in ctype:  # GeoServer returns an XML ServiceException on error
+        raise RuntimeError(f"canopy WCS returned '{ctype or 'no content-type'}': {r.text[:300]}")
+    tmp = out_tif.with_suffix(".tif.part")
+    tmp.write_bytes(r.content)
+    tmp.replace(out_tif)
+    return 1, str(out_tif)
+
+
 def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple[int, str]:
     """Fetch an ArcGIS REST layer to a shapefile in the source's raw dir. Uses the
     tiled path when the source configures `tile_deg`, and applies `field_rename`
@@ -356,11 +384,12 @@ def _source_steps(sess, cfg, root, fips, timeout, force) -> dict:
         "tiger_places": lambda b: _fetch_tiger(sess, cfg, root, fips, "tiger_places", b, timeout, force),
         "tiger_tracts": lambda b: _fetch_tiger(sess, cfg, root, fips, "tiger_tracts", b, timeout, force),
         "wetlands": lambda b: _fetch_arcgis(sess, cfg, root, fips, "wetlands", b, timeout),
+        "canopy": lambda b: _fetch_canopy(sess, cfg, root, fips, b, timeout, force),
         "acs": lambda b: (len(acs.get_growth(cfg, root)[0]), "pre-warmed cache"),
     }
 
 
-_FULL_ORDER = ("nfhl", "roads", "dem", "tiger_places", "tiger_tracts", "wetlands", "acs")
+_FULL_ORDER = ("nfhl", "roads", "dem", "tiger_places", "tiger_tracts", "wetlands", "canopy", "acs")
 
 
 def run_fetch(

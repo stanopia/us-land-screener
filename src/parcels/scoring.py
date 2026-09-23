@@ -87,6 +87,11 @@ def s_wetlands(pct, cfg) -> float:
     return _env_score(pct, c["pct_full"], c["pct_zero"], cfg["scoring"]["weights"]["wetlands"], cfg)
 
 
+def s_canopy(pct, cfg) -> float:
+    c = cfg["scoring"]["canopy"]
+    return _env_score(pct, c["pct_full"], c["pct_zero"], cfg["scoring"]["weights"]["canopy"], cfg)
+
+
 def wetland_cap_mask(pct, cap_pct) -> bool:
     """True where wetland share exceeds the cap (grade then forced no better than cap_grade)."""
     if _is_missing(pct):

@@ -61,6 +61,11 @@ raw:
     glob: ["*.shp"]
     layer: null
     optional: true          # missing -> half points + flag; run continues, check-data WARNs
+  canopy:                   # NLCD Tree Canopy Cover raster (Phase 2)
+    kind: raster
+    dir: data/raw/{fips}/canopy
+    glob: "*.tif"
+    optional: true
 
 # --- interim + output paths ------------------------------------------------
 interim:
@@ -225,6 +230,14 @@ fetch:
       "Wetlands.WETLAND_TYPE": WTYPE
     out_name: wetlands
     geometry_type: Polygon
+  canopy:                       # NLCD Tree Canopy Cover via MRLC WCS (30 m raster)
+    wcs_url: "https://www.mrlc.gov/geoserver/mrlc_download/wcs"
+    coverage_id: "mrlc_download__nlcd_tcc_conus_2021_v2021-4"
+    year: 2021
+    subsetting_crs: "http://www.opengis.net/def/crs/EPSG/0/4326"
+    output_crs: "http://www.opengis.net/def/crs/EPSG/0/5070"  # native CRS; keep 30 m pixels
+    format: "image/tiff"
+    out_name: nlcd_tcc_2021
 
 # --- enrichment ------------------------------------------------------------
 enrich:
@@ -249,6 +262,10 @@ enrich:
     # NWI WETLAND_TYPE exactly; verify the values on a new county with `profile`.
     include_types: ["Freshwater Emergent Wetland", "Freshwater Forested/Shrub Wetland"]
     empty_layer_is_missing: true    # a whole-county empty layer is a fetch failure, not "0%"
+  canopy:                           # Phase 2: mean tree-canopy % per parcel (zonal, like slope)
+    # MRLC's GeoServer tags the GeoTIFF nodata=0, but 0 is a valid 0% canopy -> mask
+    # only the TCC non-processing / no-data classes, never 0.
+    nodata_values: [254, 255]
 
 # --- Census ACS (the only network call, in acs.py) -------------------------
 # D2/CUT #3 (2026-09-17): the keyless ACS API now requires a key for every query,
@@ -326,6 +343,9 @@ scoring:
     pct_zero: 50                # >= 50% share -> 0 points
     cap_pct: 50                 # wetland share > this -> grade capped (fatal flaw)
     cap_grade: C
+  canopy:
+    pct_full: 40                # <= 40% canopy -> full points (partial cover is fine/an asset)
+    pct_zero: 90                # >= 90% canopy -> 0 (heavy clearing cost)
 
 # --- grade cutoffs ---------------------------------------------------------
 grades:

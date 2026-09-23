@@ -80,3 +80,42 @@ def test_wetland_pct_empty_layer_missing_vs_zero():
     empty = gpd.GeoDataFrame({"WTYPE": []}, geometry=[], crs=32138)
     assert enrich.wetland_pct(surv, empty, _wet_cfg(empty_missing=True)).isna().all()
     assert (enrich.wetland_pct(surv, empty, _wet_cfg(empty_missing=False)) == 0.0).all()
+
+
+# --- Phase 2: canopy zonal mean (masks 254/255 only, 0 is valid) ------------
+
+
+def _write_u8_tif(path, rows, crs="EPSG:32138", west=0.0, north=100.0, res=10.0):
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    arr = np.array(rows, dtype="uint8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with rasterio.open(
+        path, "w", driver="GTiff", height=arr.shape[0], width=arr.shape[1],
+        count=1, dtype="uint8", crs=crs, transform=from_origin(west, north, res, res),
+    ) as ds:
+        ds.write(arr, 1)
+
+
+def _canopy_parcel(crs="EPSG:32138"):
+    return gpd.GeoDataFrame({"prop_id": ["1"]}, geometry=[box(1, 81, 19, 99)], crs=crs)
+
+
+def test_compute_canopy_pct_mean(tmp_path):
+    _write_u8_tif(tmp_path / "c.tif", [[20, 60], [60, 20]])  # mean 40 over the parcel
+    s = enrich.compute_canopy_pct(_canopy_parcel(), [tmp_path / "c.tif"], "EPSG:32138", [254, 255])
+    assert abs(s.iloc[0] - 40.0) < 1e-6
+
+
+def test_compute_canopy_pct_zero_is_valid_not_nodata(tmp_path):
+    _write_u8_tif(tmp_path / "z.tif", [[0, 0], [0, 0]])  # 0% canopy is valid data
+    s = enrich.compute_canopy_pct(_canopy_parcel(), [tmp_path / "z.tif"], "EPSG:32138", [254, 255])
+    assert s.iloc[0] == 0.0
+
+
+def test_compute_canopy_pct_all_nodata_is_nan(tmp_path):
+    _write_u8_tif(tmp_path / "n.tif", [[255, 255], [255, 255]])  # non-processing class
+    s = enrich.compute_canopy_pct(_canopy_parcel(), [tmp_path / "n.tif"], "EPSG:32138", [254, 255])
+    assert s.isna().all()

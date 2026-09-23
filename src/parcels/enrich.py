@@ -142,6 +142,34 @@ def wetland_pct(survivors: gpd.GeoDataFrame, wetlands, cfg: dict) -> pd.Series:
     return filters.pct_area_within(survivors, w)
 
 
+def compute_canopy_pct(survivors, tif_paths, working_crs, nodata_values) -> pd.Series:
+    """Mean tree-canopy percent per parcel (zonal), mirroring compute_slope_pct.
+
+    Masks only the configured no-data classes (254/255) — NOT 0, which is a valid
+    0% canopy that MRLC's GeoServer mislabels with a nodata=0 tag."""
+    import rasterio
+    from rasterio.merge import merge as rio_merge
+    from rasterstats import zonal_stats
+    from shapely.geometry import box as shp_box
+
+    minx, miny, maxx, maxy = survivors.total_bounds
+    buf = 1000.0  # meters
+    bbox = shp_box(minx - buf, miny - buf, maxx + buf, maxy + buf)
+    datasets = [rasterio.open(p) for p in tif_paths]
+    ras_crs = datasets[0].crs
+    bbox_ras = gpd.GeoSeries([bbox], crs=working_crs).to_crs(ras_crs).total_bounds
+    mosaic, transform = rio_merge(datasets, bounds=tuple(bbox_ras))
+    for d in datasets:
+        d.close()
+    band = mosaic[0]
+    arr = band.astype("float32")
+    arr[np.isin(band, nodata_values)] = -9999.0  # mask 254/255 only, never the valid 0
+    surv_ras = survivors.to_crs(ras_crs)
+    zs = zonal_stats(surv_ras, arr, affine=transform, stats=["mean"], nodata=-9999.0)
+    vals = [z["mean"] if z["mean"] is not None else np.nan for z in zs]
+    return pd.Series(vals, index=survivors.index, dtype="float64")
+
+
 # --- tract growth -----------------------------------------------------------
 
 
@@ -259,6 +287,17 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
     wet_gdf, wet_status = _load_env_vector("wetlands", cfg, root, working)
     surv["pct_wetland"] = wetland_pct(surv, wet_gdf, cfg)
     env_meta = {"wetlands": {"status": wet_status, "n_missing": int(surv["pct_wetland"].isna().sum())}}
+
+    can_paths = io.discover(io.resolve_path(root, cfg["raw"]["canopy"]["dir"]), cfg["raw"]["canopy"]["glob"])
+    if can_paths:
+        surv["pct_canopy"] = compute_canopy_pct(
+            surv, can_paths, working, cfg["enrich"]["canopy"]["nodata_values"]
+        )
+        can_status = "ok"
+    else:
+        surv["pct_canopy"] = pd.Series(np.nan, index=surv.index)
+        can_status = "missing: no raster"
+    env_meta["canopy"] = {"status": can_status, "n_missing": int(surv["pct_canopy"].isna().sum())}
 
     # flags (append to imp_zero_fallback set in M2)
     surv["flags"] = merge_flags(

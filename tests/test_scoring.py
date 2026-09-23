@@ -218,3 +218,14 @@ def test_wetlands_weight_absent_until_m4():
 
     weights = load_config(find_config())["scoring"]["weights"]
     assert "wetlands" not in weights
+
+
+def test_s_canopy_curve_and_missing_half():
+    cfg = {"scoring": {"weights": {"canopy": 4},
+                       "canopy": {"pct_full": 40, "pct_zero": 90}, "missing_data_factor": 0.5}}
+    assert scoring.s_canopy(0, cfg) == 4     # partial cover is fine -> full below 40%
+    assert scoring.s_canopy(40, cfg) == 4
+    assert scoring.s_canopy(65, cfg) == 2    # midpoint of the 40->90 decline
+    assert scoring.s_canopy(90, cfg) == 0
+    assert scoring.s_canopy(100, cfg) == 0
+    assert scoring.s_canopy(float("nan"), cfg) == 2  # missing -> half

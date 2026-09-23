@@ -255,3 +255,41 @@ def test_cli_fetch_only_validates_and_passes(tmp_path, monkeypatch):
     assert ok.exit_code == 0 and captured["only"] == ["wetlands"]
     bad = r.invoke(cli.app, ["fetch", "--only", "bogus"])
     assert bad.exit_code == 2
+
+
+class _CanopyResp:
+    def __init__(self, status, content=b"", ctype="image/tiff", text=""):
+        self.status_code, self.content, self.text = status, content, text
+        self.headers = {"Content-Type": ctype}
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(str(self.status_code))
+
+
+def _canopy_cfg():
+    return {
+        "fetch": {"retries": 0, "retry_wait_s": 0, "canopy": {
+            "wcs_url": "http://x/wcs", "coverage_id": "cov", "subsetting_crs": "c",
+            "output_crs": "o", "format": "image/tiff", "out_name": "nlcd_tcc_2021"}},
+        "raw": {"canopy": {"dir": "data/raw/48257/canopy"}},
+    }
+
+
+def test_fetch_canopy_writes_tiff(tmp_path):
+    class S:
+        def get(self, url, params=None, timeout=None):
+            return _CanopyResp(200, content=b"II*\x00fake-geotiff", ctype="image/tiff")
+
+    count, path = fetch._fetch_canopy(S(), _canopy_cfg(), tmp_path, "48257", (0, 0, 1, 1), 5, False)
+    assert count == 1 and Path(path).read_bytes().startswith(b"II*")
+
+
+def test_fetch_canopy_raises_on_xml_error(tmp_path):
+    class S:
+        def get(self, url, params=None, timeout=None):
+            return _CanopyResp(200, content=b"<x/>", ctype="application/xml",
+                               text="<ServiceExceptionReport>bad coverage</ServiceExceptionReport>")
+
+    with pytest.raises(RuntimeError, match="canopy WCS returned"):
+        fetch._fetch_canopy(S(), _canopy_cfg(), tmp_path, "48257", (0, 0, 1, 1), 5, False)

@@ -111,7 +111,7 @@ def dem_coverage(dem_infos, target_info, cover_src) -> str:
 def check_all(cfg: dict, root: Path) -> list[SourceResult]:
     results: list[SourceResult] = []
     vinfos: dict = {}
-    dem_infos: list = []
+    raster_infos: dict = {}  # per source, so a second raster (canopy) doesn't clobber the DEM
     for source, spec in cfg["raw"].items():
         kind = spec.get("kind")
         if kind == "vector":
@@ -119,18 +119,20 @@ def check_all(cfg: dict, root: Path) -> list[SourceResult]:
             if info is not None:
                 vinfos[source] = info
         elif kind == "raster":
-            res, dem_infos = check_raster(source, spec, root)
+            res, infos = check_raster(source, spec, root)
+            raster_infos[source] = infos
         else:
             res = SourceResult(
                 source, str(kind), False, f"unknown kind '{kind}'", [f"unknown kind '{kind}'"]
             )
         res.optional = bool(spec.get("optional"))
         results.append(res)
-    if dem_infos:
+    # The coverage check is about the elevation raster ("dem") covering the parcels.
+    if raster_infos.get("dem"):
         cover_src = cfg.get("check_data", {}).get("dem_must_cover")
-        note = dem_coverage(dem_infos, vinfos.get(cover_src), cover_src)
+        note = dem_coverage(raster_infos["dem"], vinfos.get(cover_src), cover_src)
         for r in results:
-            if r.kind == "raster":
+            if r.source == "dem":
                 r.notes.append(note)
     return results
 

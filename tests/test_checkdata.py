@@ -97,3 +97,15 @@ def test_cli_check_data_optional_missing_exit_0(tmp_path, tiny_gdf, helpers, mon
     res = runner.invoke(app, ["check-data"])
     assert res.exit_code == 0, res.output
     assert "WARN" in res.output and "wetlands" in res.output
+
+
+def test_two_rasters_coverage_note_only_on_dem(tmp_path, tiny_gdf, helpers):
+    _build_tree(tmp_path, tiny_gdf, helpers)  # parcels + dem
+    helpers["write_tif"](tmp_path / "data/raw/canopy/c.tif", 4326, -96.6, 32.9, n=60, res=0.02)
+    cfg = _mini_cfg()
+    cfg["raw"]["canopy"] = {"kind": "raster", "dir": "data/raw/canopy",
+                            "glob": "*.tif", "optional": True}
+    by = {r.source: r for r in checkdata.check_all(cfg, tmp_path)}
+    assert by["dem"].ok and by["canopy"].ok  # both rasters checked (no overwrite)
+    assert any("coverage:" in n for n in by["dem"].notes)       # coverage note on dem
+    assert not any("coverage:" in n for n in by["canopy"].notes)  # not on canopy
