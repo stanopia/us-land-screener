@@ -55,6 +55,12 @@ raw:
     dir: data/raw/{fips}/tiger_tracts
     glob: "*.shp"
     layer: null
+  wetlands:                 # USFWS NWI wetlands polygons (Phase 2)
+    kind: vector
+    dir: data/raw/{fips}/wetlands
+    glob: ["*.shp"]
+    layer: null
+    optional: true          # missing -> half points + flag; run continues, check-data WARNs
 
 # --- interim + output paths ------------------------------------------------
 interim:
@@ -178,6 +184,8 @@ fetch:
   user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36"
   timeout_s: 600
   arcgis_chunk: 1000            # ArcGIS REST page size; halves on HTTP 500
+  retries: 3                    # retry a request on a dropped connection / 502-4 (NWI drops)
+  retry_wait_s: 5
   county_ref_url: "https://www2.census.gov/geo/docs/reference/codes2020/national_county2020.txt"
   parcels:                      # TxGIO StratMap 2025 Land Parcels (per-county zip)
     collection_id: "0fa04328-872e-481c-b453-126a74777593"
@@ -204,6 +212,19 @@ fetch:
     url_template: "https://www2.census.gov/geo/tiger/TIGER2020/TRACT/tl_2020_{state}_tract.zip"
     keep_fields: [GEOID]
     out_name: tracts
+  # --- Phase 2 environmental sources ------------------------------------------
+  wetlands:                     # USFWS National Wetlands Inventory (layer 0, polygons)
+    # Whole-bbox paging on this service hangs/drops, so fetch in tiles and dedupe.
+    query_url: "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer/0/query"
+    out_fields: ["Wetlands.OBJECTID", "Wetlands.ATTRIBUTE", "Wetlands.WETLAND_TYPE"]  # joined layer -> prefixed
+    id_field: "Wetlands.OBJECTID"     # dedupe key across overlapping tiles
+    tile_deg: 0.1
+    field_rename:                     # prefixed names collide when truncated to 10 chars in a shapefile
+      "Wetlands.OBJECTID": NWI_OID
+      "Wetlands.ATTRIBUTE": ATTRIBUTE
+      "Wetlands.WETLAND_TYPE": WTYPE
+    out_name: wetlands
+    geometry_type: Polygon
 
 # --- enrichment ------------------------------------------------------------
 enrich:
@@ -221,6 +242,13 @@ enrich:
   # edge); inside_city is true when the representative point is within a place.
   distance_from: boundary           # boundary | representative_point
   inside_city_rule: rep_point_within  # rep_point_within | any_intersection
+  wetlands:                         # Phase 2: % of parcel area in vegetated wetlands
+    type_field: WTYPE
+    # Vegetated wetlands only = the Clean Water Act Section 404 development
+    # constraint (Stan's call); excludes open-water ponds/lakes/riverine. Match the
+    # NWI WETLAND_TYPE exactly; verify the values on a new county with `profile`.
+    include_types: ["Freshwater Emergent Wetland", "Freshwater Forested/Shrub Wetland"]
+    empty_layer_is_missing: true    # a whole-county empty layer is a fetch failure, not "0%"
 
 # --- Census ACS (the only network call, in acs.py) -------------------------
 # D2/CUT #3 (2026-09-17): the keyless ACS API now requires a key for every query,
@@ -290,6 +318,14 @@ scoring:
     out_of_state_pts: 6         # out-of-state mailing address
     hold_pts: 4                 # held >= hold_years_full
     hold_years_full: 15
+  # --- environmental factors (Phase 2) ---------------------------------------
+  # Weights are added to scoring.weights at M4 (the reweight + re-baseline gate).
+  missing_data_factor: 0.5      # missing env layer for a parcel -> half that factor's points + flag
+  wetlands:
+    pct_full: 0                 # 0% wetland share -> full points
+    pct_zero: 50                # >= 50% share -> 0 points
+    cap_pct: 50                 # wetland share > this -> grade capped (fatal flaw)
+    cap_grade: C
 
 # --- grade cutoffs ---------------------------------------------------------
 grades:

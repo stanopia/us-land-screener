@@ -71,6 +71,34 @@ def s_owner(out_of_state, hold_years, cfg) -> float:
     return pts
 
 
+# --- environmental sub-scores (Phase 2; wired into score_all at M4) ---------
+
+
+def _env_score(x, at_full, at_zero, weight, cfg) -> float:
+    """A linear env sub-score, but a MISSING value scores half the weight (D24),
+    not 0 — a data gap must not read as bad land."""
+    if _is_missing(x):
+        return cfg["scoring"]["missing_data_factor"] * float(weight)
+    return _linear(x, at_full, at_zero, weight)
+
+
+def s_wetlands(pct, cfg) -> float:
+    c = cfg["scoring"]["wetlands"]
+    return _env_score(pct, c["pct_full"], c["pct_zero"], cfg["scoring"]["weights"]["wetlands"], cfg)
+
+
+def wetland_cap_mask(pct, cap_pct) -> bool:
+    """True where wetland share exceeds the cap (grade then forced no better than cap_grade)."""
+    if _is_missing(pct):
+        return False
+    return pct > cap_pct
+
+
+def cap_grade(letter: str, cap: str, order=("A", "B", "C")) -> str:
+    """Return `letter` capped so it is no better than `cap` (A is best, C worst)."""
+    return cap if order.index(letter) < order.index(cap) else letter
+
+
 # --- grade, value, offers ---------------------------------------------------
 
 

@@ -69,3 +69,31 @@ def test_cli_check_data_exit_codes(tmp_path, tiny_gdf, helpers, monkeypatch):
     res = runner.invoke(app, ["check-data"])
     assert res.exit_code == 1
     assert "parcels" in res.output and "FAILED" in res.output
+
+
+def _cfg_with_optional():
+    cfg = _mini_cfg()
+    cfg["raw"]["wetlands"] = {
+        "kind": "vector", "dir": "data/raw/wetlands", "glob": ["*.shp"],
+        "layer": None, "optional": True,
+    }
+    return cfg
+
+
+def test_optional_source_missing_warns_not_fails(tmp_path, tiny_gdf, helpers):
+    _build_tree(tmp_path, tiny_gdf, helpers)  # parcels + dem present; wetlands absent
+    results = checkdata.check_all(_cfg_with_optional(), tmp_path)
+    by = {r.source: r for r in results}
+    assert by["wetlands"].ok is False and by["wetlands"].optional is True
+    assert all(r.ok or r.optional for r in results)  # exit contract: no failure
+    report = checkdata.format_report(results, tmp_path)
+    assert "WARN" in report and "optional missing: wetlands" in report
+
+
+def test_cli_check_data_optional_missing_exit_0(tmp_path, tiny_gdf, helpers, monkeypatch):
+    _build_tree(tmp_path, tiny_gdf, helpers)
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(_cfg_with_optional()))
+    monkeypatch.chdir(tmp_path)
+    res = runner.invoke(app, ["check-data"])
+    assert res.exit_code == 0, res.output
+    assert "WARN" in res.output and "wetlands" in res.output

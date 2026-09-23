@@ -140,3 +140,118 @@ def test_fetch_arcgis_writes_valid_empty_layer(tmp_path):
     assert Path(path).exists()
     assert len(gpd.read_file(path)) == 0  # reads back as a valid empty layer
     assert pyogrio.read_info(path)["geometry_type"] == "Polygon"
+
+
+# --- Phase 2: tiling, retry, field-rename, and --only -----------------------
+
+
+def test_tiles_covers_bbox():
+    t = fetch.tiles((0.0, 0.0, 0.25, 0.15), 0.1)
+    assert len(t) == 6  # 3 cols x 2 rows
+    assert t[0] == (0.0, 0.0, 0.1, 0.1)
+    assert t[-1] == (0.2, 0.1, 0.25, 0.15)  # clamped to the bbox edges
+
+
+class _TileSession:
+    """Returns, per envelope, one feature unique to the tile plus a shared border
+    feature (id 999) so the dedupe can be exercised."""
+
+    def __init__(self, id_field):
+        self.id_field, self.calls = id_field, []
+
+    def get(self, url, params=None, timeout=None):
+        xmin = float(params["geometry"].split(",")[0])
+        self.calls.append(params["geometry"])
+        feats = [
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [xmin, 0]},
+             "properties": {self.id_field: int(round(xmin * 1000))}},
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [0, 0]},
+             "properties": {self.id_field: 999}},  # shared across tiles
+        ]
+        return _Resp(200, {"features": feats, "exceededTransferLimit": False})
+
+
+def test_arcgis_fetch_tiled_dedupes_border_features():
+    sess = _TileSession("OID")
+    gdf = fetch.arcgis_fetch_tiled(
+        sess, "http://x/query", (0.0, 0.0, 0.15, 0.05), ["OID"], chunk=8, timeout=5,
+        tile_deg=0.1, id_field="OID",
+    )
+    assert len(sess.calls) == 2  # two tiles
+    assert sorted(gdf["OID"].tolist()) == [0, 100, 999]  # 999 returned twice, kept once
+
+
+def test_fetch_arcgis_applies_field_rename(tmp_path):
+    cfg = {
+        "fetch": {"arcgis_chunk": 8, "retries": 0, "retry_wait_s": 0, "wetlands": {
+            "query_url": "http://x/query", "out_fields": ["Wetlands.OBJECTID"],
+            "id_field": "Wetlands.OBJECTID", "tile_deg": 0.1,
+            "field_rename": {"Wetlands.OBJECTID": "NWI_OID"},
+            "out_name": "wetlands", "geometry_type": "Polygon",
+        }},
+        "raw": {"wetlands": {"dir": "data/raw/48257/wetlands"}},
+    }
+    sess = _TileSession("Wetlands.OBJECTID")
+    count, path = fetch._fetch_arcgis(sess, cfg, tmp_path, "48257", "wetlands", (0, 0, 0.05, 0.05), 5)
+    # exercises the rename (not the geometry type — the non-empty write path infers
+    # the type from the data, so this writes a Point shp; geometry_type only shapes
+    # the empty-layer fallback).
+    back = gpd.read_file(path)
+    assert "NWI_OID" in back.columns and count == len(back) > 0
+
+
+def test_get_retry_retries_on_connection_error(monkeypatch):
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
+    n = {"c": 0}
+
+    class S:
+        def get(self, url, params=None, timeout=None):
+            n["c"] += 1
+            if n["c"] == 1:
+                raise requests.ConnectionError("dropped")
+            return _Resp(200, {"features": []})
+
+    r = fetch._get_retry(S(), "http://x", {}, 5, retries=2, wait=0)
+    assert n["c"] == 2 and r.status_code == 200
+
+
+def test_run_fetch_only_merges_manifest(tmp_path, monkeypatch):
+    import json as _json
+    cfg = {
+        "fetch": {"timeout_s": 5},
+        "raw": {"parcels": {"dir": "data/raw/48257/parcels"}},
+        "interim": {"manifest": "data/raw/48257/manifest.json"},
+    }
+    man = tmp_path / "data/raw/48257/manifest.json"
+    man.parent.mkdir(parents=True, exist_ok=True)
+    man.write_text(_json.dumps({"fips": "48257", "county_name": "Kaufman County, TX",
+                                "acquired_at": "old",
+                                "sources": [{"name": "parcels", "status": "ok"},
+                                            {"name": "nfhl", "status": "ok"}]}))
+    monkeypatch.setattr(fetch, "_session", lambda c: object())
+    monkeypatch.setattr(fetch, "_bbox_from_parcels", lambda c, r: ((0, 0, 1, 1), 100))
+    monkeypatch.setattr(fetch, "_fetch_arcgis", lambda *a, **k: (7, "wetlands.shp"))
+    stats = fetch.run_fetch(cfg, tmp_path, "48257", only=["wetlands"])
+    assert stats["ok"] == 1
+    merged = _json.loads(man.read_text())
+    assert {s["name"] for s in merged["sources"]} == {"parcels", "nfhl", "wetlands"}
+    assert merged["county_name"] == "Kaufman County, TX"  # reused from manifest, no network
+
+
+def test_cli_fetch_only_validates_and_passes(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    import parcels.cli as cli
+    (tmp_path / "config.yaml").write_text(
+        'project:\n  default_fips: "48257"\nraw:\n  parcels: {dir: p}\n  wetlands: {dir: w}\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    captured = {}
+    monkeypatch.setattr(cli.fetch_mod, "run_fetch",
+                        lambda cfg, root, fips, force=False, only=None: captured.update(only=only)
+                        or {"sources": [], "ok": 0, "total": 0, "county_name": "X", "raw_dir": "r"})
+    r = CliRunner()
+    ok = r.invoke(cli.app, ["fetch", "--only", "wetlands"])
+    assert ok.exit_code == 0 and captured["only"] == ["wetlands"]
+    bad = r.invoke(cli.app, ["fetch", "--only", "bogus"])
+    assert bad.exit_code == 2

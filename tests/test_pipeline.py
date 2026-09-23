@@ -84,8 +84,8 @@ def _install(monkeypatch, calls):
         _touch(r, c, "scored")
         return ({"n": 1, "grades": {"A": 1, "B": 0, "C": 0}, "value_suspect": 0}, 0.1)
 
-    def fake_fetch(c, r, fips, force=False):
-        calls.append(("fetch", fips, force))
+    def fake_fetch(c, r, fips, force=False, only=None):
+        calls.append(("fetch", fips, force, only))
         d = pipeline.io.resolve_path(r, c["raw"]["parcels"]["dir"])
         d.mkdir(parents=True, exist_ok=True)
         (d / "parcels.shp").write_text("x")
@@ -132,7 +132,7 @@ def test_cold_start_fetches_then_computes_all(monkeypatch, tmp_path, cfg):
     _install(monkeypatch, calls)
     res = pipeline.run_pipeline(cfg, tmp_path, "48257", report=events.append)
 
-    assert ("fetch", "48257", False) in calls
+    assert ("fetch", "48257", False, None) in calls  # cold start = full fetch (only=None)
     assert [c for c in calls if c in ("filter", "enrich", "score")] == ["filter", "enrich", "score"]
     assert res["stages"] == {"filter": "computed", "enrich": "computed", "score": "computed"}
     assert res["fetch"]["ok"] == 7
@@ -239,3 +239,23 @@ def test_export_all_flags_over_limit(monkeypatch, tmp_path, cfg):
     pipeline.export_all(cfg, tmp_path, report=events.append)
     map_done = next(e for e in events if e.stage == "map" and e.status == "done")
     assert map_done.detail.endswith("OVER LIMIT")
+
+
+def test_run_tops_up_missing_env_source(monkeypatch, tmp_path, cfg):
+    # parcels + all interim present, but a configured env source dir is absent:
+    # run_pipeline should top up just that source (only=[...]), not a full fetch.
+    calls, events = [], []
+    _install(monkeypatch, calls)
+    cfg["raw"]["wetlands"] = {"dir": "raw/wetlands"}  # configured, absent on disk
+    d = pipeline.io.resolve_path(tmp_path, cfg["raw"]["parcels"]["dir"])
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "parcels.shp").write_text("x")
+    for k in ("filtered", "funnel", "enriched", "scored"):
+        _touch(tmp_path, cfg, k)
+
+    pipeline.run_pipeline(cfg, tmp_path, "48257", report=events.append)
+
+    fetch_calls = [c for c in calls if c[0] == "fetch"]
+    assert fetch_calls == [("fetch", "48257", False, ["wetlands"])]
+    start = next(e for e in events if e.stage == "fetch" and e.status == "start")
+    assert "missing raw sources" in start.detail and "wetlands" in start.detail

@@ -18,7 +18,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from . import acs, io
+from . import acs, filters, io
 
 M_PER_MILE = 1609.344
 M_PER_DEG = 111320.0  # meters per degree of latitude (spherical approximation)
@@ -105,6 +105,41 @@ def polsby_popper(survivors: gpd.GeoDataFrame) -> pd.Series:
     perim = survivors.geometry.length
     pp = (4.0 * np.pi * area) / (perim**2)
     return pp.replace([np.inf, -np.inf], np.nan)
+
+
+# --- environmental factors (Phase 2) ---------------------------------------
+
+
+def _load_env_vector(name: str, cfg: dict, root: Path, working):
+    """Load an optional env vector source; return (gdf|None, status). A missing
+    source is not fatal (D24): the caller scores it half points + a flag."""
+    try:
+        gdf = io.load_vector(name, cfg["raw"][name], root, to_crs=working)
+        return gdf, "ok"
+    except io.DataError as e:
+        return None, f"missing: {e.message}"
+
+
+def wetland_pct(survivors: gpd.GeoDataFrame, wetlands, cfg: dict) -> pd.Series:
+    """Percent of each parcel inside vegetated NWI wetlands (Section 404 risk).
+
+    None source or an empty raw layer (a fetch failure) -> NaN (missing, half
+    points later). A layer that is present but has no vegetated types after the
+    include filter -> genuinely 0% (full points)."""
+    wc = cfg["enrich"]["wetlands"]
+    if wetlands is None:
+        return pd.Series(np.nan, index=survivors.index)
+    if len(wetlands) == 0:  # empty raw layer = fetch failure, not "no wetlands here"
+        fill = np.nan if wc.get("empty_layer_is_missing") else 0.0
+        return pd.Series(fill, index=survivors.index)
+    w = wetlands
+    inc = wc.get("include_types")
+    if inc:
+        w = w[w[wc["type_field"]].isin(inc)]
+    if len(w) == 0:  # no vegetated wetlands in this county -> 0% (good land)
+        return pd.Series(0.0, index=survivors.index)
+    w = io.repair_geometries(w)
+    return filters.pct_area_within(survivors, w)
 
 
 # --- tract growth -----------------------------------------------------------
@@ -219,6 +254,12 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
     # value per acre
     surv["value_per_acre"] = surv["mkt_value"] / surv["gis_acres"]
 
+    # environmental factors (Phase 2). A missing/empty source -> NaN here; scoring
+    # turns NaN into half points + a flag (D24). Not yet used by the score (M4).
+    wet_gdf, wet_status = _load_env_vector("wetlands", cfg, root, working)
+    surv["pct_wetland"] = wetland_pct(surv, wet_gdf, cfg)
+    env_meta = {"wetlands": {"status": wet_status, "n_missing": int(surv["pct_wetland"].isna().sum())}}
+
     # flags (append to imp_zero_fallback set in M2)
     surv["flags"] = merge_flags(
         surv["flags"],
@@ -235,6 +276,7 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
         "acs_current": cur_v,
         "n": len(surv),
         "tract_no_base": int(tract_no_base.sum()),
+        "env": env_meta,
     }
     meta_path = io.resolve_path(root, cfg["interim"]["enrich_meta"])
     meta_path.parent.mkdir(parents=True, exist_ok=True)

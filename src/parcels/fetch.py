@@ -23,6 +23,7 @@ import zipfile
 from pathlib import Path
 
 import geopandas as gpd
+import pandas as pd
 import pyogrio
 import requests
 from shapely.geometry import box
@@ -73,8 +74,48 @@ def _unzip(zip_path: Path, dest_dir: Path) -> None:
         z.extractall(dest_dir)
 
 
+def _get_retry(sess, url, params, timeout, retries: int = 0, wait: float = 0):
+    """sess.get with retries on a dropped connection / 502-504. A 500 is returned
+    as-is (arcgis_fetch halves the page on it). retries=0 is a single attempt, so
+    existing callers and tests behave exactly as before."""
+    last = None
+    for attempt in range(retries + 1):
+        try:
+            r = sess.get(url, params=params, timeout=timeout)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            last = e
+            if attempt < retries:
+                time.sleep(wait)
+                continue
+            raise
+        if r.status_code in (502, 503, 504) and attempt < retries:
+            time.sleep(wait)
+            continue
+        return r
+    raise last  # pragma: no cover - loop always returns or raises above
+
+
+def tiles(bbox_wgs, tile_deg: float) -> list[tuple[float, float, float, float]]:
+    """Split a WGS84 bbox into <= tile_deg squares (row-major, deterministic). Some
+    layers (NWI) hang/drop on a whole-county page, so fetch tile-by-tile and dedupe;
+    an envelope query returns boundary features on both sides, hence the later dedupe."""
+    xmin, ymin, xmax, ymax = bbox_wgs
+    out: list[tuple[float, float, float, float]] = []
+    y = ymin
+    while y < ymax:
+        y2 = min(y + tile_deg, ymax)
+        x = xmin
+        while x < xmax:
+            x2 = min(x + tile_deg, xmax)
+            out.append((x, y, x2, y2))
+            x = x2
+        y = y2
+    return out
+
+
 def arcgis_fetch(
-    sess: requests.Session, url: str, bbox_wgs, out_fields: list[str], chunk: int, timeout: int
+    sess: requests.Session, url: str, bbox_wgs, out_fields: list[str], chunk: int, timeout: int,
+    retries: int = 0, retry_wait: float = 0,
 ) -> gpd.GeoDataFrame:
     """Fetch all features intersecting bbox_wgs from an ArcGIS REST layer as a
     GeoDataFrame (EPSG:4326), paging by resultOffset and halving the page size on
@@ -95,7 +136,7 @@ def arcgis_fetch(
     offset, cur = 0, chunk
     while True:
         params = dict(base, resultOffset=offset, resultRecordCount=cur)
-        r = sess.get(url, params=params, timeout=timeout)
+        r = _get_retry(sess, url, params, timeout, retries, retry_wait)
         if r.status_code == 500 and cur > 1:
             cur = max(1, cur // 2)  # transfer limit hit — smaller page, same offset
             continue
@@ -114,6 +155,25 @@ def arcgis_fetch(
     gdf = gpd.GeoDataFrame.from_features(feats, crs="EPSG:4326")
     keep = [c for c in out_fields if c in gdf.columns] + ["geometry"]
     return gdf[keep]
+
+
+def arcgis_fetch_tiled(
+    sess, url, bbox_wgs, out_fields, chunk, timeout, tile_deg, id_field,
+    retries: int = 0, retry_wait: float = 0,
+) -> gpd.GeoDataFrame:
+    """arcgis_fetch per tile, concatenated and deduped on id_field (a feature on a
+    tile boundary comes back from both adjoining tiles)."""
+    parts = []
+    for tb in tiles(bbox_wgs, tile_deg):
+        g = arcgis_fetch(sess, url, tb, out_fields, chunk, timeout, retries, retry_wait)
+        if len(g):
+            parts.append(g)
+    if not parts:
+        return gpd.GeoDataFrame({f: [] for f in out_fields}, geometry=[], crs="EPSG:4326")
+    gdf = pd.concat(parts, ignore_index=True)
+    if id_field in gdf.columns:
+        gdf = gdf.drop_duplicates(subset=id_field).sort_values(id_field, kind="stable")
+    return gpd.GeoDataFrame(gdf, geometry="geometry", crs="EPSG:4326").reset_index(drop=True)
 
 
 def dem_tiles(minx: float, miny: float, maxx: float, maxy: float) -> list[tuple[int, int]]:
@@ -181,9 +241,23 @@ def _fetch_tiger(
 
 
 def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple[int, str]:
-    """Fetch an ArcGIS REST layer to a shapefile in the source's raw dir."""
+    """Fetch an ArcGIS REST layer to a shapefile in the source's raw dir. Uses the
+    tiled path when the source configures `tile_deg`, and applies `field_rename`
+    (a joined layer's prefixed names collide when truncated to shapefile 10-char)."""
     fc = cfg["fetch"][source_key]
-    gdf = arcgis_fetch(sess, fc["query_url"], bbox_wgs, fc["out_fields"], cfg["fetch"]["arcgis_chunk"], timeout)
+    chunk = cfg["fetch"]["arcgis_chunk"]
+    retries = cfg["fetch"].get("retries", 0)
+    wait = cfg["fetch"].get("retry_wait_s", 0)
+    if fc.get("tile_deg"):
+        gdf = arcgis_fetch_tiled(
+            sess, fc["query_url"], bbox_wgs, fc["out_fields"], chunk, timeout,
+            fc["tile_deg"], fc["id_field"], retries, wait,
+        )
+    else:
+        gdf = arcgis_fetch(sess, fc["query_url"], bbox_wgs, fc["out_fields"], chunk, timeout, retries, wait)
+    rename = fc.get("field_rename", {})
+    if rename:
+        gdf = gdf.rename(columns=rename)
     out_dir = io.resolve_path(root, cfg["raw"][source_key]["dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
     out_shp = out_dir / f"{fc['out_name']}.shp"
@@ -191,8 +265,9 @@ def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple
         # A zero-feature GeoDataFrame has no inferable geometry type, so gdf.to_file
         # raises. Write a valid empty layer with the configured type (e.g. a dry
         # county with no SFHA polygons) so downstream stages see "no features".
+        cols = [rename.get(c, c) for c in fc["out_fields"]]
         empty = gpd.GeoDataFrame(
-            {c: [] for c in fc["out_fields"]},
+            {c: [] for c in cols},
             geometry=gpd.GeoSeries([], crs="EPSG:4326"),
         )
         pyogrio.write_dataframe(empty, out_shp, geometry_type=fc["geometry_type"])
@@ -261,11 +336,46 @@ def _fetch_parcels(sess, cfg, root, fips, timeout, force) -> tuple[int, str]:
 # --- orchestration ----------------------------------------------------------
 
 
-def run_fetch(cfg: dict, root: Path, fips: str, force: bool = False) -> dict:
-    """Acquire every raw source for a county; write a manifest; return stats."""
+def missing_sources(cfg: dict, root: Path) -> list[str]:
+    """Configured raw.* sources whose dir is absent or empty (in config order)."""
+    out = []
+    for name, spec in cfg["raw"].items():
+        d = io.resolve_path(root, spec["dir"])
+        if not (d.is_dir() and any(d.iterdir())):
+            out.append(name)
+    return out
+
+
+# Non-parcels sources, each a callable(bbox_wgs) -> (count, detail). Keyed by the
+# raw.* name so `run_fetch(only=[...])` can fetch an arbitrary subset.
+def _source_steps(sess, cfg, root, fips, timeout, force) -> dict:
+    return {
+        "nfhl": lambda b: _fetch_arcgis(sess, cfg, root, fips, "nfhl", b, timeout),
+        "roads": lambda b: _fetch_arcgis(sess, cfg, root, fips, "roads", b, timeout),
+        "dem": lambda b: _fetch_dem(sess, cfg, root, fips, b, timeout, force),
+        "tiger_places": lambda b: _fetch_tiger(sess, cfg, root, fips, "tiger_places", b, timeout, force),
+        "tiger_tracts": lambda b: _fetch_tiger(sess, cfg, root, fips, "tiger_tracts", b, timeout, force),
+        "wetlands": lambda b: _fetch_arcgis(sess, cfg, root, fips, "wetlands", b, timeout),
+        "acs": lambda b: (len(acs.get_growth(cfg, root)[0]), "pre-warmed cache"),
+    }
+
+
+_FULL_ORDER = ("nfhl", "roads", "dem", "tiger_places", "tiger_tracts", "wetlands", "acs")
+
+
+def run_fetch(
+    cfg: dict, root: Path, fips: str, force: bool = False, only: list[str] | None = None
+) -> dict:
+    """Acquire raw sources for a county and write/merge the manifest.
+
+    Full run (`only=None`): parcels first (they define the bbox), then every other
+    source. Subset run (`only=[...]`): parcels must already exist; compute the bbox
+    from them, fetch just the named sources, and MERGE those entries into any
+    existing manifest (so `run` can top up missing env layers on a manual county)."""
     timeout = cfg["fetch"]["timeout_s"]
     sess = _session(cfg)
     sources: list[dict] = []
+    steps = _source_steps(sess, cfg, root, fips, timeout, force)
 
     def step(name, fn):
         try:
@@ -274,31 +384,51 @@ def run_fetch(cfg: dict, root: Path, fips: str, force: bool = False) -> dict:
         except Exception as e:  # noqa: BLE001 — record and continue so one failure isn't fatal
             sources.append({"name": name, "status": "FAILED", "detail": str(e)[:200]})
 
-    # parcels first — they define the county bbox everything else clips to.
-    step("parcels", lambda: _fetch_parcels(sess, cfg, root, fips, timeout, force))
-    parcels_ok = sources[-1]["status"] == "ok"
-    county_name = _county_name(sess, cfg, fips, timeout)
+    manifest_path = io.resolve_path(root, cfg["interim"]["manifest"])
+    existing: dict = {}
+    if only is not None and manifest_path.exists():
+        try:
+            existing = json.loads(manifest_path.read_text())
+        except (OSError, ValueError):
+            existing = {}
 
-    if parcels_ok:
-        bbox_wgs, _ = _bbox_from_parcels(cfg, root)
-        step("nfhl", lambda: _fetch_arcgis(sess, cfg, root, fips, "nfhl", bbox_wgs, timeout))
-        step("roads", lambda: _fetch_arcgis(sess, cfg, root, fips, "roads", bbox_wgs, timeout))
-        step("dem", lambda: _fetch_dem(sess, cfg, root, fips, bbox_wgs, timeout, force))
-        step("tiger_places", lambda: _fetch_tiger(sess, cfg, root, fips, "tiger_places", bbox_wgs, timeout, force))
-        step("tiger_tracts", lambda: _fetch_tiger(sess, cfg, root, fips, "tiger_tracts", bbox_wgs, timeout, force))
-        step("acs", lambda: (len(acs.get_growth(cfg, root)[0]), "pre-warmed cache"))
+    if only is None:
+        # parcels first — they define the county bbox everything else clips to.
+        step("parcels", lambda: _fetch_parcels(sess, cfg, root, fips, timeout, force))
+        parcels_ok = sources[-1]["status"] == "ok"
+        county_name = _county_name(sess, cfg, fips, timeout)
+        if parcels_ok:
+            bbox_wgs, _ = _bbox_from_parcels(cfg, root)
+            for name in _FULL_ORDER:
+                step(name, lambda n=name: steps[n](bbox_wgs))
+        else:
+            for name in _FULL_ORDER:
+                sources.append({"name": name, "status": "skipped", "detail": "no parcels bbox"})
     else:
-        for name in ("nfhl", "roads", "dem", "tiger_places", "tiger_tracts", "acs"):
-            sources.append({"name": name, "status": "skipped", "detail": "no parcels bbox"})
+        # subset: reuse the existing county name (avoid a network call) when merging.
+        county_name = existing.get("county_name") or _county_name(sess, cfg, fips, timeout)
+        bbox_wgs, _ = _bbox_from_parcels(cfg, root)
+        for name in only:
+            if name in steps:
+                step(name, lambda n=name: steps[n](bbox_wgs))
+            else:
+                sources.append({"name": name, "status": "FAILED", "detail": f"unknown source '{name}'"})
+
+    if only is not None and existing.get("sources"):
+        by_name = {s["name"]: s for s in existing["sources"]}
+        for s in sources:
+            by_name[s["name"]] = s  # replace re-fetched entries, keep the rest
+        merged = list(by_name.values())
+    else:
+        merged = sources
 
     raw_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"]).parent
     manifest = {
         "fips": fips,
         "county_name": county_name,
         "acquired_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "sources": sources,
+        "sources": merged,
     }
-    manifest_path = io.resolve_path(root, cfg["interim"]["manifest"])
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps(manifest, indent=2))
 

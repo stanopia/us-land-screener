@@ -161,6 +161,17 @@ def run_pipeline(
         stats = fetch_mod.run_fetch(cfg, root, fips, force=False)
         result["fetch"] = stats
         _emit(report, StageEvent("fetch", "done", result=stats))
+    else:
+        # parcels exist but a later source (e.g. a Phase 2 env layer) may be absent
+        # — top up just those, merging the manifest, without a full re-fetch.
+        missing = fetch_mod.missing_sources(cfg, root)
+        if missing:
+            _emit(report, StageEvent(
+                "fetch", "start",
+                detail=f"missing raw sources for {fips}: {', '.join(missing)}; fetching first..."))
+            stats = fetch_mod.run_fetch(cfg, root, fips, force=False, only=missing)
+            result["fetch"] = stats
+            _emit(report, StageEvent("fetch", "done", result=stats))
 
     reuse = cfg["run"]["reuse_interim"] and not fresh
     present = {k: io.resolve_path(root, cfg["interim"][k]).exists()

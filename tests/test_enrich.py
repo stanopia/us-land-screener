@@ -39,3 +39,44 @@ def test_merge_flags_sorted_and_deduped():
     mask = pd.Series([True, True, False])
     out = enrich.merge_flags(existing, [(mask, "no_acq_date")])
     assert out == ["imp_zero_fallback;no_acq_date", "no_acq_date", "no_acq_date"]
+
+
+# --- Phase 2: wetlands overlay (vegetated-only include filter) ---------------
+
+
+def _wet_cfg(include=None, empty_missing=True):
+    return {"enrich": {"wetlands": {
+        "type_field": "WTYPE", "include_types": include, "empty_layer_is_missing": empty_missing,
+    }}}
+
+
+def _parcel():  # a 10x10 m parcel (area 100)
+    return gpd.GeoDataFrame({"prop_id": ["1"]}, geometry=[box(0, 0, 10, 10)], crs=32138)
+
+
+def test_wetland_pct_overlap_share():
+    surv = _parcel()
+    wet = gpd.GeoDataFrame(
+        {"WTYPE": ["Freshwater Emergent Wetland"]}, geometry=[box(0, 0, 3, 10)], crs=32138
+    )  # covers 30% of the parcel
+    s = enrich.wetland_pct(surv, wet, _wet_cfg(include=["Freshwater Emergent Wetland"]))
+    assert abs(s.iloc[0] - 30.0) < 1e-6
+
+
+def test_wetland_pct_include_filter_excludes_open_water():
+    surv = _parcel()
+    wet = gpd.GeoDataFrame({"WTYPE": ["Lake"]}, geometry=[box(0, 0, 5, 10)], crs=32138)
+    s = enrich.wetland_pct(surv, wet, _wet_cfg(include=["Freshwater Emergent Wetland"]))
+    assert s.iloc[0] == 0.0  # Lake excluded -> 0% vegetated wetland
+
+
+def test_wetland_pct_missing_source_is_nan():
+    s = enrich.wetland_pct(_parcel(), None, _wet_cfg())
+    assert s.isna().all()
+
+
+def test_wetland_pct_empty_layer_missing_vs_zero():
+    surv = _parcel()
+    empty = gpd.GeoDataFrame({"WTYPE": []}, geometry=[], crs=32138)
+    assert enrich.wetland_pct(surv, empty, _wet_cfg(empty_missing=True)).isna().all()
+    assert (enrich.wetland_pct(surv, empty, _wet_cfg(empty_missing=False)) == 0.0).all()

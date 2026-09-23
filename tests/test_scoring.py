@@ -174,3 +174,47 @@ def test_score_all_rank_and_rounding(scoring_cfg):
     # A is healthy -> offers present
     assert by_pid.loc["A", "offer_low"] == 45_000
     assert by_pid.loc["A", "offer_high"] == 60_000
+
+
+# --- Phase 2 environmental sub-scores (local cfg: weights.wetlands lands at M4) --
+
+
+def _wet_cfg(weight=8):
+    return {
+        "scoring": {
+            "weights": {"wetlands": weight},
+            "wetlands": {"pct_full": 0, "pct_zero": 50, "cap_pct": 50, "cap_grade": "C"},
+            "missing_data_factor": 0.5,
+        }
+    }
+
+
+def test_s_wetlands_curve_and_missing_half():
+    cfg = _wet_cfg(8)
+    assert scoring.s_wetlands(0, cfg) == 8
+    assert scoring.s_wetlands(25, cfg) == 4
+    assert scoring.s_wetlands(50, cfg) == 0
+    assert scoring.s_wetlands(80, cfg) == 0
+    assert scoring.s_wetlands(float("nan"), cfg) == 4  # missing -> half the weight (D24)
+
+
+def test_wetland_cap_mask_strict():
+    assert scoring.wetland_cap_mask(60, 50) is True
+    assert scoring.wetland_cap_mask(50, 50) is False   # strict >
+    assert scoring.wetland_cap_mask(float("nan"), 50) is False
+
+
+def test_cap_grade():
+    assert scoring.cap_grade("A", "C") == "C"
+    assert scoring.cap_grade("B", "C") == "C"
+    assert scoring.cap_grade("C", "C") == "C"
+    assert scoring.cap_grade("C", "B") == "C"  # already worse than the cap -> unchanged
+
+
+def test_wetlands_weight_absent_until_m4():
+    # M1 invariant: env factors are dormant (no weight, not summed), so Kaufman
+    # stays byte-identical. This flips to the nine-key sum==100 check at M4.
+    from parcels.config import find_config, load_config
+
+    weights = load_config(find_config())["scoring"]["weights"]
+    assert "wetlands" not in weights

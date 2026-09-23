@@ -64,10 +64,27 @@ def fetch_cmd(
     force: Annotated[
         bool, typer.Option("--force", help="re-download even if raw files already exist")
     ] = False,
+    only: Annotated[
+        str | None,
+        typer.Option("--only", help="comma-separated raw sources to fetch (default: all)"),
+    ] = None,
 ) -> None:
-    """Download every raw source for a county into data/raw/<fips>/. (network)"""
+    """Download raw sources for a county into data/raw/<fips>/. (network)
+
+    With --only, fetch just those sources (parcels must already exist) and merge
+    them into the manifest — e.g. `--only wetlands` to add a Phase 2 layer.
+    """
     cfg, root, fips = _load(county)
-    stats = fetch_mod.run_fetch(cfg, root, fips, force=force)
+    only_list: list[str] | None = None
+    if only:
+        only_list = [s.strip() for s in only.split(",") if s.strip()]
+        bad = [s for s in only_list if s not in cfg["raw"]]
+        if bad:
+            typer.echo(
+                f"unknown source(s): {', '.join(bad)}; valid: {', '.join(cfg['raw'])}", err=True
+            )
+            raise typer.Exit(code=2)
+    stats = fetch_mod.run_fetch(cfg, root, fips, force=force, only=only_list)
     for s in stats["sources"]:
         typer.echo(f"  {s['name']:14s} {s['status']:9s} {s.get('detail', '')}")
     typer.echo(
@@ -83,7 +100,7 @@ def check_data(county: CountyOpt = None) -> None:
     cfg, root, _ = _load(county)
     results = checkdata.check_all(cfg, root)
     typer.echo(checkdata.format_report(results, root, cfg_path=find_config()))
-    raise typer.Exit(code=0 if all(r.ok for r in results) else 1)
+    raise typer.Exit(code=0 if all(r.ok or r.optional for r in results) else 1)
 
 
 @app.command("profile")

@@ -84,29 +84,34 @@ def acreage_filter(gdf: gpd.GeoDataFrame, cfg: dict) -> pd.Series:
 # --- exclusions -------------------------------------------------------------
 
 
-def flood_pct(survivors: gpd.GeoDataFrame, nfhl_t: gpd.GeoDataFrame) -> pd.Series:
-    """Percent (0-100) of each parcel's area inside SFHA=T polygons.
+def pct_area_within(survivors: gpd.GeoDataFrame, polys: gpd.GeoDataFrame) -> pd.Series:
+    """Percent (0-100) of each parcel's area inside the given polygons.
 
     Uses overlay (only overlapping pairs) then dissolves per parcel so overlapping
-    flood zones aren't double-counted. Much faster than intersecting every parcel
-    against one giant unioned geometry.
+    polygons aren't double-counted. Much faster than intersecting every parcel
+    against one giant unioned geometry. Used for the flood (SFHA) and wetlands
+    (NWI) overlays.
     """
     out = pd.Series(0.0, index=survivors.index)
-    if len(nfhl_t) == 0:
+    if len(polys) == 0:
         return out
     geom = survivors.geometry.name
     surv = survivors[[geom]].copy()
     surv["_pid"] = survivors.index
     parea = survivors.geometry.area
     inter = gpd.overlay(
-        surv, nfhl_t[[nfhl_t.geometry.name]], how="intersection", keep_geom_type=True
+        surv, polys[[polys.geometry.name]], how="intersection", keep_geom_type=True
     )
     if len(inter) == 0:
         return out
-    flooded = inter.dissolve(by="_pid").geometry.area  # union pieces per parcel
-    pct = (flooded / parea.loc[flooded.index]) * 100.0
-    out.loc[flooded.index] = pct.to_numpy()
+    covered = inter.dissolve(by="_pid").geometry.area  # union pieces per parcel
+    pct = (covered / parea.loc[covered.index]) * 100.0
+    out.loc[covered.index] = pct.to_numpy()
     return out.clip(upper=100.0)
+
+
+# flood exclusion uses the same "share of parcel inside polygons" computation.
+flood_pct = pct_area_within
 
 
 def frontage_mask(

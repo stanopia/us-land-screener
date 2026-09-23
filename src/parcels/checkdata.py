@@ -20,6 +20,7 @@ class SourceResult:
     summary: str
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    optional: bool = False  # a missing optional source is a WARN, not a failure (D24)
 
 
 def _relpath(p, root) -> str:
@@ -123,6 +124,7 @@ def check_all(cfg: dict, root: Path) -> list[SourceResult]:
             res = SourceResult(
                 source, str(kind), False, f"unknown kind '{kind}'", [f"unknown kind '{kind}'"]
             )
+        res.optional = bool(spec.get("optional"))
         results.append(res)
     if dem_infos:
         cover_src = cfg.get("check_data", {}).get("dem_must_cover")
@@ -138,16 +140,22 @@ def format_report(results: list[SourceResult], root: Path, cfg_path=None) -> str
     if cfg_path:
         lines.append(f"check-data  (config: {cfg_path})")
     for r in results:
-        lines.append(f"{'OK  ' if r.ok else 'FAIL'}  {r.source:13s} {r.summary}")
+        status = "OK  " if r.ok else ("WARN" if r.optional else "FAIL")
+        lines.append(f"{status}  {r.source:13s} {r.summary}")
         for n in r.notes:
             lines.append(f"          - {n}")
         for p in r.problems:
             lines.append(f"          ! {p}")
-    n_bad = sum(1 for r in results if not r.ok)
+    n_bad = sum(1 for r in results if not r.ok and not r.optional)
+    optional_missing = [r.source for r in results if not r.ok and r.optional]
     total = len(results)
     if n_bad == 0:
-        lines.append(f"check-data: OK - {total}/{total} sources present, load, and have a CRS")
+        n_ok = sum(1 for r in results if r.ok)
+        line = f"check-data: OK - {n_ok}/{total} sources present, load, and have a CRS"
+        if optional_missing:
+            line += f" ({len(optional_missing)} optional missing: {', '.join(optional_missing)})"
+        lines.append(line)
     else:
-        bad = ", ".join(r.source for r in results if not r.ok)
+        bad = ", ".join(r.source for r in results if not r.ok and not r.optional)
         lines.append(f"check-data: FAILED - {n_bad} of {total} bad: {bad}")
     return "\n".join(lines)
