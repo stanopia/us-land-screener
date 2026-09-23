@@ -226,8 +226,9 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   4, **value 10** (Stan-approved). It is `s_value(value_ratio)` where `value_ratio`
   = subject appraised $/acre ÷ the median of comparable vacant/ag parcels; ratio ≤ 0.5
   → full, ≥ 1.0 → 0 (under-appraised = a bargain lead). This **changed Kaufman's
-  scores** (A 966→477, top-20 4/20 kept) — re-baselined after Stan reviewed
-  `out/<fips>/phase3_compare.md` and **kept 70/50** (see D25 in the M2b commit).
+  scores** (A 966→477, top-20 kept only 4/20) — Stan reviewed
+  `out/<fips>/phase3_compare.md`, **approved the shift and kept the 70/50 cutoffs
+  (2026-09-23)**, and the `kaufman_top50_baseline.sha256` hash was re-captured (M2b).
 - **D26** the free **appraisal-peer** model (`valuation.py`, offline, no new data):
   peers = vacant/ag `parcels_clean` rows with a usable $/acre, pruned to the acreage
   window ±band, within `radius_mi` (STRtree dwithin), acreage `±band`, and same D14
