@@ -52,6 +52,19 @@ def _read_text(path: str, mtime_ns: int, size: int) -> str:
     return Path(path).read_text()
 
 
+@st.cache_data(show_spinner=False)
+def _mail_bytes(_cfg: dict, _root: Path, key: tuple) -> bytes | None:
+    """Build the owner mailing-list CSV bytes, cached by the scored-parquet
+    fingerprint (`key` = path + mtime + size) so reruns — every slider tick or
+    search keystroke — don't re-read scored.parquet (with geometry) and rebuild it.
+    The leading-underscore args are excluded from Streamlit's cache hashing.
+    Returns None when scored data is missing or predates the P4-M1 mail fields."""
+    try:
+        return outreach.mailing_list_bytes(_cfg, _root)
+    except (ValueError, FileNotFoundError):
+        return None
+
+
 def _county_label(o: ui_model.CountyOption) -> str:
     if o.has_outputs:
         tag = "  ✓ results"
@@ -231,12 +244,14 @@ def _show_results(cfg: dict, root: Path) -> None:
     if paths["pdf"].exists():
         d2.download_button("Download parcel_01.pdf", data=paths["pdf"].read_bytes(),
                            file_name=f"parcel_01_{dash.fips}.pdf", mime="application/pdf")
-    # Owner mailing list carries PII (names + addresses): built in memory on click,
-    # never written into the app or committed. Hidden if scored data predates P4-M1.
-    try:
-        mail_bytes = outreach.mailing_list_bytes(cfg, root)
-    except (ValueError, FileNotFoundError):
-        mail_bytes = None
+    # Owner mailing list carries PII (names + addresses): built in memory (cached by
+    # the scored-parquet fingerprint), never written into the app or committed. Hidden
+    # if scored data is missing or predates P4-M1.
+    scored_p = io.resolve_path(root, cfg["interim"]["scored"])
+    mail_bytes = None
+    if scored_p.exists():
+        s = scored_p.stat()
+        mail_bytes = _mail_bytes(cfg, root, (str(scored_p), s.st_mtime_ns, s.st_size))
     if mail_bytes is not None:
         d3.download_button(
             "Download owner mailing list (PII)", data=mail_bytes,
