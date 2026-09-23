@@ -62,6 +62,24 @@ def raw_present(cfg: dict, root: Path) -> bool:
     return d.is_dir() and any(d.iterdir())
 
 
+def enriched_current(cfg: dict, root: Path) -> bool:
+    """True if enriched.parquet exists AND carries the columns the current scoring
+    needs. A pre-Phase-2 interim lacks the env columns, so it is stale -> recompute
+    (an unreadable schema is treated as present, i.e. the pre-guard behavior)."""
+    p = io.resolve_path(root, cfg["interim"]["enriched"])
+    if not p.exists():
+        return False
+    required = cfg.get("interim", {}).get("enriched_required_columns")
+    if not required:
+        return True
+    try:
+        import pyarrow.parquet as pq
+        names = set(pq.read_schema(p).names)
+    except Exception:  # noqa: BLE001 - can't read schema -> don't force a recompute
+        return True
+    return all(c in names for c in required)
+
+
 def plan_stages(present: dict[str, bool], reuse: bool) -> dict[str, str]:
     """Decide compute-vs-reuse per stage (pure). `present` has keys filtered,
     funnel, enriched, scored. Mirrors the CLI cascade exactly: once any stage
@@ -176,6 +194,7 @@ def run_pipeline(
     reuse = cfg["run"]["reuse_interim"] and not fresh
     present = {k: io.resolve_path(root, cfg["interim"][k]).exists()
                for k in ("filtered", "funnel", "enriched", "scored")}
+    present["enriched"] = enriched_current(cfg, root)  # stale (pre-Phase-2) columns -> recompute
     plan = plan_stages(present, reuse)
 
     for stage in _PIPELINE_STAGES:

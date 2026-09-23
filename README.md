@@ -1,17 +1,20 @@
 # Texas raw-land screener (`parcels`)
 
 A batch-run land screener. For a Texas county it filters every vacant/ag parcel of
-10–200 acres, applies three hard exclusions, scores survivors 0–100 on six factors,
-grades them A/B/C, and produces a Folium map, a top-50 CSV, a one-page PDF on the
-best parcel (with an illustrative offer at 30–40% of appraised value), and a funnel
-summary.
+10–200 acres, applies three hard exclusions, scores survivors 0–100 on **nine
+factors** (slope, road access, city proximity, tract growth, shape, owner signal,
+plus **wetlands, soils, and tree canopy**), grades them A/B/C, and produces a Folium
+map, a top-50 CSV, a one-page PDF on the best parcel (with an illustrative offer at
+30–40% of appraised value), and a funnel summary.
 
-> **Status: any Texas county (Phase 1).** Built as a Kaufman demo (M0–M8), now
-> config-driven for any TX county: `parcels fetch --county <fips>` downloads every
+> **Status: any Texas county, nine-factor score (Phase 2).** Built as a Kaufman
+> demo (M0–M8), generalized to any TX county (Phase 1), and extended with three
+> environmental factors (Phase 2): `parcels fetch --county <fips>` downloads every
 > source, and all commands take `--county` (default `48257`, Kaufman). Outputs are
 > namespaced under `out/<fips>/`. See `CLAUDE.md` for conventions and decisions
-> (D1–D18), **Screen any Texas county** below, **Data caveats** for what the outputs
-> flag, and **Manual checks before the demo** for the review steps that are yours.
+> (D1–D24 — the nine-factor reweight is D21–D24), **Screen any Texas county** below,
+> **Data caveats** for what the outputs flag, and **Manual checks before the demo**
+> for the review steps that are yours.
 
 ## Install / run
 
@@ -79,12 +82,16 @@ browser opens automatically at `http://localhost:8501`.
 uv run parcels run --county 48467      # Van Zandt: fetch (if needed) -> outputs in out/48467/
 ```
 
-`fetch` acquires all six sources for a county into `data/raw/<fips>/`, clipped to
-the parcels' bounding box + 6 mi: parcels from TxGIO StratMap (all 254 counties),
-FEMA NFHL and TxDOT roads via ArcGIS REST, USGS 3DEP DEM tiles (shared cache,
-hard-linked per county), and TIGER places/tracts. A `data/raw/<fips>/manifest.json`
-records the county name and per-source status. Nothing but `acs.py` and `fetch.py`
-touches the network.
+`fetch` acquires every source for a county into `data/raw/<fips>/`, clipped to the
+parcels' bounding box + 6 mi: parcels from TxGIO StratMap (all 254 counties), FEMA
+NFHL and TxDOT roads via ArcGIS REST, USGS 3DEP DEM tiles (shared cache, hard-linked
+per county), TIGER places/tracts, and the three Phase 2 environmental layers —
+**wetlands** (USFWS NWI, tiled ArcGIS REST), **tree canopy** (MRLC NLCD via WCS,
+a raster clip), and **soils** (USDA SSURGO via Soil Data Access, POST/SQL). A
+`data/raw/<fips>/manifest.json` records the county name and per-source status; the
+environmental sources are `optional` (a missing one WARNs, never fails a run, and
+its factor scores half points with a flag). `fetch --only wetlands,canopy,soils`
+re-fetches just those. Nothing but `acs.py` and `fetch.py` touches the network.
 
 > **Data varies by county.** StratMap field *names* are consistent statewide, but
 > some counties leave the land-use field (`STAT_LAND_`) blank (e.g. Van Zandt); the
@@ -101,7 +108,7 @@ The only network access anywhere is the ACS fetch in `acs.py`, cached under
 | File | What |
 |------|------|
 | `out/top50.csv` | Ranked top 50 with all sub-scores, offers, flags, lat/lon, and a Google Maps link per parcel. |
-| `out/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the six sub-scores, toggle layers (flood, city, roads). |
+| `out/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the nine sub-scores, toggle layers (flood, city, roads). |
 | `out/parcel_01.pdf` | One-page brief for the best offer-able parcel: locator plot, stats, sub-score bars, illustrative offer with $/acre, vintage, disclaimer. |
 | `out/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
 
@@ -126,7 +133,7 @@ These are **not** automated and are **not** marked passed by the tooling.
 Open `out/map.html` in Chrome with the DevTools console open. Confirm: no console
 errors; the basemap loads (Esri street tiles; switch to Satellite via the
 top-right control); the three-grade legend; clicking a top-50 parcel shows a
-popup with all six sub-scores; the flood/city/roads toggles work.
+popup with all nine sub-scores; the flood/city/roads toggles work.
 
 ### PDF (criterion 11)
 Open `out/parcel_01.pdf`. Confirm it is **one page** and the locator plot, stats
@@ -147,6 +154,16 @@ line all fit **legibly**.
   the `$3,000` floor, are flagged and shown `n/a` for offers but stay ranked (D9).
 - **Blank owner / parcel-id** on a few source rows are carried through as-is
   (visible in map popups); none are in the top 50.
+- **Soils read near-"Very limited" in Blackland-clay counties.** Soils = the worse
+  of the SSURGO septic and dwelling-foundation ratings (D23); in Kaufman ~97% of
+  parcels are "Very limited" (≈0 soil points), so soils mostly rewards the sandy
+  east and acts as a near-uniform drag elsewhere. A sandier county will spread more.
+- **Wetlands counts vegetated types only.** Only NWI Emergent + Forested/Shrub
+  (the §404 constraint) count — open-water ponds/riverine/lakes are excluded (D22);
+  a parcel >50% vegetated wetland is grade-capped at C (`wetland_grade_cap`).
+- **Missing environmental layer → half points.** If a county lacks a fetched
+  wetlands/canopy/soils layer, that factor scores half (not 0) and the row is
+  flagged `no_*_data` (D24) — a data gap must not read as bad land.
 
 ## Data download checklist
 

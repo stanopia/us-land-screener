@@ -20,7 +20,8 @@ def _mini_scored() -> gpd.GeoDataFrame:
                 "prop_id": str(i), "gis_acres": 40.0, "owner_name": "SMITH FAMILY TRUST",
                 "score": 80.0 - 15 * i, "grade": grade,
                 "s_flat": 20.0, "s_road": 20.0, "s_city": 20.0, "s_growth": 10.0,
-                "s_shape": 8.0, "s_owner": 2.0, "pct_floodplain": 1.0,
+                "s_shape": 8.0, "s_owner": 2.0,
+                "s_wetlands": 8.0, "s_soils": 0.0, "s_canopy": 4.0, "pct_floodplain": 1.0,
                 "flags": "no_acq_date", "rank": i + 1,
             }
         )
@@ -35,8 +36,9 @@ def test_build_map_grades_legend_and_subscore_popups(scoring_cfg):
     # three grade colours present (legend + fills)
     for color in export_map.GRADE_COLORS.values():
         assert color in html
-    # popups carry all six sub-scores by their DATA MODEL names (criterion 10 proxy)
-    for k in ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner"]:
+    # popups carry all nine sub-scores by their DATA MODEL names (criterion 10 proxy)
+    for k in ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
+              "s_wetlands", "s_soils", "s_canopy"]:
         assert k in html
     # legend and keyless basemap
     assert "Grade" in html

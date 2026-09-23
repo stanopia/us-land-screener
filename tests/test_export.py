@@ -36,7 +36,10 @@ def _scored_gdf() -> gpd.GeoDataFrame:
                 "dist_city_mi": 2.0, "nearest_city": "TERRELL", "inside_city": False,
                 "tract_geoid": "48257050100", "tract_growth_pct": 12.3,
                 "polsby_popper": 0.55, "s_flat": sf, "s_road": sr, "s_city": sc,
-                "s_growth": sg, "s_shape": ss, "s_owner": so, "score": score,
+                "s_growth": sg, "s_shape": ss, "s_owner": so,
+                "pct_wetland": 0.0, "pct_canopy": 5.0, "soil_septic_rating": 1.0,
+                "soil_dwelling_rating": 1.0, "soil_rating": 1.0,
+                "s_wetlands": 0.0, "s_soils": 0.0, "s_canopy": 0.0, "score": score,
                 "grade": grade, "value_suspect": lo is None,
                 "offer_low": lo, "offer_high": hi, "flags": "no_acq_date",
             }
@@ -55,8 +58,9 @@ def test_build_top50_shape_offers_and_maps(scoring_cfg):
     # rank 1..n, score non-increasing (criterion 9)
     assert list(out["rank"]) == [1, 2, 3]
     assert out["score"].is_monotonic_decreasing
-    # six sub-scores sum to total within 0.1 on every row
-    subs = ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner"]
+    # nine sub-scores sum to total within 0.1 on every row
+    subs = ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
+            "s_wetlands", "s_soils", "s_canopy"]
     assert ((out[subs].sum(axis=1) - out["score"]).abs() <= 0.1).all()
     # offers: healthy rows are ints, the value_suspect row shows n/a in both columns
     assert out.loc[0, "offer_low"] == 45000 and out.loc[0, "offer_high"] == 60000

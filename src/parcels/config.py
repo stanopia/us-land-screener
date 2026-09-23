@@ -26,11 +26,33 @@ def find_config(start: Path | None = None) -> Path:
     raise FileNotFoundError("config.yaml not found in the current directory or any parent")
 
 
+def validate_scoring(cfg: dict) -> None:
+    """Load-time guardrail (D21): scoring.weights sum to 100 and the owner
+    components equal weights.owner. Skipped when scoring is absent (minimal test
+    configs), so it only bites the real config."""
+    sc = cfg.get("scoring")
+    if not sc or "weights" not in sc:
+        return
+    total = sum(sc["weights"].values())
+    if total != 100:
+        raise ValueError(f"scoring.weights must sum to 100, got {total}: {sc['weights']}")
+    ow = sc.get("owner", {})
+    if "out_of_state_pts" in ow and "hold_pts" in ow:
+        got = ow["out_of_state_pts"] + ow["hold_pts"]
+        if got != sc["weights"].get("owner"):
+            raise ValueError(
+                f"owner out_of_state_pts + hold_pts ({got}) must equal weights.owner "
+                f"({sc['weights'].get('owner')})"
+            )
+
+
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
     """Return the parsed configuration as a plain dict (with {fips} placeholders)."""
     cfg_path = Path(path) if path is not None else find_config()
     with open(cfg_path, "r", encoding="utf-8") as handle:
-        return yaml.safe_load(handle)
+        cfg = yaml.safe_load(handle)
+    validate_scoring(cfg)
+    return cfg
 
 
 def _expand(obj: Any, fips: str) -> Any:

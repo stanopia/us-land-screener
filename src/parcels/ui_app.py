@@ -115,8 +115,10 @@ def _column_config() -> dict:
     and the Google-Maps link as an 'Open' button."""
     money = ["mkt_value", "value_per_acre", "offer_low", "offer_high"]
     two = ["score", "s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
-           "gis_acres", "polsby_popper", "dist_city_mi", "dist_major_road_mi"]
-    one = ["mean_slope_pct", "pct_floodplain", "tract_growth_pct"]
+           "s_wetlands", "s_soils", "s_canopy", "gis_acres", "polsby_popper",
+           "dist_city_mi", "dist_major_road_mi",
+           "soil_septic_rating", "soil_dwelling_rating", "soil_rating"]
+    one = ["mean_slope_pct", "pct_floodplain", "tract_growth_pct", "pct_wetland", "pct_canopy"]
     cfg: dict = {"maps_url": st.column_config.LinkColumn("Map", display_text="Open")}
     for c in money:
         cfg[c] = st.column_config.NumberColumn(c, format="$%d")

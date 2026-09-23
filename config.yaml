@@ -83,6 +83,8 @@ interim:
   scored: data/interim/{fips}/scored.parquet
   enrich_meta: data/interim/{fips}/enrich_meta.json  # ACS vintages actually used, etc.
   manifest: data/raw/{fips}/manifest.json            # written by `fetch` (county name, sources)
+  # a pre-Phase-2 enriched.parquet lacks these columns; `run` treats it as stale and recomputes.
+  enriched_required_columns: [pct_wetland, pct_canopy, soil_rating]
   acs_cache_glob: "data/interim/{fips}/acs_*.json"   # acs_<vintage>.json
 
 output:
@@ -327,13 +329,17 @@ owner:
 
 # --- scoring (each sub-score is linear between two thresholds, then clamped) -
 scoring:
-  weights:                      # max points per factor (sum = 100)
-    flat: 20
-    road: 20
-    city: 20
-    growth: 20
-    shape: 10
-    owner: 10
+  weights:                      # max points per factor (sum = 100). Reweighted for the
+                                # Phase 2 environmental factors (D21); load-time assert checks the sum.
+    flat: 16
+    road: 18
+    city: 18
+    growth: 14
+    shape: 8
+    owner: 6
+    wetlands: 8
+    soils: 8
+    canopy: 4
   flat:
     slope_full_pct: 2           # mean slope <= 2% -> full
     slope_zero_pct: 10          # >= 10% -> 0
@@ -357,7 +363,8 @@ scoring:
     pp_full: 0.70               # >= 0.70 -> full
   owner:
     out_of_state_pts: 6         # out-of-state mailing address
-    hold_pts: 4                 # held >= hold_years_full
+    hold_pts: 0                 # D13: hold is unusable (constant DATE_ACQ) -> 0 pts. Formalized
+                                # at Phase 2 (D21) so out_of_state_pts + hold_pts == weights.owner (6).
     hold_years_full: 15
   # --- environmental factors (Phase 2) ---------------------------------------
   # Weights are added to scoring.weights at M4 (the reweight + re-baseline gate).
@@ -439,8 +446,10 @@ ui:
                   situs, stat_land_use, mkt_value, value_per_acre, offer_low,
                   offer_high, nearest_city, dist_city_mi, inside_city,
                   nearest_major_road, dist_major_road_mi, mean_slope_pct,
-                  pct_floodplain, tract_growth_pct, polsby_popper, s_flat, s_road,
-                  s_city, s_growth, s_shape, s_owner, flags, maps_url]
+                  pct_floodplain, tract_growth_pct, polsby_popper,
+                  pct_wetland, pct_canopy, soil_septic_rating, soil_dwelling_rating,
+                  soil_rating, s_flat, s_road, s_city, s_growth, s_shape, s_owner,
+                  s_wetlands, s_soils, s_canopy, flags, maps_url]
   search_columns: [prop_id, owner_name, situs, nearest_city]   # free-text filter targets
   funnel_labels:                # human labels for the funnel stages
     total: All parcels (deduplicated)
@@ -455,3 +464,7 @@ ui:
     value_suspect: "Market value is null/zero or value per acre is below the configured floor; the parcel stays in the ranking but its offer shows blank (D9)."
     no_mail_state: "Mailing state is blank, so the out-of-state owner signal scores 0 rather than assuming out-of-state (D7)."
     tract_no_base: "The census tract had 0/null base-year population, so tract growth scores 0 (D8)."
+    wetland_grade_cap: "More than half the parcel is vegetated wetland, so its grade is capped at C regardless of the other factors (D22)."
+    no_wetland_data: "No wetlands layer for this county, so the wetlands factor scored half points instead of penalizing it (D24)."
+    no_canopy_data: "No tree-canopy raster for this county, so the canopy factor scored half points (D24)."
+    no_soil_data: "Too little of the parcel is over a rated soil map unit, so the soils factor scored half points (D24)."

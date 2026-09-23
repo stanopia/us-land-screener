@@ -22,11 +22,15 @@ def build_summary(cfg: dict, root: Path) -> dict:
 
     # Prefer the vintages enrich actually used (enrich_meta.json); fall back to
     # inferring from cached filenames only if that manifest is missing.
-    acs_window = None
+    meta: dict = {}
     try:
         meta = json.loads(io.resolve_path(root, cfg["interim"]["enrich_meta"]).read_text())
+    except (OSError, ValueError, KeyError):  # missing file, bad JSON, or no enrich_meta path
+        meta = {}
+    acs_window = None
+    if "acs_base" in meta and "acs_current" in meta:
         acs_window = {"base": int(meta["acs_base"]), "current": int(meta["acs_current"])}
-    except (OSError, ValueError, KeyError):
+    else:
         base = io.resolve_path(root, cfg["acs"]["cache_dir"])
         vintages = sorted(int(p.stem.split("_")[1]) for p in base.glob("acs_*.json"))
         if vintages:
@@ -46,6 +50,15 @@ def build_summary(cfg: dict, root: Path) -> dict:
             "the growth threshold is unchanged (D15)."
         )
 
+    # environmental factors (Phase 2): status per source; missing ones scored half (D24)
+    env = meta.get("env", {})
+    for name, info in env.items():
+        if info.get("status") != "ok":
+            notes.append(f"{name}: no data for this county, so it scored half points and each "
+                         "parcel is flagged (D24).")
+        elif info.get("n_missing"):
+            notes.append(f"{name}: {info['n_missing']} parcels had no data (half points, flagged).")
+
     return {
         "county": cfg["project"]["county_name"],
         "tax_year": tax_year,
@@ -54,6 +67,7 @@ def build_summary(cfg: dict, root: Path) -> dict:
         "grades": grades,
         "value_suspect": int(scored["value_suspect"].sum()),
         "acs_growth_window": acs_window,
+        "env": env,
         "notes": notes,
     }
 

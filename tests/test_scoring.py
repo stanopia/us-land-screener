@@ -12,12 +12,13 @@ import pytest
 
 from parcels import scoring
 
-# --- criterion 5: the reference parcel scores 76.3, grade A -----------------
+# --- criterion 5: the reference parcel scores 84.36, grade A (Phase 2 weights) --
 
 
 def test_reference_fixture(scoring_cfg):
-    # slope 3%, road 1.0 mi, 2.0 mi outside city, growth 15%, PP 0.60,
-    # out-of-state, held 8 yr -> 17.5 + 16.84 + 16.0 + 12.0 + 8.0 + 6.0 = 76.34
+    # slope 3%, road 1.0 mi, 2.0 mi outside city, growth 15%, PP 0.60, out-of-state,
+    # held 8 yr, 0% wetland, 20% canopy, soil rating 0.0 (not limited) ->
+    # 14.0 + 15.16 + 14.4 + 8.4 + 6.4 + 6.0 + 8.0 + 8.0 + 4.0 = 84.36
     total = (
         scoring.s_flat(3, scoring_cfg)
         + scoring.s_road(1.0, scoring_cfg)
@@ -25,18 +26,24 @@ def test_reference_fixture(scoring_cfg):
         + scoring.s_growth(15, scoring_cfg)
         + scoring.s_shape(0.60, scoring_cfg)
         + scoring.s_owner(True, 8, scoring_cfg)
+        + scoring.s_wetlands(0, scoring_cfg)
+        + scoring.s_soils(0.0, scoring_cfg)
+        + scoring.s_canopy(20, scoring_cfg)
     )
-    assert abs(total - 76.3) <= 0.1
+    assert abs(total - 84.36) <= 0.1
     assert scoring.grade(total, scoring_cfg) == "A"
 
 
 def test_reference_fixture_parts(scoring_cfg):
-    assert scoring.s_flat(3, scoring_cfg) == pytest.approx(17.5)
-    assert scoring.s_road(1.0, scoring_cfg) == pytest.approx(16.8421, abs=1e-3)
-    assert scoring.s_city(2.0, False, scoring_cfg) == pytest.approx(16.0)
-    assert scoring.s_growth(15, scoring_cfg) == pytest.approx(12.0)
-    assert scoring.s_shape(0.60, scoring_cfg) == pytest.approx(8.0)
+    assert scoring.s_flat(3, scoring_cfg) == pytest.approx(14.0)
+    assert scoring.s_road(1.0, scoring_cfg) == pytest.approx(15.1579, abs=1e-3)
+    assert scoring.s_city(2.0, False, scoring_cfg) == pytest.approx(14.4)
+    assert scoring.s_growth(15, scoring_cfg) == pytest.approx(8.4)
+    assert scoring.s_shape(0.60, scoring_cfg) == pytest.approx(6.4)
     assert scoring.s_owner(True, 8, scoring_cfg) == pytest.approx(6.0)
+    assert scoring.s_wetlands(0, scoring_cfg) == pytest.approx(8.0)
+    assert scoring.s_soils(0.0, scoring_cfg) == pytest.approx(8.0)
+    assert scoring.s_canopy(20, scoring_cfg) == pytest.approx(4.0)
 
 
 # --- each sub-score at both thresholds and the midpoint ---------------------
@@ -44,7 +51,7 @@ def test_reference_fixture_parts(scoring_cfg):
 
 @pytest.mark.parametrize(
     "slope,expected",
-    [(2, 20.0), (10, 0.0), (6, 10.0), (1, 20.0), (12, 0.0)],  # full, zero, mid, clamps
+    [(2, 16.0), (10, 0.0), (6, 8.0), (1, 16.0), (12, 0.0)],  # full, zero, mid, clamps
 )
 def test_s_flat(scoring_cfg, slope, expected):
     assert scoring.s_flat(slope, scoring_cfg) == pytest.approx(expected)
@@ -52,7 +59,7 @@ def test_s_flat(scoring_cfg, slope, expected):
 
 @pytest.mark.parametrize(
     "dist,expected",
-    [(0.25, 20.0), (5, 0.0), (2.625, 10.0), (0.0, 20.0), (9, 0.0)],
+    [(0.25, 18.0), (5, 0.0), (2.625, 9.0), (0.0, 18.0), (9, 0.0)],
 )
 def test_s_road(scoring_cfg, dist, expected):
     assert scoring.s_road(dist, scoring_cfg) == pytest.approx(expected)
@@ -61,10 +68,10 @@ def test_s_road(scoring_cfg, dist, expected):
 @pytest.mark.parametrize(
     "dist,inside,expected",
     [
-        (1, False, 20.0),   # outside, <= 1 mi -> full
+        (1, False, 18.0),   # outside, <= 1 mi -> full
         (6, False, 0.0),    # outside, 6 mi -> zero
-        (3.5, False, 10.0), # midpoint
-        (0.5, True, 14.0),  # inside -> 0.7 * 20, regardless of distance
+        (3.5, False, 9.0),  # midpoint
+        (0.5, True, 12.6),  # inside -> 0.7 * 18, regardless of distance
         (10, False, 0.0),   # clamp beyond zero
     ],
 )
@@ -74,7 +81,7 @@ def test_s_city(scoring_cfg, dist, inside, expected):
 
 @pytest.mark.parametrize(
     "pct,expected",
-    [(25, 20.0), (0, 0.0), (12.5, 10.0), (-5, 0.0), (40, 20.0)],
+    [(25, 14.0), (0, 0.0), (12.5, 7.0), (-5, 0.0), (40, 14.0)],
 )
 def test_s_growth(scoring_cfg, pct, expected):
     assert scoring.s_growth(pct, scoring_cfg) == pytest.approx(expected)
@@ -82,7 +89,7 @@ def test_s_growth(scoring_cfg, pct, expected):
 
 @pytest.mark.parametrize(
     "pp,expected",
-    [(0.70, 10.0), (0.20, 0.0), (0.45, 5.0), (0.85, 10.0), (0.05, 0.0)],
+    [(0.70, 8.0), (0.20, 0.0), (0.45, 4.0), (0.85, 8.0), (0.05, 0.0)],
 )
 def test_s_shape(scoring_cfg, pp, expected):
     assert scoring.s_shape(pp, scoring_cfg) == pytest.approx(expected)
@@ -92,10 +99,10 @@ def test_s_shape(scoring_cfg, pp, expected):
     "oos,hold,expected",
     [
         (True, None, 6.0),   # out-of-state only (null hold -> 0)
-        (False, 15, 4.0),    # held >= 15 only
-        (True, 15, 10.0),    # both
+        (False, 15, 0.0),    # D13/D21: hold_pts is 0 now, so a long hold scores nothing
+        (True, 15, 6.0),     # out-of-state only (hold adds 0)
         (False, 0, 0.0),     # neither
-        (True, 20, 10.0),    # both (well above hold threshold)
+        (True, 20, 6.0),     # out-of-state only
     ],
 )
 def test_s_owner(scoring_cfg, oos, hold, expected):
@@ -128,7 +135,8 @@ def test_value_suspect_and_offers(scoring_cfg):
 # --- score_all: determinism of rank + rounding headroom ---------------------
 
 
-def _row(prop_id, slope, road, city_d, inside, growth, pp, oos, hold, vpa, mkt, acres):
+def _row(prop_id, slope, road, city_d, inside, growth, pp, oos, hold, vpa, mkt, acres,
+         wet=0.0, can=10.0, soil=0.0):
     return {
         "prop_id": prop_id,
         "mean_slope_pct": slope,
@@ -142,28 +150,34 @@ def _row(prop_id, slope, road, city_d, inside, growth, pp, oos, hold, vpa, mkt, 
         "value_per_acre": vpa,
         "mkt_value": mkt,
         "gis_acres": acres,
+        "pct_wetland": wet,
+        "pct_canopy": can,
+        "soil_rating": soil,
         "flags": "",
     }
 
 
 def test_score_all_rank_and_rounding(scoring_cfg):
+    # clean env (0% wetland, 10% canopy, soil 0.0) adds a full 20 to each, so the
+    # base ordering is preserved: C (100) > A (84.36) > B (20).
     df = pd.DataFrame(
         [
-            _row("A", 3, 1.0, 2.0, False, 15, 0.60, True, 8, 10_000, 150_000, 40.0),  # 76.34
-            _row("B", 10, 5, 6, False, 0, 0.20, False, 0, 10_000, 150_000, 40.0),      # 0
-            _row("C", 2, 0.25, 1, False, 25, 0.70, True, 20, 100, 0, 40.0),            # 100, suspect
+            _row("A", 3, 1.0, 2.0, False, 15, 0.60, True, 8, 10_000, 150_000, 40.0),
+            _row("B", 10, 5, 6, False, 0, 0.20, False, 0, 10_000, 150_000, 40.0),
+            _row("C", 2, 0.25, 1, False, 25, 0.70, True, 20, 100, 0, 40.0),  # suspect (mkt 0)
         ]
     )
     scored = scoring.score_all(df, scoring_cfg)
     # stored sorted by prop_id
     assert scored["prop_id"].tolist() == ["A", "B", "C"]
     by_pid = scored.set_index("prop_id")
-    # rank is a column: C (100) = 1, A (76.34) = 2, B (0) = 3
+    # rank is a column: C (100) = 1, A (84.36) = 2, B (20) = 3
     assert by_pid.loc["C", "rank"] == 1
     assert by_pid.loc["A", "rank"] == 2
     assert by_pid.loc["B", "rank"] == 3
     # rounding headroom (criterion): |sum(round(s_i,2)) - round(score,2)| <= 0.1
-    subs = ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner"]
+    subs = ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
+            "s_wetlands", "s_soils", "s_canopy"]
     for _, r in scored.iterrows():
         drift = abs(sum(round(r[s], 2) for s in subs) - round(r["score"], 2))
         assert drift <= 0.1
@@ -211,13 +225,32 @@ def test_cap_grade():
     assert scoring.cap_grade("C", "B") == "C"  # already worse than the cap -> unchanged
 
 
-def test_wetlands_weight_absent_until_m4():
-    # M1 invariant: env factors are dormant (no weight, not summed), so Kaufman
-    # stays byte-identical. This flips to the nine-key sum==100 check at M4.
+def test_weights_sum_to_100_with_nine_factors():
+    # M4: the nine factors are live and the weights sum to 100 (the load-time assert).
     from parcels.config import find_config, load_config
 
     weights = load_config(find_config())["scoring"]["weights"]
-    assert "wetlands" not in weights
+    assert set(weights) == {"flat", "road", "city", "growth", "shape", "owner",
+                            "wetlands", "soils", "canopy"}
+    assert sum(weights.values()) == 100
+
+
+def test_score_all_wetland_cap_and_half_data_flags(scoring_cfg):
+    df = pd.DataFrame([
+        # base is a near-perfect parcel; >50% wetland must cap the grade to C
+        _row("CAP", 2, 0.25, 1, False, 25, 0.70, True, 20, 10_000, 150_000, 40.0, wet=60.0),
+        # all three env layers missing -> half points each + three flags, no cap
+        _row("NAN", 2, 0.25, 1, False, 25, 0.70, True, 20, 10_000, 150_000, 40.0,
+             wet=float("nan"), can=float("nan"), soil=float("nan")),
+    ])
+    s = scoring.score_all(df, scoring_cfg).set_index("prop_id")
+    assert s.loc["CAP", "grade"] == "C" and "wetland_grade_cap" in s.loc["CAP", "flags"]
+    f = s.loc["NAN", "flags"]
+    assert all(t in f for t in ("no_wetland_data", "no_canopy_data", "no_soil_data"))
+    assert s.loc["NAN", "s_wetlands"] == pytest.approx(4.0)  # half of 8
+    assert s.loc["NAN", "s_canopy"] == pytest.approx(2.0)    # half of 4
+    assert s.loc["NAN", "s_soils"] == pytest.approx(4.0)     # half of 8
+    assert "wetland_grade_cap" not in f
 
 
 def test_s_canopy_curve_and_missing_half():

@@ -38,6 +38,9 @@ def test_null_acq_hold_zero_flag_and_total(scoring_cfg):
             "value_per_acre": [10_000.0],
             "mkt_value": [150_000.0],
             "gis_acres": [40.0],
+            "pct_wetland": [0.0],
+            "pct_canopy": [10.0],
+            "soil_rating": [0.0],
             "flags": enrich.merge_flags(pd.Series([""]), [(no_acq, "no_acq_date")]),
         }
     )
@@ -53,5 +56,8 @@ def test_null_acq_hold_zero_flag_and_total(scoring_cfg):
         + scoring.s_growth(15.0, scoring_cfg)
         + scoring.s_shape(0.60, scoring_cfg)
         + scoring.s_owner(True, None, scoring_cfg)
+        + scoring.s_wetlands(0.0, scoring_cfg)
+        + scoring.s_soils(0.0, scoring_cfg)
+        + scoring.s_canopy(10.0, scoring_cfg)
     )
     assert abs(row["score"] - expected) < 1e-9

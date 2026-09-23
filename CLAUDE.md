@@ -15,8 +15,9 @@ county, run it, and read the results (map, top-50 table, PDF) in a browser. The
 demo guardrails below that forbade multi-county logic, scripted downloads, and a
 UI (and, for later phases, comps / environmental layers / owner outreach /
 scheduling) are **lifted** per the approved upgrade plan; they remain as a record
-of the original demo scope. Later phases: environmental factors, comps, owner
-outreach + auto-refresh, then beyond TX.
+of the original demo scope. **Phase 2 (environmental factors — wetlands, soils,
+tree canopy) is done** and the score is now nine factors (D21–D24). Later phases:
+comps, owner outreach + auto-refresh, then beyond TX.
 
 ## Milestone-gate rule (read first)
 
@@ -51,8 +52,8 @@ outreach + auto-refresh, then beyond TX.
 - Every stage sorts by `prop_id` before writing.
 - Ranking: full-precision score **desc**, then `gis_acres` **desc**, then
   `prop_id` **asc** (the last key only so ties are stable).
-- CSV sub-scores and total are written to 2 decimals; the six sub-scores sum to
-  the total within 0.1.
+- CSV sub-scores and total are written to 2 decimals; the nine sub-scores
+  (six base + wetlands/soils/canopy, D21) sum to the total within 0.1.
 - `flags` is a sorted list joined with `;`. Always access the column as
   `df['flags']`, never `df.flags` (that returns pandas' `Flags` object).
 - CSV column names are the DATA MODEL field names.
@@ -188,3 +189,28 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   stage (filter → enriched, enrich_meta, scored; enrich → scored) so an interrupted
   run cannot leave a fresh upstream beside a stale downstream for D12 reuse to pick
   up. Outputs are unchanged; the ACS cache is never touched.
+
+### Decisions from Phase 2 — environmental factors (2026-09-23, Stan approved)
+
+- **D21** the score is now **nine factors summing to 100**, reweighted from the
+  original six (Stan approved the numbers): flat 16, road 18, city 18, growth 14,
+  shape 8, owner 6, **wetlands 8, soils 8, canopy 4**. `owner.hold_pts` set to 0 so
+  `out_of_state_pts + hold_pts == weights.owner` (formalizes D13; no score change).
+  `config.validate_scoring` asserts the sum is 100 at load. Each env sub-score is a
+  pure `s_wetlands/s_soils/s_canopy` in `scoring.py`; `run`/`fetch` acquire the three
+  layers (M1 wetlands, M2 canopy, M3 soils). This **changed Kaufman's scores**, so the
+  byte-identical baseline was re-captured after Stan reviewed the old-vs-new report
+  (`scripts/compare_scoring.py` -> `out/<fips>/phase2_compare.md`).
+- **D22** **wetlands** is scored by vegetated-wetland (NWI Emergent + Forested/Shrub
+  only — the §404 constraint) share of the parcel, full at 0% to 0 at ≥50%; a parcel
+  **> 50% wetland has its grade capped at C** (`scoring.wetlands.cap_pct/cap_grade`)
+  and is flagged `wetland_grade_cap`. Scoring only — the funnel is unchanged.
+- **D23** **soils** = the worse of the SSURGO **septic-absorption** and
+  **dwellings-without-basements** limitation ratings (Stan's call), comppct-weighted
+  per map unit and area-weighted to the parcel (SDA spatial join by bbox; survey area
+  ≠ FIPS). In Blackland-clay counties this reads ≈ "Very limited" (rating 1.0 → ~0
+  points) for almost every parcel — expected, surfaced in the re-baseline report.
+- **D24** a **missing environmental layer scores half** that factor's points (not 0)
+  and flags the parcel (`no_wetland_data`/`no_canopy_data`/`no_soil_data`); a missing
+  *source* (fetch failed / county lacks it) lets the run continue, and `check-data`
+  WARNs (not FAILs) on an `optional: true` source. Data gaps must not read as bad land.

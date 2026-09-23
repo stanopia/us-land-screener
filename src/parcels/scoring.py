@@ -160,12 +160,28 @@ def score_all(g: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     g["s_growth"] = g["tract_growth_pct"].map(lambda x: s_growth(x, cfg))
     g["s_shape"] = g["polsby_popper"].map(lambda x: s_shape(x, cfg))
     g["s_owner"] = [s_owner(o, h, cfg) for o, h in zip(g["out_of_state"], g["hold_years"])]
-    g["score"] = g[["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner"]].sum(axis=1)
+    # environmental factors (Phase 2)
+    g["s_wetlands"] = g["pct_wetland"].map(lambda x: s_wetlands(x, cfg))
+    g["s_soils"] = g["soil_rating"].map(lambda x: s_soils(x, cfg))
+    g["s_canopy"] = g["pct_canopy"].map(lambda x: s_canopy(x, cfg))
+    score_cols = ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
+                  "s_wetlands", "s_soils", "s_canopy"]
+    g["score"] = g[score_cols].sum(axis=1)
     g["grade"] = g["score"].map(lambda s: grade(s, cfg))
+
+    # wetland grade cap (D22): a mostly-wetland parcel can't grade better than cap_grade
+    wc = cfg["scoring"]["wetlands"]
+    capped = [wetland_cap_mask(p, wc["cap_pct"]) for p in g["pct_wetland"]]
+    g["grade"] = [cap_grade(gr, wc["cap_grade"]) if c else gr for gr, c in zip(g["grade"], capped)]
 
     suspect = [is_value_suspect(v, m, cfg) for v, m in zip(g["value_per_acre"], g["mkt_value"])]
     g["value_suspect"] = suspect
+    # flags: value_suspect (D9), env half-data (D24, NaN inputs), and the wetland cap (D22)
     g["flags"] = _add_flag(g["flags"], suspect, "value_suspect")
+    g["flags"] = _add_flag(g["flags"], g["pct_wetland"].isna().tolist(), "no_wetland_data")
+    g["flags"] = _add_flag(g["flags"], g["pct_canopy"].isna().tolist(), "no_canopy_data")
+    g["flags"] = _add_flag(g["flags"], g["soil_rating"].isna().tolist(), "no_soil_data")
+    g["flags"] = _add_flag(g["flags"], capped, "wetland_grade_cap")
     lo_hi = [offers(m, s, cfg) for m, s in zip(g["mkt_value"], suspect)]
     g["offer_low"] = pd.array([x[0] for x in lo_hi], dtype="Int64")
     g["offer_high"] = pd.array([x[1] for x in lo_hi], dtype="Int64")
@@ -189,5 +205,6 @@ def run_score(cfg: dict, root: Path) -> tuple[dict, float]:
         "n": len(g),
         "grades": {k: int(counts.get(k, 0)) for k in ("A", "B", "C")},
         "value_suspect": int(g["value_suspect"].sum()),
+        "wetland_grade_cap": int(g["flags"].str.contains("wetland_grade_cap").sum()),
     }
     return stats, time.perf_counter() - t0

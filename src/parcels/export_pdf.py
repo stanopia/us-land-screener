@@ -31,6 +31,8 @@ FACTORS = [
     ("Flatness", "s_flat", "flat"), ("Road", "s_road", "road"),
     ("City", "s_city", "city"), ("Growth", "s_growth", "growth"),
     ("Shape", "s_shape", "shape"), ("Owner", "s_owner", "owner"),
+    ("Wetlands", "s_wetlands", "wetlands"), ("Soils", "s_soils", "soils"),
+    ("Canopy", "s_canopy", "canopy"),
 ]
 
 
@@ -145,6 +147,11 @@ def _draw_bars(ax, row, cfg) -> None:
         ax.spines[s].set_visible(False)
 
 
+def _na(v, fmt: str) -> str:
+    """Format a value, or 'n/a' when it is NaN/None (env layers can be missing)."""
+    return "n/a" if v is None or v != v else fmt.format(float(v))
+
+
 def _draw_table(ax, row, content) -> None:
     ax.axis("off")
     rows = [
@@ -160,12 +167,16 @@ def _draw_table(ax, row, content) -> None:
         ["Inside city limits", "yes" if bool(row["inside_city"]) else "no"],
         ["Tract growth", f"{float(row['tract_growth_pct']):.1f}%"],
         ["Shape (Polsby-Popper)", f"{float(row['polsby_popper']):.2f}"],
+        ["Wetland share", _na(row["pct_wetland"], "{:.1f}%")],
+        ["Tree canopy", _na(row["pct_canopy"], "{:.0f}%")],
+        ["Soil limit. septic / dwellings",
+         f"{_na(row['soil_septic_rating'], '{:.2f}')} / {_na(row['soil_dwelling_rating'], '{:.2f}')}"],
         ["Flags", str(row["flags"]) or "(none)"],
     ]
     tbl = ax.table(cellText=rows, colWidths=[0.32, 0.68], cellLoc="left", loc="center")
     tbl.auto_set_font_size(False)
-    tbl.set_fontsize(9)
-    tbl.scale(1, 1.35)
+    tbl.set_fontsize(8)
+    tbl.scale(1, 1.15)
     for (r, c), cell in tbl.get_celld().items():
         cell.set_edgecolor("#cccccc")
         if c == 0:
