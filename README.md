@@ -122,7 +122,8 @@ uv run parcels run --county 48467      # Van Zandt: fetch (if needed) -> outputs
 
 `fetch` acquires every source for a county into `data/raw/<fips>/`, clipped to the
 parcels' bounding box + 6 mi: parcels from TxGIO StratMap (all 254 counties), FEMA
-NFHL and TxDOT roads via ArcGIS REST, USGS 3DEP DEM tiles (shared cache, hard-linked
+NFHL via ArcGIS REST, roads (TxDOT in Texas, national Census TIGER/Line per-county
+elsewhere — chosen by `roads.source`, D36), USGS 3DEP DEM tiles (shared cache, hard-linked
 per county), TIGER places/tracts, and the three Phase 2 environmental layers —
 **wetlands** (USFWS NWI, tiled ArcGIS REST), **tree canopy** (MRLC NLCD via WCS,
 a raster clip), and **soils** (USDA SSURGO via Soil Data Access, POST/SQL). A
@@ -329,4 +330,7 @@ export** (`parcels outreach`, Phase 4 M1). Remaining roadmap:
   warnings, `run --refetch` + a generated auto-refresh schedule (keyed off `parcels
   freshness`), and `uv tool`/pipx packaging. Owner outreach beyond the public-roll
   mailing list (e.g. skip tracing) is intentionally **out of scope**.
-- **Beyond TX** — national TIGER roads + a commercial parcel adapter for US counties.
+- **Beyond TX (Phase 5, in progress)** — M1 done: a `roads.source` seam uses national
+  Census TIGER/Line roads outside Texas (TX stays on TxDOT, byte-identical). Next: M2
+  bring-your-own parcels + per-source `field_map` (and moving TX-specific residue like
+  the working CRS and the out-of-state test to config); M3 a commercial parcel adapter.

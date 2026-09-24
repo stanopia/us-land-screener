@@ -6,6 +6,7 @@ import geopandas as gpd
 from shapely.geometry import LineString, box
 
 from parcels import filters
+from parcels import roads as roads_mod
 
 CRS = 32138  # working CRS, meters
 
@@ -69,6 +70,26 @@ def _road_far():  # 200 m away -> beyond 30 m
     return gpd.GeoDataFrame(
         {"HSYS": ["CR"]}, geometry=[LineString([(0, 300), (100, 300)])], crs=CRS
     )
+
+
+_TIGER = {"name": "tiger", "label": "TIGER", "frontage_field": "MTFCC",
+          "frontage_values": ["S1100", "S1200", "S1400", "S1630", "S1640"],
+          "major_field": "MTFCC", "major_values": ["S1100", "S1200"], "name_field": "FULLNAME"}
+
+
+def test_tiger_frontage_ignores_nonvehicular_roads():
+    # a walkway (S1710) within 30 m and a vehicular road (S1400) 300 m away
+    roads = gpd.GeoDataFrame(
+        {"MTFCC": ["S1710", "S1400"], "FULLNAME": ["Walk", "County Rd"]},
+        geometry=[LineString([(0, 110), (100, 110)]), LineString([(0, 400), (100, 400)])], crs=CRS,
+    )
+    # TIGER frontage excludes the walkway -> nearest vehicular road is 300 m -> no_frontage
+    out, _ = filters.apply_exclusions(
+        _parcel(), _flood_none(), roads_mod.frontage_subset(roads, _TIGER), _cfg())
+    assert out["exclusion_reason"].iloc[0] == "no_frontage"
+    # counting the walkway (no subset) it would pass -> shows why the include list matters
+    out2, _ = filters.apply_exclusions(_parcel(), _flood_none(), roads, _cfg())
+    assert not bool(out2["excluded"].iloc[0])
 
 
 def test_flood_30pct_excluded_20pct_passes():

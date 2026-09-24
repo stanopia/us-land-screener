@@ -20,7 +20,8 @@ tree canopy) and Phase 3 (a free appraisal-peer "value" factor with a paid-comps
 seam) are done**; the score is now **ten factors** (D21–D28). **Phase 4
 (operational — owner mailing list, data-staleness warnings, `run --refetch` + a
 generated auto-refresh schedule, and `uv tool`/pipx packaging) is done** (D29–D35).
-Later phase: beyond TX.
+**Phase 5 (beyond TX) in progress**: M1 national TIGER roads adapter done (D36);
+next M2 (BYO parcels + per-source `field_map`), then M3 (commercial parcel auto-fetch).
 
 ## Milestone-gate rule (read first)
 
@@ -340,3 +341,35 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   guaranteed with the lock-pinned tool env (`uv tool install -c <exported constraints>`);
   a bare `uv tool install .` resolves fresh versions. Symlink checkouts on Windows are
   unsupported (noted; this is a macOS/launchd tool).
+
+### Decisions from Phase 5 — beyond TX (P5-M1, 2026-09-24)
+
+- **D36** the road network behind the frontage exclusion and the major-road distance/name
+  is chosen per county by a `roads.source` seam. `source: auto` picks by
+  `project.state_fips`: `state_sources` (`{"48": txdot}`) else `default_source` (tiger),
+  so **Texas stays on TxDOT and Kaufman is byte-identical**; an explicit `roads.source`
+  overrides. Each `roads.sources.<name>` profile is `{fetch_kind (arcgis|tiger), fetch_key,
+  frontage_field/frontage_values, major_field/major_values, name_field, note?}`. One
+  generic rule serves both: a segment is **major** when `major_field ∈ major_values`
+  (the exact `isin` that `enrich.major_road` used — the byte-identical contract), and
+  counts for **frontage** when `frontage_field ∈ frontage_values` (null field = every
+  centerline, TxDOT's behavior). `enrich.major_road` is **retired** into
+  `roads.sources.txdot` (a load-time guard rejects the old key). New pure module
+  `roads.py` (`resolve_source/spec/required_fields/missing_fields/frontage_subset/
+  major_subset/load_roads`) is the single seam used by filters (frontage), enrich (major +
+  name), export_map, export_pdf, and profile; `load_roads` raises (never silently defaults)
+  when the layer lacks the active profile's columns. `fetch` adds `tiger_roads` (per-COUNTY
+  `tl_2024_{fips}_roads.zip`, written into `raw.roads`); `_fetch_roads` dispatches by
+  profile; `_fetch_tiger` gained `fips=`/`raw_key`. The TIGER note reaches
+  run_summary/PDF/UI only when TIGER is active (Kaufman stdout unchanged); `enrich_meta`
+  gains a `roads` block. **PROPOSED — pending Stan** (config-only, no TX effect): the TIGER
+  frontage set `[S1100,S1200,S1400,S1630,S1640]` (excludes walkways/bike/bridle/private/
+  parking-lot/median), the TIGER major set `[S1100,S1200]` (TIGER has no FM class, so
+  FM-equivalent rural roads score non-major), and accepting the per-county TIGER file's
+  **county-line gap** (TxDOT's bbox pulled roads ~6 mi across the line; TIGER per-county
+  does not). Deferred: a TIGER-roads staleness vintage check, neighbor-county roads. A
+  real non-TX end-to-end run needs M2 (parcels are TxGIO-only until then). **M2 will also
+  need** (found this milestone): `crs.working: 32138` is TX-specific (non-TX needs a
+  per-state/UTM projected CRS), `enrich` hardcodes the out-of-state test as `mail != "TX"`,
+  the county picker uses `tx_counties.json`, and a failed parcels fetch marks every other
+  source "skipped (no parcels bbox)".

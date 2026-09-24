@@ -40,7 +40,7 @@ raw:
     kind: raster
     dir: data/raw/{fips}/dem
     glob: "*.tif"
-  roads:                    # TxDOT Roadway Inventory 2023
+  roads:                    # road centerlines: TxDOT (TX) or TIGER (elsewhere) — see the roads: block
     kind: vector
     dir: data/raw/{fips}/roads
     glob: ["*.shp", "*.gdb"]
@@ -221,7 +221,7 @@ fetch:
     out_fields: [SFHA_TF]
     out_name: S_Fld_Haz_Ar      # shapefile stem; matches raw.nfhl.layer
     geometry_type: Polygon      # for writing a valid empty layer (dry counties)
-  roads:                        # TxDOT Roadway Inventory (statewide, layer 0)
+  roads:                        # TxDOT Roadway Inventory (statewide, layer 0) — used when roads.source resolves to txdot
     query_url: "https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Roadway_Inventory/FeatureServer/0/query"
     out_fields: [HSYS, HWY]
     out_name: roads
@@ -239,6 +239,11 @@ fetch:
     keep_fields: [GEOID]
     out_name: tracts
     vintage: 2020               # must match TIGER{year} in url_template (staleness cross-checks)
+  tiger_roads:                  # Census TIGER 2024 roads (per-COUNTY zip; national) — used when roads.source resolves to tiger
+    url_template: "https://www2.census.gov/geo/tiger/TIGER2024/ROADS/tl_2024_{fips}_roads.zip"
+    keep_fields: [LINEARID, FULLNAME, RTTYP, MTFCC]
+    out_name: roads             # same stem as fetch.roads so raw.roads.glob finds it
+    vintage: 2024               # keep in sync with TIGER{year} in url_template
   # --- Phase 2 environmental sources ------------------------------------------
   wetlands:                     # USFWS National Wetlands Inventory (layer 0, polygons)
     # Whole-bbox paging on this service hangs/drops, so fetch in tiles and dedupe.
@@ -272,12 +277,46 @@ fetch:
     out_survey: survey_areas.json # areasymbol/areaname/saverest (soil-survey vintage)
     geometry_type: Polygon
 
+# --- road source (P5-M1, D36) ----------------------------------------------
+# Which road network feeds the frontage exclusion and the major-road distance/name.
+# TxDOT's Roadway Inventory is TX-only; every other state uses national Census
+# TIGER/Line roads (per-county file). One generic rule serves both: a segment is
+# "major" when <major_field> is in <major_values>; a segment counts for frontage
+# when <frontage_field> is in <frontage_values> (frontage_field null = every
+# centerline, the TxDOT behavior). `source: auto` picks by project.state_fips so TX
+# stays on TxDOT (byte-identical) with no per-county config.
+roads:
+  source: auto                  # auto | txdot | tiger (auto = state_sources[state_fips], else default_source)
+  state_sources: {"48": txdot}  # quote the key: YAML reads a bare 48 as an int
+  default_source: tiger
+  sources:
+    txdot:
+      label: TxDOT Roadway Inventory
+      fetch_kind: arcgis          # -> fetch.roads (unchanged since Phase 1)
+      fetch_key: roads
+      frontage_field: null        # the inventory is public roads only -> no frontage filter
+      frontage_values: []
+      major_field: HSYS           # highway-system code (IH/US/SH/FM/LS/CR/...); was enrich.major_road.prefix_field
+      major_values: [IH, US, SH, FM]
+      name_field: HWY             # route designation for nearest_major_road (e.g. US0175)
+    tiger:
+      label: Census TIGER/Line roads 2024
+      fetch_kind: tiger           # -> fetch.tiger_roads
+      fetch_key: tiger_roads
+      # Vehicular public roads only for frontage (primary, secondary, local/city street,
+      # ramp, service drive/frontage road); excludes walkways/bike/bridle paths, private
+      # service roads, parking-lot roads, medians. PROPOSED (Stan's call) — confirm with
+      # `profile --source roads` on a fetched county.
+      frontage_field: MTFCC
+      frontage_values: [S1100, S1200, S1400, S1630, S1640]
+      major_field: MTFCC
+      major_values: [S1100, S1200]  # primary + secondary; TIGER has no FM class (PROPOSED)
+      name_field: FULLNAME
+      # printed in run_summary notes / the PDF footer only when this source is active
+      note: "road network is Census TIGER/Line 2024 (per-county): major = MTFCC S1100/S1200; frontage counts vehicular public roads only; roads across the county line are not included (D36)."
+
 # --- enrichment ------------------------------------------------------------
 enrich:
-  major_road:
-    prefixes: [IH, US, SH, FM]  # IH/US/SH/FM routes
-    prefix_field: HSYS          # TxDOT highway-system field (values IH/US/SH/FM/LS/CR/...)
-    name_field: HWY             # route designation for nearest_major_road (e.g. US0175)
   places:
     exclude_cdp: true           # exclude CDPs from TIGER places (keep incorporated)
     cdp_lsad: "57"              # TIGER LSAD code for a Census Designated Place

@@ -72,6 +72,12 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
             f"{val.get('n_unusable_value', 0)} no usable value (half points, flagged no_comps)."
         )
 
+    # road source (P5-M1): only the non-default (TIGER) source carries a note, so
+    # Kaufman/TxDOT stdout + PDF footer are unchanged.
+    rd = meta.get("roads") or {}
+    if rd.get("note"):
+        notes.append(f"roads: {rd['note']}")
+
     # data-staleness (P4-M2): advisory only; None if cfg has no `staleness` block.
     # staleness.report never raises (this runs in the PDF path too).
     freshness = staleness.report(cfg, root, today=today, tax_year=tax_year)

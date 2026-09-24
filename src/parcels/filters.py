@@ -17,6 +17,7 @@ import geopandas as gpd
 import pandas as pd
 
 from . import io
+from . import roads as roads_mod
 
 SQM_PER_ACRE = 4046.8564224
 
@@ -257,7 +258,8 @@ def run_filter(cfg: dict, root: Path) -> tuple[list[dict], dict, float]:
     sf = cfg["exclusions"]["flood"]
     is_t = nfhl[sf["sfha_field"]].astype("string").str.upper() == str(sf["sfha_true_value"]).upper()
     nfhl_t = io.repair_geometries(nfhl[is_t.fillna(False)])
-    roads = io.load_vector("roads", cfg["raw"]["roads"], root, to_crs=working)
+    # frontage uses every qualifying centerline for the active road source (D36)
+    roads = roads_mod.frontage_subset(roads_mod.load_roads(cfg, root, working), roads_mod.spec(cfg))
     filtered, removed = apply_exclusions(filtered, nfhl_t, roads, cfg)
     filtered = filtered.sort_values("prop_id", kind="stable").reset_index(drop=True)
     io.write_geoparquet(filtered, io.resolve_path(root, cfg["interim"]["filtered"]))

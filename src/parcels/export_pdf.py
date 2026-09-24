@@ -22,6 +22,7 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
 from . import io, summary  # noqa: E402
+from . import roads as roads_mod  # noqa: E402
 
 M_PER_MILE = 1609.344
 GRADE_FILL = {"A": "#1a9850", "B": "#fdae61", "C": "#d73027"}
@@ -283,9 +284,7 @@ def run_export_pdf(cfg: dict, root: Path) -> tuple[Path, dict]:
     pc = cfg["enrich"]["places"]
     if pc.get("exclude_cdp"):
         places = places[places["LSAD"] != pc["cdp_lsad"]]
-    roads = io.load_vector("roads", cfg["raw"]["roads"], root, to_crs=working)
-    mr = cfg["enrich"]["major_road"]
-    roads = roads[roads[mr["prefix_field"]].isin(mr["prefixes"])]
+    roads = roads_mod.major_subset(roads_mod.load_roads(cfg, root, working), roads_mod.spec(cfg))
 
     notes = summary.build_summary(cfg, root)["notes"]
     path = io.resolve_path(root, cfg["output"]["pdf"])

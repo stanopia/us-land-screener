@@ -144,12 +144,51 @@ def validate_scoring(cfg: dict) -> None:
             )
 
 
+def validate_roads(cfg: dict) -> None:
+    """Load-time guardrail (D36) for the road-source seam. Skipped when `roads` is
+    absent (minimal test configs). Catches a retired `enrich.major_road` key and any
+    malformed profile so misconfiguration fails at load, not deep in enrich."""
+    rd = cfg.get("roads")
+    if not rd:
+        return
+    if cfg.get("enrich", {}).get("major_road") is not None:
+        raise ValueError("enrich.major_road is retired; move its values to roads.sources.txdot (D36)")
+    if "raw" in cfg and "roads" not in cfg["raw"]:
+        raise ValueError("roads: block requires raw.roads (the road source directory)")
+    sources = rd.get("sources") or {}
+    if not sources:
+        raise ValueError("roads.sources must define at least one profile")
+    src = rd.get("source", "auto")
+    if src != "auto" and src not in sources:
+        raise ValueError(f"roads.source {src!r} is not one of {sorted(sources)} (or 'auto')")
+    if rd.get("default_source") not in sources:
+        raise ValueError(f"roads.default_source must be one of {sorted(sources)}")
+    for st, name in (rd.get("state_sources") or {}).items():
+        if name not in sources:
+            raise ValueError(f"roads.state_sources[{st!r}]={name!r} is not a defined source")
+    fetch = cfg.get("fetch")
+    for name, sp in sources.items():
+        if not isinstance(sp.get("major_field"), str) or not sp.get("major_values"):
+            raise ValueError(f"roads.sources.{name} needs a str major_field and non-empty major_values")
+        if not isinstance(sp.get("name_field"), str):
+            raise ValueError(f"roads.sources.{name} needs a str name_field")
+        if sp.get("fetch_kind") not in ("arcgis", "tiger"):
+            raise ValueError(f"roads.sources.{name}.fetch_kind must be 'arcgis' or 'tiger'")
+        if not sp.get("fetch_key"):
+            raise ValueError(f"roads.sources.{name} needs a fetch_key")
+        if sp.get("frontage_field") is not None and not sp.get("frontage_values"):
+            raise ValueError(f"roads.sources.{name} sets frontage_field but no frontage_values")
+        if fetch is not None and sp["fetch_key"] not in fetch:
+            raise ValueError(f"roads.sources.{name}.fetch_key {sp['fetch_key']!r} has no fetch.{sp['fetch_key']} block")
+
+
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
     """Return the parsed configuration as a plain dict (with {fips} placeholders)."""
     cfg_path = Path(path) if path is not None else find_config()
     with open(cfg_path, "r", encoding="utf-8") as handle:
         cfg = yaml.safe_load(handle)
     validate_scoring(cfg)
+    validate_roads(cfg)
     return cfg
 
 

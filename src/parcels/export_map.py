@@ -21,6 +21,7 @@ import numpy as np
 import shapely
 
 from . import io
+from . import roads as roads_mod
 
 GRADE_COLORS = {"A": "#1a9850", "B": "#fdae61", "C": "#d73027"}  # green / amber / red
 
@@ -172,9 +173,7 @@ def run_export_map(cfg: dict, root: Path) -> tuple[Path, int, float]:
     if pc.get("exclude_cdp"):
         places = places[places["LSAD"] != pc["cdp_lsad"]]
 
-    roads = io.load_vector("roads", cfg["raw"]["roads"], root, to_crs=working)
-    mr = cfg["enrich"]["major_road"]
-    roads = roads[roads[mr["prefix_field"]].isin(mr["prefixes"])]
+    roads = roads_mod.major_subset(roads_mod.load_roads(cfg, root, working), roads_mod.spec(cfg))
 
     m = build_map(scored, flood, places, roads, cfg)
     path = io.resolve_path(root, cfg["output"]["map"])

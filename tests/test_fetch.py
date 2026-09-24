@@ -269,6 +269,76 @@ def test_cli_fetch_only_validates_and_passes(tmp_path, monkeypatch):
     assert bad.exit_code == 2
 
 
+def _roads_cfg_block():
+    return {"source": "auto", "state_sources": {"48": "txdot"}, "default_source": "tiger",
+            "sources": {
+                "txdot": {"label": "T", "fetch_kind": "arcgis", "fetch_key": "roads",
+                          "frontage_field": None, "frontage_values": [],
+                          "major_field": "HSYS", "major_values": ["IH"], "name_field": "HWY"},
+                "tiger": {"label": "G", "fetch_kind": "tiger", "fetch_key": "tiger_roads",
+                          "frontage_field": "MTFCC", "frontage_values": ["S1100"],
+                          "major_field": "MTFCC", "major_values": ["S1100"], "name_field": "FULLNAME"}}}
+
+
+def test_source_steps_roads_dispatch(tmp_path, monkeypatch):
+    # roads step dispatches by the active source: TX -> TxDOT arcgis (key roads);
+    # elsewhere -> TIGER per-county (key tiger_roads, written into raw.roads).
+    rec = {}
+    monkeypatch.setattr(fetch, "_fetch_arcgis",
+                        lambda *a, **k: rec.update(kind="arcgis", key=a[4]) or (1, "x"))
+    monkeypatch.setattr(fetch, "_fetch_tiger",
+                        lambda *a, **k: rec.update(kind="tiger", key=a[4], raw_key=k.get("raw_key")) or (1, "x"))
+    base = {"fetch": {"roads": {}, "tiger_roads": {}}, "raw": {"roads": {"dir": "r"}},
+            "roads": _roads_cfg_block()}
+
+    tx = {**base, "project": {"state_fips": "48"}}
+    fetch._source_steps(None, tx, tmp_path, "48257", 5, False)["roads"]((0, 0, 1, 1))
+    assert rec == {"kind": "arcgis", "key": "roads"}
+
+    rec.clear()
+    ok = {**base, "project": {"state_fips": "40"}}
+    fetch._source_steps(None, ok, tmp_path, "40109", 5, False)["roads"]((0, 0, 1, 1))
+    assert rec == {"kind": "tiger", "key": "tiger_roads", "raw_key": "roads"}
+
+
+def test_fetch_tiger_roads_per_county_zip(tmp_path, monkeypatch):
+    import shutil
+    import zipfile
+
+    from shapely.geometry import LineString
+    src = gpd.GeoDataFrame(
+        {"LINEARID": ["1", "2"], "FULLNAME": ["US Hwy 175", "County Rd 1"],
+         "RTTYP": ["U", "C"], "MTFCC": ["S1100", "S1400"], "EXTRA": ["a", "b"]},
+        geometry=[LineString([(-96.31, 32.61), (-96.30, 32.62)]),
+                  LineString([(-96.33, 32.63), (-96.32, 32.64)])], crs=4269)
+    shp_dir = tmp_path / "src"
+    shp_dir.mkdir()
+    src.to_file(shp_dir / "tl_2024_40109_roads.shp")
+    zpath = tmp_path / "roads.zip"
+    with zipfile.ZipFile(zpath, "w") as z:
+        for f in shp_dir.iterdir():
+            z.write(f, f.name)
+
+    rec = {}
+
+    def fake_dl(sess, url, dest, timeout, force):
+        rec["url"] = url
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(zpath, dest)
+
+    monkeypatch.setattr(fetch, "_download", fake_dl)
+    cfg = {"fetch": {"tiger_roads": {
+                "url_template": "https://x/TIGER2024/ROADS/tl_2024_{fips}_roads.zip",
+                "keep_fields": ["LINEARID", "FULLNAME", "RTTYP", "MTFCC"], "out_name": "roads"}},
+           "raw": {"roads": {"dir": "data/raw/40109/roads"}},
+           "interim": {"dir": "data/interim/40109"}}
+    n, out = fetch._fetch_tiger(None, cfg, tmp_path, "40109", "tiger_roads",
+                                (-97, 32, -96, 33), 5, False, raw_key="roads")
+    assert "tl_2024_40109_roads.zip" in rec["url"] and n == 2
+    got = gpd.read_file(tmp_path / "data/raw/40109/roads/roads.shp")
+    assert set(got.columns) == {"LINEARID", "FULLNAME", "RTTYP", "MTFCC", "geometry"}
+
+
 class _CanopyResp:
     def __init__(self, status, content=b"", ctype="image/tiff", text=""):
         self.status_code, self.content, self.text = status, content, text

@@ -6,10 +6,11 @@ records a top-level `acquired_at` plus, per ok source, an `acquired_at` stamp ta
 from the newest file mtime under that source's dir (P4-M2 download-recency input).
 It is the backbone that turns the screener into an any-(TX)-county tool.
 
-Sources (all free/keyless): parcels = TxGIO StratMap per-county zip; NFHL + TxDOT
-roads = ArcGIS REST (bbox envelope, OBJECTID/offset paging that halves on HTTP
-500); DEM = USGS 3DEP 1x1-degree tiles (shared cache, hard-linked per county);
-TIGER places/tracts = per-state shapefiles clipped to the bbox. ACS is pre-warmed
+Sources (all free/keyless): parcels = TxGIO StratMap per-county zip; NFHL = ArcGIS
+REST (bbox envelope, OBJECTID/offset paging that halves on HTTP 500); roads = TxDOT
+ArcGIS in TX, else national Census TIGER/Line per-county zip (D36, chosen by
+roads.source); DEM = USGS 3DEP 1x1-degree tiles (shared cache, hard-linked per
+county); TIGER places/tracts = per-state shapefiles clipped to the bbox. ACS is pre-warmed
 via acs.get_growth. Network lives only here and in acs.py; tests use a fake
 requests.get and never open a socket.
 """
@@ -32,6 +33,7 @@ import requests
 from shapely.geometry import box
 
 from . import acs, io
+from . import roads as roads_mod
 
 M_PER_MILE = 1609.344
 
@@ -219,12 +221,13 @@ def _bbox_from_parcels(cfg: dict, root: Path):
 
 
 def _fetch_tiger(
-    sess, cfg, root, fips, source_key, bbox_wgs, timeout, force
+    sess, cfg, root, fips, source_key, bbox_wgs, timeout, force, raw_key=None
 ) -> tuple[int, str]:
-    """Download a per-state TIGER zip, clip to bbox, keep a few fields, write a shp."""
+    """Download a TIGER zip (per-state via {state}, or per-county via {fips}), clip to
+    bbox, keep a few fields, write a shp. `raw_key` is the raw.* dir to write into when
+    it differs from the fetch key (e.g. tiger_roads -> raw.roads)."""
     fc = cfg["fetch"][source_key]
-    state = fips[:2]
-    url = fc["url_template"].format(state=state)
+    url = fc["url_template"].format(state=fips[:2], fips=fips)
     tmp_zip = io.resolve_path(root, cfg["interim"]["dir"]) / f"_dl_{source_key}.zip"
     _download(sess, url, tmp_zip, timeout, force)
     tmp_dir = tmp_zip.with_suffix("")
@@ -234,13 +237,25 @@ def _fetch_tiger(
     xmin, ymin, xmax, ymax = bbox_wgs
     clipped = gdf.cx[xmin:xmax, ymin:ymax]
     keep = [c for c in fc["keep_fields"] if c in clipped.columns] + [clipped.geometry.name]
-    out_dir = io.resolve_path(root, cfg["raw"][source_key]["dir"])
+    out_dir = io.resolve_path(root, cfg["raw"][raw_key or source_key]["dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
     out_shp = out_dir / f"{fc['out_name']}.shp"
     clipped[keep].to_file(out_shp)
     tmp_zip.unlink(missing_ok=True)
     shutil.rmtree(tmp_dir, ignore_errors=True)
     return len(clipped), str(out_shp)
+
+
+def _fetch_roads(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, str]:
+    """Fetch the road layer for the active road source (D36): TxDOT ArcGIS in TX,
+    else the per-county TIGER roads zip. Both write to raw.roads."""
+    sp = roads_mod.spec(cfg)
+    kind, key = sp["fetch_kind"], sp["fetch_key"]
+    if kind == "arcgis":
+        return _fetch_arcgis(sess, cfg, root, fips, key, bbox_wgs, timeout)
+    if kind == "tiger":
+        return _fetch_tiger(sess, cfg, root, fips, key, bbox_wgs, timeout, force, raw_key="roads")
+    raise ValueError(f"unknown roads fetch_kind: {kind!r}")
 
 
 def _fetch_canopy(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, str]:
@@ -481,7 +496,7 @@ def missing_sources(cfg: dict, root: Path) -> list[str]:
 def _source_steps(sess, cfg, root, fips, timeout, force) -> dict:
     return {
         "nfhl": lambda b: _fetch_arcgis(sess, cfg, root, fips, "nfhl", b, timeout),
-        "roads": lambda b: _fetch_arcgis(sess, cfg, root, fips, "roads", b, timeout),
+        "roads": lambda b: _fetch_roads(sess, cfg, root, fips, b, timeout, force),
         "dem": lambda b: _fetch_dem(sess, cfg, root, fips, b, timeout, force),
         "tiger_places": lambda b: _fetch_tiger(sess, cfg, root, fips, "tiger_places", b, timeout, force),
         "tiger_tracts": lambda b: _fetch_tiger(sess, cfg, root, fips, "tiger_tracts", b, timeout, force),

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import geopandas as gpd
 import pandas as pd
-from shapely.geometry import box
+from shapely.geometry import LineString, box
 
 from parcels import enrich
+from parcels import roads as roads_mod
 
 
 def test_growth_series_zero_and_null_base_flagged():
@@ -52,6 +53,29 @@ def _wet_cfg(include=None, empty_missing=True):
 
 def _parcel():  # a 10x10 m parcel (area 100)
     return gpd.GeoDataFrame({"prop_id": ["1"]}, geometry=[box(0, 0, 10, 10)], crs=32138)
+
+
+_TXDOT_SP = {"major_field": "HSYS", "major_values": ["IH", "US", "SH", "FM"], "name_field": "HWY"}
+_TIGER_SP = {"major_field": "MTFCC", "major_values": ["S1100", "S1200"], "name_field": "FULLNAME"}
+
+
+def test_nearest_major_road_source_agnostic():
+    # a major highway far (y=1000) and a non-major local road near (y=20); the major
+    # subset drops the local road so the nearest MAJOR is the highway — identically for
+    # the TIGER and TxDOT schemas (same geometry -> same distance).
+    parcel = _parcel()
+    tiger = gpd.GeoDataFrame(
+        {"MTFCC": ["S1200", "S1400"], "FULLNAME": ["US Hwy 175", "County Rd 1"]},
+        geometry=[LineString([(0, 1000), (10, 1000)]), LineString([(0, 20), (10, 20)])], crs=32138)
+    txdot = gpd.GeoDataFrame(
+        {"HSYS": ["US", "CR"], "HWY": ["US0175", "CR100"]},
+        geometry=[LineString([(0, 1000), (10, 1000)]), LineString([(0, 20), (10, 20)])], crs=32138)
+    dt, nt = enrich.nearest_distance_and_name(
+        parcel, roads_mod.major_subset(tiger, _TIGER_SP), _TIGER_SP["name_field"])
+    dx, nx = enrich.nearest_distance_and_name(
+        parcel, roads_mod.major_subset(txdot, _TXDOT_SP), _TXDOT_SP["name_field"])
+    assert nt.iloc[0] == "US Hwy 175" and nx.iloc[0] == "US0175"   # local road excluded
+    assert abs(dt.iloc[0] - dx.iloc[0]) < 1e-9                     # source-agnostic distance
 
 
 def test_wetland_pct_overlap_share():

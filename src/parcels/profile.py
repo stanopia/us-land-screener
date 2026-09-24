@@ -12,6 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import io
+from . import roads as roads_mod
 
 
 def required_fields(cfg: dict) -> list[str]:
@@ -236,12 +237,11 @@ def run_profile(cfg: dict, root: Path, source: str | None, rows: int | None, sch
             "\n  " + field_presence(df, cfg["exclusions"]["flood"]["sfha_field"], sd["top_values"])
         )
     if src_name == "roads":
-        pf = cfg["enrich"]["major_road"].get("prefix_field")
-        if pf:
-            L.append("\n  " + field_presence(df, pf, 20))
+        if "roads" not in cfg:
+            L.append("\n  config has no roads: block")
         else:
-            L.append(
-                "\n  enrich.major_road.prefix_field is null — identify the route-prefix column "
-                "from the dump (values like IH/US/SH/FM)."
-            )
+            sp = roads_mod.spec(cfg)
+            L.append(f"\n  road source: {sp['name']} ({sp['label']})")
+            for f in roads_mod.required_fields(sp):
+                L.append("  " + field_presence(df, f, 20))
     return 0, "\n".join(L)

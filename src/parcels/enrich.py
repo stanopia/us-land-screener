@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from . import acs, filters, io, valuation
+from . import roads as roads_mod
 
 M_PER_MILE = 1609.344
 M_PER_DEG = 111320.0  # meters per degree of latitude (spherical approximation)
@@ -310,10 +311,10 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
     surv["mean_slope_pct"] = compute_slope_pct(surv, dem_paths, working)
 
     # major road distance + name
-    roads = io.load_vector("roads", cfg["raw"]["roads"], root, to_crs=working)
-    mr = cfg["enrich"]["major_road"]
-    major = roads[roads[mr["prefix_field"]].isin(mr["prefixes"])]
-    d_mi, road_name = nearest_distance_and_name(surv, major, mr["name_field"])
+    rs = roads_mod.spec(cfg)
+    roads = roads_mod.load_roads(cfg, root, working)
+    major = roads_mod.major_subset(roads, rs)
+    d_mi, road_name = nearest_distance_and_name(surv, major, rs["name_field"])
     surv["dist_major_road_mi"] = d_mi
     surv["nearest_major_road"] = road_name
 
@@ -408,6 +409,8 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
         "tract_no_base": int(tract_no_base.sum()),
         "env": env_meta,
         "valuation": val_meta,
+        "roads": {"source": rs["name"], "label": rs["label"], "n_roads": int(len(roads)),
+                  "n_major": int(len(major)), "note": rs.get("note")},
     }
     meta_path = io.resolve_path(root, cfg["interim"]["enrich_meta"])
     meta_path.parent.mkdir(parents=True, exist_ok=True)
