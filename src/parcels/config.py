@@ -45,11 +45,13 @@ def default_streamlit_path() -> Path:
 
 
 def _packaged_default_ok() -> bool:
-    """True if the packaged default is real content, not a broken symlink left by a
-    no-symlink (e.g. Windows) checkout that would parse as the string '../../...'."""
+    """True if the packaged default is real config content, not the literal target
+    path ('../../config.yaml') a no-symlink (e.g. Windows) checkout leaves behind when
+    it can't materialize the symlink. A working symlink or a real copy reads as config;
+    a minimal but valid config is still accepted (we check the content, not its size)."""
     p = default_config_path()
     try:
-        return p.is_file() and (p.is_symlink() or p.stat().st_size > 200)
+        return p.is_file() and not p.read_text(errors="ignore").lstrip().startswith("..")
     except OSError:
         return False
 

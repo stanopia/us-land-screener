@@ -55,9 +55,11 @@ parcels --root ~/land-screener freshness --county 48467   # or export PARCELS_RO
 `--root` only chooses where data/outputs land — it never changes where config is
 found. With no config anywhere, `parcels` uses its packaged default and prints a
 one-line notice on stderr; `parcels init <dir>` copies an editable config there.
-The heavy geospatial deps (geopandas/rasterio/pyogrio/shapely) install from binary
-wheels (no system GDAL needed) but the environment is ~600 MB. Each workspace keeps
-its own `data/cache/dem`.
+The pinned versions in `uv.lock` (geopandas/rasterio/pyogrio/shapely) install from
+binary wheels that bundle GDAL/GEOS — no system libraries needed — but the
+environment is ~600 MB; a bare `uv tool install .` resolves fresh versions, so use
+the `-c` constraints recipe above for a reproducible env. Each workspace keeps its
+own `data/cache/dem`.
 
 Pipeline commands (each takes `--county <fips>`; default `48257`):
 

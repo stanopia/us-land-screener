@@ -60,6 +60,17 @@ def test_packaged_default_when_nothing_found(tmp_path):
     assert loc.root == tmp_path and loc.source == "packaged"
 
 
+def test_broken_symlink_default_raises_with_init_hint(tmp_path, monkeypatch):
+    # a no-symlink (e.g. Windows) checkout leaves the literal target path in the file
+    broken = tmp_path / "default_config.yaml"
+    broken.write_text("../../config.yaml\n")
+    monkeypatch.setattr("parcels.config.default_config_path", lambda: broken)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(FileNotFoundError, match="parcels init"):
+        locate(cwd=empty, env={})
+
+
 # --- root only relocates the workspace, never steers config discovery --------
 
 
