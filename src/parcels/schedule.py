@@ -104,9 +104,11 @@ refuse the refetch by design (see the note in {wrapper_path.name}).
 """
 
 
-def run_schedule(cfg: dict, root: Path, fips: str, cadence: str | None = None) -> dict:
+def run_schedule(cfg: dict, root: Path, fips: str, cadence: str | None = None,
+                 cmd: str = "uv run parcels") -> dict:
     """Write the wrapper + plist + INSTALL.md into the (gitignored) out dir and return
-    their paths plus the cron line. Installs nothing."""
+    their paths plus the cron line. Installs nothing. `cmd` is how the wrapper invokes
+    the CLI (`uv run parcels` in the repo; `<python> -m parcels.cli` for an installed tool)."""
     sc = cfg["schedule"]
     cadence = cadence or sc["cadence"]
     weekday, hour, minute = sc["weekday"], sc["hour"], sc["minute"]
@@ -118,7 +120,7 @@ def run_schedule(cfg: dict, root: Path, fips: str, cadence: str | None = None) -
     plist_path = (out_dir / f"{label}.plist").resolve()
     log_path = (out_dir / "refresh.log").resolve()
 
-    wrapper_path.write_text(wrapper_script(fips, root.resolve(), log_path))
+    wrapper_path.write_text(wrapper_script(fips, root.resolve(), log_path, cmd=cmd))
     wrapper_path.chmod(0o755)
     plist_path.write_text(launchd_plist(label, wrapper_path, cadence, weekday, hour, minute, log_path))
     cron = cron_line(wrapper_path, cadence, weekday, hour, minute)

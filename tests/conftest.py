@@ -41,6 +41,15 @@ def _no_network(monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True)
+def _clean_workspace_env(monkeypatch):
+    """PARCELS_ROOT/PARCELS_CONFIG now steer the CLI (P4-M4); clear them so a
+    developer's exported shell env can't silently redirect CLI/locate tests."""
+    monkeypatch.delenv("PARCELS_ROOT", raising=False)
+    monkeypatch.delenv("PARCELS_CONFIG", raising=False)
+    yield
+
+
 @pytest.fixture
 def tiny_gdf() -> gpd.GeoDataFrame:
     """4 points, EPSG:4326, with null/blank variants for null-rate testing."""

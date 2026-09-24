@@ -10,10 +10,17 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import shutil
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import yaml
+
+ROOT_ENV = "PARCELS_ROOT"      # writable workspace root (data/ + out/ resolve against it)
+CONFIG_ENV = "PARCELS_CONFIG"  # explicit config.yaml path
+_PKG_DIR = Path(__file__).parent
 
 
 def find_config(start: Path | None = None) -> Path:
@@ -24,6 +31,95 @@ def find_config(start: Path | None = None) -> Path:
         if candidate.is_file():
             return candidate
     raise FileNotFoundError("config.yaml not found in the current directory or any parent")
+
+
+def default_config_path() -> Path:
+    """The config.yaml shipped inside the package: a symlink to the repo config.yaml
+    in a checkout, a real copy inside an installed wheel (uv_build follows the link)."""
+    return _PKG_DIR / "default_config.yaml"
+
+
+def default_streamlit_path() -> Path:
+    """The .streamlit/config.toml shipped inside the package (telemetry/email off)."""
+    return _PKG_DIR / "default_streamlit.toml"
+
+
+def _packaged_default_ok() -> bool:
+    """True if the packaged default is real content, not a broken symlink left by a
+    no-symlink (e.g. Windows) checkout that would parse as the string '../../...'."""
+    p = default_config_path()
+    try:
+        return p.is_file() and (p.is_symlink() or p.stat().st_size > 200)
+    except OSError:
+        return False
+
+
+@dataclass(frozen=True)
+class Locations:
+    """Where the CLI/UI found its config and where it will write data/ + out/."""
+
+    config: Path   # the config.yaml to load
+    root: Path     # writable workspace root
+    source: str    # "explicit" | "found" | "packaged"
+
+
+def locate(cwd: Path | None = None, env: Mapping[str, str] | None = None,
+           root: Path | None = None, config: Path | None = None) -> Locations:
+    """Resolve the config file and the writable workspace root, decoupled so an
+    installed tool never writes into site-packages.
+
+    config: `--config`/PARCELS_CONFIG > walk-up from **cwd** > the packaged default.
+    root:   `--root`/PARCELS_ROOT > the found config's directory > cwd.
+    The config walk-up ALWAYS starts at cwd — `--root` only relocates the workspace,
+    it never steers config discovery. In the repo with nothing set this is exactly
+    `find_config().parent`, so behavior/outputs are unchanged.
+    """
+    cwd = (cwd or Path.cwd()).resolve()
+    env = os.environ if env is None else env
+
+    root_hint = root if root is not None else (Path(env[ROOT_ENV]) if env.get(ROOT_ENV) else None)
+    if root_hint is not None:
+        root_hint = (cwd / root_hint).resolve()          # relative values bind to cwd
+        if not root_hint.is_dir():
+            raise NotADirectoryError(
+                f"root directory does not exist: {root_hint} "
+                f"(create it, or run `parcels init {root_hint}`)")
+
+    cfg_hint = config if config is not None else (Path(env[CONFIG_ENV]) if env.get(CONFIG_ENV) else None)
+    if cfg_hint is not None:
+        cfg_path = (cwd / cfg_hint).resolve()
+        if not cfg_path.is_file():
+            raise FileNotFoundError(f"config file not found: {cfg_path}")
+        return Locations(cfg_path, root_hint or cwd, "explicit")
+
+    try:
+        found = find_config(cwd)
+    except FileNotFoundError:
+        if not _packaged_default_ok():
+            raise FileNotFoundError(
+                "no config.yaml found and the packaged default is missing/broken "
+                "(symlink checkout?); run `parcels init` to scaffold one"
+            ) from None
+        return Locations(default_config_path(), root_hint or cwd, "packaged")
+    return Locations(found, root_hint or found.parent, "found")
+
+
+def scaffold_workspace(target: Path, force: bool = False) -> list[tuple[Path, str]]:
+    """Copy the packaged config.yaml + .streamlit/config.toml into `target` (created
+    if missing). Existing files are kept unless `force`. Returns [(path, wrote|kept)]."""
+    target = Path(target).resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    out: list[tuple[Path, str]] = []
+    for src, rel in ((default_config_path(), "config.yaml"),
+                     (default_streamlit_path(), ".streamlit/config.toml")):
+        dst = target / rel
+        if dst.exists() and not force:
+            out.append((dst, "kept"))
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)                         # follows the symlink -> real content
+        out.append((dst, "wrote"))
+    return out
 
 
 def validate_scoring(cfg: dict) -> None:

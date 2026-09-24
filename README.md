@@ -31,6 +31,34 @@ PARCELS_REGRESSION=1 uv run pytest -q tests/test_regression.py   # Kaufman byte-
 `out/48257/top50.csv`, so it is opt-in behind `PARCELS_REGRESSION=1`; the default
 `pytest` run leaves your outputs untouched.
 
+## Install as a tool (run from any directory)
+
+```bash
+uv tool install --python 3.12 .            # `parcels` on your PATH; update later with `uv tool upgrade parcels`
+# reproducible install pinned to uv.lock (byte-identical outputs are only guaranteed this way):
+uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/parcels-constraints.txt
+uv tool install --python 3.12 -c /tmp/parcels-constraints.txt .
+# pipx alternative (not lock-pinned): pipx install --python python3.12 .
+
+parcels init ~/land-screener               # copy config.yaml + .streamlit/config.toml there to edit
+cd ~/land-screener && parcels run --county 48467    # data/ and out/ are written here
+parcels --root ~/land-screener freshness --county 48467   # or export PARCELS_ROOT=…
+```
+
+**Where config and outputs come from** (global options `--root`/`--config`/`--version` go **before** the command):
+
+| | precedence |
+|---|---|
+| **config.yaml** | `--config` > `PARCELS_CONFIG` > walk up from cwd > the copy packaged with `parcels` |
+| **workspace root** (`data/`, `out/`) | `--root` > `PARCELS_ROOT` > the found config's directory > cwd |
+
+`--root` only chooses where data/outputs land — it never changes where config is
+found. With no config anywhere, `parcels` uses its packaged default and prints a
+one-line notice on stderr; `parcels init <dir>` copies an editable config there.
+The heavy geospatial deps (geopandas/rasterio/pyogrio/shapely) install from binary
+wheels (no system GDAL needed) but the environment is ~600 MB. Each workspace keeps
+its own `data/cache/dem`.
+
 Pipeline commands (each takes `--county <fips>`; default `48257`):
 
 ```bash
@@ -47,6 +75,7 @@ uv run parcels run            # all stages in order (fetches first if raw is mis
 #   run --fresh                # ignore interim cache; recompute every stage
 #   run --refetch              # re-download every raw source, then recompute (P4-M3)
 uv run parcels schedule       # generate a launchd/cron auto-refresh schedule (installs nothing)
+uv run parcels init <dir>     # scaffold a workspace (config.yaml + .streamlit) outside the repo
 uv run parcels outreach       # owner mailing-list CSV for the top owners (PII; public roll only)
 #   outreach --top N           # export the top N owners instead of the configured default
 uv run parcels freshness      # per-source data vintage + download-age warnings (advisory, offline)
@@ -294,8 +323,8 @@ export** (`parcels outreach`, Phase 4 M1). Remaining roadmap:
 - **Paid sales comps** — real comparable *sales* (ATTOM / CoreLogic / Regrid) via a
   drop-in `valuation.SOURCES` adapter, replacing the appraisal-peer proxy where sale
   data is available (needs an API key + budget).
-- **Operational (Phase 4, rest)** — packaging (`uv tool`/pipx). Done: the owner
-  mailing-list export, data-staleness warnings, and `run --refetch` + a generated
-  auto-refresh schedule (keyed off `parcels freshness`). Owner outreach beyond the
-  public-roll mailing list (e.g. skip tracing) is intentionally **out of scope**.
+- **Phase 4 (operational) is done** — the owner mailing-list export, data-staleness
+  warnings, `run --refetch` + a generated auto-refresh schedule (keyed off `parcels
+  freshness`), and `uv tool`/pipx packaging. Owner outreach beyond the public-roll
+  mailing list (e.g. skip tracing) is intentionally **out of scope**.
 - **Beyond TX** — national TIGER roads + a commercial parcel adapter for US counties.

@@ -11,24 +11,47 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from parcels import checkdata, filters, io, outreach, pipeline, scoring, staleness, ui_model
+from parcels import (
+    __version__,
+    checkdata,
+    filters,
+    io,
+    outreach,
+    pipeline,
+    scoring,
+    staleness,
+    ui_model,
+)
 from parcels import enrich as enrich_mod
 from parcels import fetch as fetch_mod
 from parcels import profile as profile_mod
 from parcels import schedule as schedule_mod
-from parcels.config import find_config, load_config, resolve_county
+from parcels.config import (
+    CONFIG_ENV,
+    ROOT_ENV,
+    Locations,
+    default_streamlit_path,
+    load_config,
+    locate,
+    resolve_county,
+    scaffold_workspace,
+)
 
 app = typer.Typer(
     name="parcels",
-    help="Config-driven raw-land screening for Texas counties.",
+    help="Config-driven raw-land screening for Texas counties. Global options "
+         "(--root, --config, --version) go BEFORE the command, e.g. "
+         "`parcels --root ~/land run --county 48467`.",
     no_args_is_help=True,
     add_completion=False,
 )
@@ -39,20 +62,64 @@ CountyOpt = Annotated[
 ]
 
 
-def _load(county: str | None = None) -> tuple[dict, Path, str]:
-    """Load config, resolve the active county, and return (cfg, repo_root, fips)."""
+@dataclass
+class _Options:
+    root: Path | None = None
+    config: Path | None = None
+
+
+_opts = _Options()  # set by the callback; global --root/--config precede the subcommand
+
+
+def _version_cb(value: bool) -> None:
+    if value:
+        typer.echo(f"parcels {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _global(
+    root: Annotated[
+        Path | None, typer.Option(
+            "--root", envvar=ROOT_ENV,
+            help="writable workspace for data/ and out/ (global: put it BEFORE the command). "
+                 "Default: the config.yaml's directory, else cwd")] = None,
+    config: Annotated[
+        Path | None, typer.Option(
+            "--config", envvar=CONFIG_ENV,
+            help="config.yaml to use (global: before the command). Default: walk up from "
+                 "cwd, else the copy packaged with parcels")] = None,
+    version: Annotated[
+        bool, typer.Option("--version", callback=_version_cb, is_eager=True,
+                           help="print the version and exit")] = False,
+) -> None:
+    """(callback) stash the global options for _load."""
+    _opts.root, _opts.config = root, config
+
+
+def _locate() -> Locations:
     try:
-        cfg_path = find_config()
-    except FileNotFoundError as e:
+        return locate(root=_opts.root, config=_opts.config)
+    except OSError as e:  # FileNotFoundError / NotADirectoryError
         typer.echo(str(e), err=True)
         raise typer.Exit(code=2)
-    root = cfg_path.parent
+
+
+def _load(county: str | None = None) -> tuple[dict, Path, str]:
+    """Load config, resolve the active county, and return (cfg, workspace_root, fips)."""
+    loc = _locate()
+    if loc.source == "packaged":  # stderr only; never printed inside the repo
+        typer.echo(
+            f"config: packaged default (no config.yaml found; workspace {loc.root}). "
+            f"Run `parcels init {shlex.quote(str(loc.root))}` to copy it there for editing.",
+            err=True,
+        )
     try:
-        cfg, fips = resolve_county(load_config(cfg_path), county, root=root)
+        cfg, fips = resolve_county(load_config(loc.config), county, root=loc.root)
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(code=2)
-    return cfg, root, fips
+    return cfg, loc.root, fips
 
 
 def _echo(event: pipeline.StageEvent) -> None:
@@ -102,7 +169,7 @@ def check_data(county: CountyOpt = None) -> None:
     """Verify every configured raw source exists, loads, and has a CRS. (M1)"""
     cfg, root, _ = _load(county)
     results = checkdata.check_all(cfg, root)
-    typer.echo(checkdata.format_report(results, root, cfg_path=find_config()))
+    typer.echo(checkdata.format_report(results, root, cfg_path=_locate().config))
     raise typer.Exit(code=0 if all(r.ok or r.optional for r in results) else 1)
 
 
@@ -260,12 +327,32 @@ def schedule_cmd(
     if cadence and cadence not in ("weekly", "daily"):
         typer.echo(f"bad --cadence {cadence!r}; use weekly|daily", err=True)
         raise typer.Exit(code=2)
-    r = schedule_mod.run_schedule(cfg, root, fips, cadence=cadence)
+    r = schedule_mod.run_schedule(cfg, root, fips, cadence=cadence, cmd=parcels_command(root))
     typer.echo(f"wrote {r['cadence']} auto-refresh schedule for {fips} -> {r['out_dir']}")
     typer.echo(f"  wrapper: {r['wrapper']}")
     typer.echo(f"  launchd: {r['plist']}  (launchctl load ~/Library/LaunchAgents/{r['label']}.plist)")
     typer.echo(f"  cron:    {r['cron']}")
     typer.echo(f"  nothing installed — see {r['readme']}")
+
+
+@app.command("init")
+def init_cmd(
+    directory: Annotated[
+        Path | None, typer.Argument(help="workspace directory (default: --root / PARCELS_ROOT / cwd)")
+    ] = None,
+    force: Annotated[
+        bool, typer.Option("--force", help="overwrite existing config.yaml / .streamlit/config.toml")
+    ] = False,
+) -> None:
+    """Scaffold a workspace outside the repo: copy the packaged config.yaml and
+    .streamlit/config.toml there so `parcels run` uses them and writes data/ + out/
+    beside them. Existing files are kept unless --force. (P4-M4)"""
+    target = (directory or _opts.root or Path.cwd()).resolve()
+    for path, status in scaffold_workspace(target, force=force):
+        note = "  (use --force to overwrite)" if status == "kept" else ""
+        typer.echo(f"{status}: {path}{note}")
+    typer.echo(f"workspace ready: {target}")
+    typer.echo(f"  next: cd {shlex.quote(str(target))} && parcels run --county <fips>")
 
 
 @app.command("run")
@@ -305,12 +392,24 @@ def run(
     pipeline.run_pipeline(cfg, root, fips, fresh=fresh, refetch=refetch, report=_echo)
 
 
-def launch_command(port: int, headless: bool, python: str = sys.executable) -> list[str]:
+def launch_command(port: int, headless: bool, python: str = sys.executable,
+                   extra: list[str] | None = None) -> list[str]:
     """The `streamlit run` command line for the dashboard (no streamlit import here,
-    so the CLI stays fast). Built as a list so it is testable without spawning."""
+    so the CLI stays fast). Built as a list so it is testable without spawning.
+    `extra` appends config flags when the workspace has no .streamlit/config.toml."""
     script = Path(__file__).with_name("ui_app.py")
     return [python, "-m", "streamlit", "run", str(script),
-            "--server.port", str(port), "--server.headless", "true" if headless else "false"]
+            "--server.port", str(port), "--server.headless", "true" if headless else "false",
+            *(extra or [])]
+
+
+def parcels_command(root: Path, python: str = sys.executable) -> str:
+    """How a generated wrapper invokes the CLI: `uv run parcels` inside the uv project
+    (uv.lock beside the workspace), else this interpreter's `-m parcels.cli` (an
+    installed uv-tool / pipx venv). Shell-quoted since paths may contain spaces."""
+    if (root / "uv.lock").is_file():
+        return "uv run parcels"
+    return f"{shlex.quote(python)} -m parcels.cli"
 
 
 @app.command("ui")
@@ -326,6 +425,7 @@ def ui(
     """Launch the local Streamlit dashboard (D19). No pipeline logic here — it just
     starts the app, which drives pipeline.run_pipeline like `run` does."""
     cfg, root, _ = _load(county)
+    loc = _locate()
     if importlib.util.find_spec("streamlit") is None:
         typer.echo("streamlit is not installed; run `uv sync`", err=True)
         raise typer.Exit(code=2)
@@ -334,8 +434,11 @@ def ui(
         f"Starting the dashboard at http://localhost:{port} — "
         "close this window or press Ctrl-C to stop."
     )
-    cmd = launch_command(port, headless)
-    env = {**os.environ, ui_model.ROOT_ENV: str(root)}
+    # keep telemetry/email-prompt off even in a workspace with no .streamlit/config.toml
+    extra = None if (root / ".streamlit" / "config.toml").is_file() else \
+        ui_model.streamlit_flags(default_streamlit_path())
+    cmd = launch_command(port, headless, extra=extra)
+    env = {**os.environ, ROOT_ENV: str(root), CONFIG_ENV: str(loc.config)}
     raise typer.Exit(code=subprocess.call(cmd, cwd=root, env=env))
 
 

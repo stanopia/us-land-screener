@@ -1,9 +1,16 @@
 [project]
 name = "parcels"
-version = "0.1.0"
-description = "Kaufman County, TX raw-land screening demo (one-county, batch)."
+version = "0.2.0"
+description = "Config-driven raw-land screener for Texas counties: filters, scores, and grades vacant/ag parcels and writes a map, top-50 CSV, one-page PDF, and owner mailing list."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
+authors = [{ name = "Stan Dubernard" }]
+keywords = ["gis", "parcels", "land", "texas", "screening", "geopandas"]
+classifiers = [
+    "Private :: Do Not Upload",          # PyPI rejects this classifier: an accidental upload fails
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: GIS",
+]
 dependencies = [
     "geopandas>=1.0",
     "pandas",
@@ -27,6 +34,10 @@ parcels = "parcels.cli:app"
 dev = ["pytest", "ruff"]
 
 [build-system]
+# uv_build ships every file under src/parcels/ and follows symlinks, so
+# tx_counties.json, default_config.yaml, and default_streamlit.toml (the last two
+# symlinks to the repo config.yaml / .streamlit/config.toml) land in the wheel as
+# real files — no package-data/include stanza needed.
 requires = ["uv_build>=0.12.8,<0.13.0"]
 build-backend = "uv_build"
 

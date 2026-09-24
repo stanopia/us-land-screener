@@ -283,8 +283,8 @@ def _show_results(cfg: dict, root: Path) -> None:
 
 
 def main() -> None:
-    cfg_path = ui_model.locate_config()
-    root = cfg_path.parent
+    loc = ui_model.locate_workspace()
+    cfg_path, root = loc.config, loc.root
     cfg_raw = load_config(cfg_path)
     st.set_page_config(page_title=cfg_raw["ui"]["title"], layout="wide")
 

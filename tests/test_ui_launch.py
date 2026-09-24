@@ -38,8 +38,25 @@ def test_ui_shells_out_to_streamlit(tmp_path, monkeypatch):
     assert res.exit_code == 0, res.output
     assert Path(calls["cwd"]).resolve() == tmp_path.resolve()
     assert calls["env"][cli.ui_model.ROOT_ENV] == str(tmp_path.resolve())
+    assert calls["env"][cli.CONFIG_ENV] == str((tmp_path / "config.yaml").resolve())
     assert "--server.port" in calls["cmd"] and "8501" in calls["cmd"]
     assert calls["cmd"][:4] == [cli.sys.executable, "-m", "streamlit", "run"]
+    # no .streamlit/config.toml in this workspace -> telemetry/email flags appended (P4-M4)
+    assert "--browser.gatherUsageStats" in calls["cmd"]
+
+
+def test_ui_omits_flags_when_workspace_has_streamlit_config(tmp_path, monkeypatch):
+    _write_cfg(tmp_path)
+    (tmp_path / ".streamlit").mkdir()
+    (tmp_path / ".streamlit/config.toml").write_text("[browser]\ngatherUsageStats = false\n")
+    monkeypatch.chdir(tmp_path)
+    calls = {}
+    monkeypatch.setattr(cli.subprocess, "call",
+                        lambda cmd, cwd=None, env=None: calls.update(cmd=cmd) or 0)
+    res = runner.invoke(cli.app, ["ui"])
+    assert res.exit_code == 0, res.output
+    # in-repo parity: the workspace file governs, so the command has no appended flags
+    assert calls["cmd"] == cli.launch_command(8501, False)
 
 
 def test_ui_honors_port_option(tmp_path, monkeypatch):

@@ -18,6 +18,7 @@ EXPECTED_COMMANDS = [
     "outreach",
     "freshness",
     "schedule",
+    "init",
     "run",
     "fetch",
     "ui",

@@ -17,8 +17,10 @@ UI (and, for later phases, comps / environmental layers / owner outreach /
 scheduling) are **lifted** per the approved upgrade plan; they remain as a record
 of the original demo scope. **Phase 2 (environmental factors — wetlands, soils,
 tree canopy) and Phase 3 (a free appraisal-peer "value" factor with a paid-comps
-seam) are done**; the score is now **ten factors** (D21–D28). Later phases: owner
-outreach + auto-refresh, then beyond TX.
+seam) are done**; the score is now **ten factors** (D21–D28). **Phase 4
+(operational — owner mailing list, data-staleness warnings, `run --refetch` + a
+generated auto-refresh schedule, and `uv tool`/pipx packaging) is done** (D29–D35).
+Later phase: beyond TX.
 
 ## Milestone-gate rule (read first)
 
@@ -34,7 +36,8 @@ outreach + auto-refresh, then beyond TX.
 - **Python 3.12**, managed with `uv`. Console script: `parcels`
   (`uv run parcels <cmd>`). Commands: check-data, profile, filter, enrich,
   score, export, run, fetch, ui, outreach (P4-M1), freshness (P4-M2),
-  schedule (P4-M3). `run` also takes `--refetch` (P4-M3).
+  schedule (P4-M3), init (P4-M4). `run` also takes `--refetch` (P4-M3); global
+  `--root`/`--config`/`--version` precede the subcommand (P4-M4).
 - **Runtime deps, exactly these**: geopandas>=1.0 (pyogrio engine, shapely>=2),
   pandas, numpy, rasterio, rasterstats, folium, matplotlib, reportlab, requests,
   pyyaml, typer, pyarrow (GeoParquet cache), and streamlit (the local `ui`
@@ -311,3 +314,29 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   pending Stan** (like D32 was): the `schedule` defaults — cadence **weekly**, Mon 03:00
   (`weekday 1`, launchd convention 0/7=Sun) — and the refetch-**all** (not stale-only)
   choice. No auto-install is offered.
+
+### Decisions from Phase 4 — packaging (P4-M4, 2026-09-24)
+
+- **D35** `parcels` installs with `uv tool install .` / pipx and runs from any directory.
+  **Config discovery is decoupled from the writable workspace** (`config.locate` →
+  `Locations(config, root, source)`): config = `--config` > `PARCELS_CONFIG` > walk-up
+  from **cwd** > the **packaged default** (`src/parcels/default_config.yaml`, a symlink
+  to the repo `config.yaml`; uv_build follows it into the wheel — a drift test asserts
+  they load equal, and a broken-symlink checkout is caught with a `parcels init` hint);
+  root = `--root` > `PARCELS_ROOT` > the found config's directory > cwd. **`--root` only
+  relocates the workspace — it never steers config discovery** (walk-up always starts at
+  cwd), and a nonexistent `--root` is exit 2 (only `parcels init` creates dirs). In the
+  repo with nothing set this is exactly the old `find_config().parent`, so Kaufman, the
+  `run`/`check-data`/`freshness` stdout, and the tests are unchanged (guarded by the
+  regression + three stdout diffs + a "no stderr notice in-repo" test). `--root`/
+  `--config`/`--version` are **global options BEFORE the subcommand** (keeps `_load(county)`
+  and its test fakes intact; `parcels run --root X` is a usage error by design). Falling
+  back to the packaged default prints a one-line **stderr** notice. `parcels init [DIR]`
+  scaffolds `config.yaml` + `.streamlit/config.toml`; `parcels ui` passes those Streamlit
+  settings as flags only when the workspace lacks the file; the schedule wrapper uses
+  `uv run parcels` only when `uv.lock` sits beside the workspace, else `<venv python> -m
+  parcels.cli`. Version **0.2.0**, `Private :: Do Not Upload`, **no `license` field** (no
+  LICENSE file — Stan's to add), no new runtime deps. Byte-identical outputs are only
+  guaranteed with the lock-pinned tool env (`uv tool install -c <exported constraints>`);
+  a bare `uv tool install .` resolves fresh versions. Symlink checkouts on Windows are
+  unsupported (noted; this is a macOS/launchd tool).

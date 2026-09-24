@@ -14,7 +14,7 @@ Only the *selected* county is resolved, in the app.
 from __future__ import annotations
 
 import json
-import os
+import tomllib
 from dataclasses import dataclass
 from datetime import date, datetime
 from functools import lru_cache
@@ -23,20 +23,37 @@ from pathlib import Path
 import pandas as pd
 
 from . import io, staleness
-from .config import find_config
+from .config import CONFIG_ENV, ROOT_ENV, Locations, locate  # noqa: F401 (re-exported)
 
-ROOT_ENV = "PARCELS_ROOT"
 _TX_COUNTIES_PATH = Path(__file__).with_name("tx_counties.json")
 
 
 # --- config / county discovery ---------------------------------------------
 
 
-def locate_config() -> Path:
-    """Find config.yaml, honoring PARCELS_ROOT (set by `parcels ui`) so the app
-    and AppTest find the repo root regardless of the Streamlit working dir."""
-    root = os.environ.get(ROOT_ENV)
-    return find_config(Path(root)) if root else find_config()
+def locate_workspace() -> Locations:
+    """The config + writable root for the dashboard — same rule as the CLI: honor
+    PARCELS_CONFIG/PARCELS_ROOT (exported by `parcels ui`), else walk up from the
+    Streamlit cwd, else the packaged default."""
+    return locate()
+
+
+def locate_config() -> Path:          # kept for callers of the old name
+    return locate_workspace().config
+
+
+def streamlit_flags(toml_path: Path) -> list[str]:
+    """`streamlit run` flags equivalent to a .streamlit/config.toml, so an installed
+    tool keeps the no-telemetry / no-email-prompt settings even in a workspace that
+    has no such file. Pure; stdlib tomllib; booleans rendered as true/false."""
+    with open(toml_path, "rb") as fh:
+        data = tomllib.load(fh)
+    flags: list[str] = []
+    for section, opts in data.items():
+        for key, val in opts.items():
+            rendered = "true" if val is True else "false" if val is False else str(val)
+            flags += [f"--{section}.{key}", rendered]
+    return flags
 
 
 @lru_cache(maxsize=1)
