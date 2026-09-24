@@ -178,15 +178,25 @@ def export_all(cfg: dict, root: Path, report: Reporter | None = None) -> dict[st
 
 
 def run_pipeline(
-    cfg: dict, root: Path, fips: str, *, fresh: bool = False, report: Reporter | None = None
+    cfg: dict, root: Path, fips: str, *, fresh: bool = False, refetch: bool = False,
+    report: Reporter | None = None
 ) -> dict[str, Any]:
-    """Fetch-if-missing, then the reuse cascade, then the four exports. Returns
+    """Fetch(-if-missing), then the reuse cascade, then the four exports. Returns
     {"fetch": stats|None, "stages": {stage: "computed"|"reused"}, "exports": {...}}.
-    Exceptions propagate (the CLI lets them; the UI wraps this call)."""
+    `refetch` (P4-M3) force re-downloads every raw source and implies a full recompute
+    on the new raw. Exceptions propagate (the CLI lets them; the UI wraps this call)."""
     result: dict[str, Any] = {"fetch": None, "stages": {}, "exports": {}}
 
-    # fetch-if-missing: with no raw data for this county there is nothing to run.
-    if not raw_present(cfg, root):
+    # three mutually-exclusive fetch arms.
+    if refetch:
+        # D33: force a full re-download, then recompute everything on the new raw.
+        _emit(report, StageEvent("fetch", "start",
+                                 detail=f"refetching every raw source for {fips}..."))
+        stats = fetch_mod.run_fetch(cfg, root, fips, force=True)
+        result["fetch"] = stats
+        _emit(report, StageEvent("fetch", "done", result=stats))
+    elif not raw_present(cfg, root):
+        # with no raw data for this county there is nothing to run.
         _emit(report, StageEvent("fetch", "start",
                                  detail=f"no raw data for {fips}; fetching first..."))
         stats = fetch_mod.run_fetch(cfg, root, fips, force=False)
@@ -204,7 +214,8 @@ def run_pipeline(
             result["fetch"] = stats
             _emit(report, StageEvent("fetch", "done", result=stats))
 
-    reuse = cfg["run"]["reuse_interim"] and not fresh
+    # refetch implies fresh: the new raw must recompute every downstream stage.
+    reuse = cfg["run"]["reuse_interim"] and not fresh and not refetch
     present = {k: io.resolve_path(root, cfg["interim"][k]).exists()
                for k in ("filtered", "funnel", "enriched", "scored")}
     present["filtered"] = filtered_current(cfg, root)  # stale (pre-P4-M1) columns -> recompute

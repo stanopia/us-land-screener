@@ -45,6 +45,8 @@ uv run parcels score          # sub-scores, total, grade, rank, offers, flags
 uv run parcels export         # top-50 CSV, run summary, map, one-page PDF
 uv run parcels run            # all stages in order (fetches first if raw is missing)
 #   run --fresh                # ignore interim cache; recompute every stage
+#   run --refetch              # re-download every raw source, then recompute (P4-M3)
+uv run parcels schedule       # generate a launchd/cron auto-refresh schedule (installs nothing)
 uv run parcels outreach       # owner mailing-list CSV for the top owners (PII; public roll only)
 #   outreach --top N           # export the top N owners instead of the configured default
 uv run parcels freshness      # per-source data vintage + download-age warnings (advisory, offline)
@@ -140,6 +142,20 @@ Thresholds live in `config.yaml` under `staleness:` (per-source
 `max_vintage_age_months` and a `download_max_age_days`) and are **advisory only** —
 changing them never affects scoring, the funnel, or `top50.csv`. They are proposed
 defaults; adjust them to your refresh cadence.
+
+## Keeping data fresh (refetch + schedule)
+
+`parcels run --refetch` re-downloads every raw source and recomputes the whole
+pipeline on it (a plain `run` only fetches what's missing). Refetching the
+byte-identical baseline county (48257) is refused unless you pass
+`--allow-rebaseline`, since it would change the committed fixture.
+
+`parcels schedule --county <fips>` writes an auto-refresh schedule into
+`out/<fips>/schedule/` (gitignored): a wrapper that runs `freshness` and, **only
+when it reports stale data**, `run --refetch`, plus a launchd plist and a cron
+line. It **installs nothing** — `INSTALL.md` beside the files shows the one
+`launchctl load` / `crontab` step to enable it yourself. Cadence lives in
+`config.yaml` under `schedule:` (default weekly).
 
 ## Manual checks before the demo (Stan)
 
@@ -278,8 +294,8 @@ export** (`parcels outreach`, Phase 4 M1). Remaining roadmap:
 - **Paid sales comps** — real comparable *sales* (ATTOM / CoreLogic / Regrid) via a
   drop-in `valuation.SOURCES` adapter, replacing the appraisal-peer proxy where sale
   data is available (needs an API key + budget).
-- **Operational (Phase 4, rest)** — `run --refetch` + a generated refresh schedule
-  (keyed off `parcels freshness`), and packaging (`uv tool`/pipx). Done: the owner
-  mailing-list export and data-staleness warnings. Owner outreach beyond the
+- **Operational (Phase 4, rest)** — packaging (`uv tool`/pipx). Done: the owner
+  mailing-list export, data-staleness warnings, and `run --refetch` + a generated
+  auto-refresh schedule (keyed off `parcels freshness`). Owner outreach beyond the
   public-roll mailing list (e.g. skip tracing) is intentionally **out of scope**.
 - **Beyond TX** — national TIGER roads + a commercial parcel adapter for US counties.

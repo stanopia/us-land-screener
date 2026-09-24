@@ -225,6 +225,54 @@ def test_stale_filtered_recomputes_from_filter(monkeypatch, tmp_path, cfg):
     assert calls[:3] == ["filter", "enrich", "score"]
 
 
+def test_refetch_forces_fetch_and_full_recompute(monkeypatch, tmp_path, cfg):
+    # P4-M3: --refetch force-downloads all raw and recomputes everything, even with
+    # every interim present (which would otherwise be reused), and skips the top-up path.
+    calls, events = [], []
+    _install(monkeypatch, calls)
+    ms_calls: list = []
+    monkeypatch.setattr(pipeline.fetch_mod, "missing_sources",
+                        lambda c, r: ms_calls.append(1) or [])
+    d = pipeline.io.resolve_path(tmp_path, cfg["raw"]["parcels"]["dir"])
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "parcels.shp").write_text("x")
+    for k in ("filtered", "funnel", "enriched", "scored"):
+        _touch(tmp_path, cfg, k)
+
+    res = pipeline.run_pipeline(cfg, tmp_path, "48257", refetch=True, report=events.append)
+    assert calls[0] == ("fetch", "48257", True, None)   # forced full refetch (force=True, only=None)
+    assert res["stages"] == {"filter": "computed", "enrich": "computed", "score": "computed"}
+    assert ms_calls == []   # the missing-sources top-up path was skipped
+
+
+def test_cli_run_refetch_baseline_guard(monkeypatch, tmp_path):
+    from typer.testing import CliRunner
+
+    from parcels import cli
+    called: list = []
+    guard_cfg = {"run": {"baseline_fips": "48257"}}
+    monkeypatch.setattr(cli.pipeline, "run_pipeline",
+                        lambda *a, **k: called.append((a, k)))
+
+    def load(fips):
+        return lambda county=None: (guard_cfg, tmp_path, fips)
+
+    # baseline county + --refetch, no opt-in -> refused, run_pipeline never called
+    monkeypatch.setattr(cli, "_load", load("48257"))
+    r = CliRunner().invoke(cli.app, ["run", "--refetch", "--county", "48257"])
+    assert r.exit_code == 2 and "baseline" in r.output and not called
+
+    # with --allow-rebaseline it proceeds
+    r = CliRunner().invoke(cli.app, ["run", "--refetch", "--county", "48257", "--allow-rebaseline"])
+    assert r.exit_code == 0 and len(called) == 1
+
+    # a non-baseline county is never guarded
+    called.clear()
+    monkeypatch.setattr(cli, "_load", load("48467"))
+    r = CliRunner().invoke(cli.app, ["run", "--refetch", "--county", "48467"])
+    assert r.exit_code == 0 and len(called) == 1
+
+
 def test_fresh_recomputes_all_without_fetch(monkeypatch, tmp_path, cfg):
     calls, events = [], []
     _install(monkeypatch, calls)

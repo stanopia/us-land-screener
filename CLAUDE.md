@@ -33,7 +33,8 @@ outreach + auto-refresh, then beyond TX.
 
 - **Python 3.12**, managed with `uv`. Console script: `parcels`
   (`uv run parcels <cmd>`). Commands: check-data, profile, filter, enrich,
-  score, export, run, fetch, ui, outreach (P4-M1), freshness (P4-M2).
+  score, export, run, fetch, ui, outreach (P4-M1), freshness (P4-M2),
+  schedule (P4-M3). `run` also takes `--refetch` (P4-M3).
 - **Runtime deps, exactly these**: geopandas>=1.0 (pyogrio engine, shapely>=2),
   pandas, numpy, rasterio, rasterstats, folium, matplotlib, reportlab, requests,
   pyyaml, typer, pyarrow (GeoParquet cache), and streamlit (the local `ui`
@@ -279,8 +280,8 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   hardcoded "(StratMap 2025)" is now parametrized from `fetch.parcels.vintage`, but the
   freshness clause was **cut from the PDF** because the footer already overflows (a
   pre-existing Phase 2/3 note-overflow, flagged separately — not an M2 regression).
-- **D32** **PROPOSED — pending Stan.** The `staleness` thresholds shipped as labelled
-  config defaults: `download_max_age_days: 180`; per-source `max_vintage_age_months`
+- **D32** **APPROVED as-is (Stan, 2026-09-23).** The `staleness` thresholds are the
+  accepted defaults: `download_max_age_days: 180`; per-source `max_vintage_age_months`
   parcels 18, tiger_places 36, tiger_tracts 132, canopy 48, soils 18, acs 36; `null`
   recency exemptions for `dem` and `acs` (so `dem` shows status `N/A` = **exempt by
   policy, not unassessable** — it has no vintage check and its recency check is off);
@@ -288,3 +289,25 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   (2025, 20 mo) and canopy (2021, 68 mo) **vintages**, and Kaufman also on the hand-
   downloaded TIGER **download** age (approximate mtime). Adjust to the firm's refresh
   cadence; these change only which advisory warnings fire.
+
+### Decisions from Phase 4 — refetch + schedule (P4-M3, 2026-09-23)
+
+- **D33** **`run --refetch`** force re-downloads **every** raw source (`run_fetch(force=
+  True)`, the first of three mutually-exclusive fetch arms) and **implies `--fresh`**
+  (`reuse = reuse_interim and not fresh and not refetch`), so the whole pipeline
+  recomputes on the new raw via the existing D20 invalidation — no stale interim can
+  survive. Default `run`/`run --fresh` on cached raw are unchanged, so Kaufman stays
+  byte-identical. **Baseline guard**: `run --refetch` on `run.baseline_fips` (48257 —
+  the county behind `kaufman_top50_baseline.sha256`) is **refused (exit 2)** unless
+  `--allow-rebaseline`, which then warns the hash must be re-captured after review. The
+  guard is CLI-only (the UI never refetches). Refetch scope is **all** sources
+  (simple/correct); "keyed off freshness" lives in the schedule gate, not here.
+- **D34** **`parcels schedule` is GENERATE-ONLY** — it writes a freshness-gated wrapper
+  (`freshness`; only on exit 1 → `run --refetch`, exits with the run's code, logs, and
+  does **not** auto-pass `--allow-rebaseline`), a launchd plist, and a printed cron line
+  + install steps, all into `out/{fips}/schedule/` (gitignored). It **never installs** a
+  launchd/cron job — a standing system change is the user's own action. Generators are
+  pure (inputs→text, no clock/host leak) and stdlib-only (`plistlib`). **PROPOSED —
+  pending Stan** (like D32 was): the `schedule` defaults — cadence **weekly**, Mon 03:00
+  (`weekday 1`, launchd convention 0/7=Sun) — and the refetch-**all** (not stale-only)
+  choice. No auto-install is offered.

@@ -23,6 +23,7 @@ from parcels import checkdata, filters, io, outreach, pipeline, scoring, stalene
 from parcels import enrich as enrich_mod
 from parcels import fetch as fetch_mod
 from parcels import profile as profile_mod
+from parcels import schedule as schedule_mod
 from parcels.config import find_config, load_config, resolve_county
 
 app = typer.Typer(
@@ -243,16 +244,65 @@ def outreach_cmd(
     typer.echo(f"wrote {path} ({n} rows) — contains owner PII: keep under out/, never commit")
 
 
+@app.command("schedule")
+def schedule_cmd(
+    county: CountyOpt = None,
+    cadence: Annotated[
+        str | None, typer.Option("--cadence", help="weekly | daily (default: config schedule.cadence)")
+    ] = None,
+) -> None:
+    """Generate an auto-refresh schedule (wrapper + launchd plist + cron line). (P4-M3)
+
+    GENERATE-ONLY: writes the artifacts under out/<fips>/schedule/ and prints install
+    instructions — it never installs a launchd/cron job itself.
+    """
+    cfg, root, fips = _load(county)
+    if cadence and cadence not in ("weekly", "daily"):
+        typer.echo(f"bad --cadence {cadence!r}; use weekly|daily", err=True)
+        raise typer.Exit(code=2)
+    r = schedule_mod.run_schedule(cfg, root, fips, cadence=cadence)
+    typer.echo(f"wrote {r['cadence']} auto-refresh schedule for {fips} -> {r['out_dir']}")
+    typer.echo(f"  wrapper: {r['wrapper']}")
+    typer.echo(f"  launchd: {r['plist']}  (launchctl load ~/Library/LaunchAgents/{r['label']}.plist)")
+    typer.echo(f"  cron:    {r['cron']}")
+    typer.echo(f"  nothing installed — see {r['readme']}")
+
+
 @app.command("run")
 def run(
     county: CountyOpt = None,
     fresh: Annotated[
         bool, typer.Option("--fresh", help="ignore interim cache and recompute every stage")
     ] = False,
+    refetch: Annotated[
+        bool, typer.Option("--refetch", help="re-download every raw source, then recompute (P4-M3)")
+    ] = False,
+    allow_rebaseline: Annotated[
+        bool, typer.Option("--allow-rebaseline",
+                           help="permit --refetch on the byte-identical baseline county")
+    ] = False,
 ) -> None:
-    """Execute every stage in order, reusing interim parquet unless --fresh. (M5)"""
+    """Execute every stage in order, reusing interim parquet unless --fresh. (M5)
+
+    --refetch forces a fresh download of all raw sources and a full recompute.
+    """
     cfg, root, fips = _load(county)
-    pipeline.run_pipeline(cfg, root, fips, fresh=fresh, report=_echo)
+    # D33 baseline guard: refetching the baseline county re-downloads the raw behind
+    # the committed byte-identical fixture and can change top50.csv. Refuse unless the
+    # user explicitly opts in (and then must re-capture the hash).
+    if refetch and fips == cfg["run"].get("baseline_fips") and not allow_rebaseline:
+        typer.echo(
+            f"refusing --refetch on baseline county {fips}: this would re-download the raw "
+            f"behind tests/fixtures/kaufman_top50_baseline.sha256 and may change out/{fips}/"
+            "top50.csv. Re-run with --allow-rebaseline, then re-capture the hash with "
+            "`PARCELS_REGRESSION=1 uv run pytest tests/test_regression.py` after Stan's review.",
+            err=True,
+        )
+        raise typer.Exit(code=2)
+    if refetch and fips == cfg["run"].get("baseline_fips"):
+        typer.echo(f"WARNING: refetching baseline county {fips}; the byte-identical fixture "
+                   "will need re-capturing after review.")
+    pipeline.run_pipeline(cfg, root, fips, fresh=fresh, refetch=refetch, report=_echo)
 
 
 def launch_command(port: int, headless: bool, python: str = sys.executable) -> list[str]:

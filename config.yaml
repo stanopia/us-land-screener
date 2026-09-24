@@ -486,6 +486,23 @@ run:
   # `run --fresh` forces a full recompute. Timing (crit 13) and the byte-identical
   # check (crit 12) are both run on a full recompute (interim cleared first).
   reuse_interim: true
+  # D33 (P4-M3): the county whose top50.csv is the committed byte-identical baseline
+  # (tests/fixtures/kaufman_top50_baseline.sha256). `run --refetch` on it is refused
+  # without --allow-rebaseline, so an accidental refresh can't silently break the gate.
+  baseline_fips: "48257"
+
+# --- auto-refresh schedule (`parcels schedule`) — Phase 4 (D34) --------------
+# GENERATE-ONLY: emits a wrapper script + a launchd plist (and prints a cron line)
+# that periodically run `parcels freshness` and, only when it reports stale data
+# (exit 1), `parcels run --refetch`. Installing the schedule is left to the user
+# (launchctl load / crontab) — the tool never modifies system config itself.
+schedule:
+  cadence: weekly               # weekly | daily (PROPOSED default; Stan's call)
+  weekday: 1                    # launchd Weekday for weekly: 0/7=Sun, 1=Mon ... 6=Sat
+  hour: 3                       # run at 03:00 local (off-hours)
+  minute: 0
+  out_dir: out/{fips}/schedule  # gitignored; wrapper.sh + plist + a README land here
+  label: com.parcels.refresh.{fips}   # launchd job label
 
 # --- data-staleness warnings (`parcels freshness`) — Phase 4 (D31/D32) -------
 # ADVISORY ONLY: never changes scoring, the funnel, or top50.csv. Surfaced in
