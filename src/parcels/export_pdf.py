@@ -192,15 +192,29 @@ def _draw_table(ax, row, content) -> None:
 
 
 def _draw_footer(ax, content, notes) -> None:
+    """Offer, per-acre, the vintage+notes block, then the disclaimer — flowed
+    top-down so each block sits just below the *measured* bottom of the one above
+    it. The number of wrapped note lines varies by county (D24 env/comp gaps add
+    notes), so pinning blocks at fixed y-fractions collided the notes into the
+    disclaimer; measuring keeps them clear whatever the note count."""
     ax.axis("off")
     lo, hi = content["offer_low"], content["offer_high"]
     lopa, hipa = content["offer_low_per_acre"], content["offer_high_per_acre"]
 
-    ax.text(0.0, 0.95,
+    # Agg renderer is available before savefig; extents are deterministic here
+    # because render_pdf sets fixed gridspec margins (no tight/constrained layout).
+    renderer = ax.figure.canvas.get_renderer()
+
+    def _below(artist, gap: float) -> float:
+        """Axes-fraction y a `gap` (axes fraction) under `artist`'s drawn bottom."""
+        y0_disp = artist.get_window_extent(renderer).y0
+        return float(ax.transAxes.inverted().transform((0.0, y0_disp))[1]) - gap
+
+    offer = ax.text(0.0, 1.0,
             f"Illustrative offer:  {_money(lo)} - {_money(hi)}"
             f"   (30-40% of {_money(content['mkt_value'])} appraised)",
             fontsize=12, fontweight="bold", va="top", transform=ax.transAxes)
-    ax.text(0.0, 0.74,
+    per_acre = ax.text(0.0, _below(offer, 0.05),
             f"Per acre:  {_money(lopa)} - {_money(hipa)} /acre"
             f"   (appraised {_money(content['value_per_acre'])}/acre)",
             fontsize=10, va="top", transform=ax.transAxes)
@@ -215,19 +229,26 @@ def _draw_footer(ax, content, notes) -> None:
     small = [vintage_line]
     small += ["Note: " + n for n in notes]
     wrapped = "\n".join("\n".join(textwrap.wrap(s, width=115)) for s in small)
-    ax.text(0.0, 0.55, wrapped, fontsize=7.5, color="#444444", va="top",
-            linespacing=1.5, transform=ax.transAxes)
+    notes_t = ax.text(0.0, _below(per_acre, 0.06), wrapped, fontsize=7.5,
+            color="#444444", va="top", linespacing=1.35, transform=ax.transAxes)
     disclaimer = "\n".join(textwrap.wrap(content["disclaimer"], width=115))
-    ax.text(0.0, 0.05, disclaimer, fontsize=7.5, style="italic", color="#444444",
-            va="top", linespacing=1.5, transform=ax.transAxes)
+    ax.text(0.0, _below(notes_t, 0.06), disclaimer, fontsize=7.5, style="italic",
+            color="#444444", va="top", linespacing=1.35, transform=ax.transAxes)
+
+
+def _page_grid(fig):
+    """The one-page 3x2 gridspec, shared by render_pdf and the footer layout test.
+    The footer row (row 2) is tall enough for the vintage line + wrapped notes +
+    the disclaimer without overlap; the 17-row table row is kept ~unchanged."""
+    return fig.add_gridspec(
+        3, 2, height_ratios=[1.0, 0.95, 1.0], hspace=0.18, wspace=0.22,
+        left=0.07, right=0.93, top=0.90, bottom=0.05,
+    )
 
 
 def render_pdf(parcel, row, roads, flood, places, content, notes, cfg, path: Path) -> None:
     fig = plt.figure(figsize=(8.5, 11))
-    gs = fig.add_gridspec(
-        3, 2, height_ratios=[1.15, 0.95, 0.55], hspace=0.32, wspace=0.22,
-        left=0.07, right=0.93, top=0.90, bottom=0.05,
-    )
+    gs = _page_grid(fig)
     fig.text(0.07, 0.955, _page_title(cfg),
              fontsize=15, fontweight="bold")
     fig.text(0.07, 0.925,

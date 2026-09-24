@@ -5,12 +5,16 @@ checks are done on the real output / by Stan.
 
 from __future__ import annotations
 
-import geopandas as gpd
-import pandas as pd
-from shapely.geometry import box
+import matplotlib
 
-from parcels import export_pdf
-from parcels.config import resolve_county
+matplotlib.use("Agg")  # headless; set before anything below imports pyplot
+
+import geopandas as gpd  # noqa: E402
+import pandas as pd  # noqa: E402
+from shapely.geometry import box  # noqa: E402
+
+from parcels import export_pdf  # noqa: E402
+from parcels.config import resolve_county  # noqa: E402
 
 
 def _scored(value_suspect_rank1: bool, capped_rank1: bool = False) -> gpd.GeoDataFrame:
@@ -66,6 +70,57 @@ def test_per_acre_values(scoring_cfg):
     c = export_pdf.pdf_content(_scored(False).iloc[0], scoring_cfg)  # 900k / 30 ac
     assert c["value_per_acre"] == 900_000.0 / 30.0
     assert c["offer_low_per_acre"] == c["offer_low"] / 30.0
+
+
+def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg):
+    """Layout regression: the footer must keep the notes block, the italic
+    disclaimer, and the footer box from colliding or overflowing even under a
+    heavy note load. Phase 2/3 added notes until the fixed-position notes ran into
+    the disclaimer; the flowed layout must survive more notes than Kaufman has.
+    Renders offline (Agg) and measures text extents -- no PDF bytes parsed."""
+    import matplotlib.pyplot as plt
+
+    content = export_pdf.pdf_content(_scored(False).iloc[0], scoring_cfg)
+    # 6 notes: acq (D13) + growth (D15) + all three env layers missing (D24) +
+    # value (D26) -- a heavier load than Kaufman's 4, to catch a future note
+    # tipping the block back into the disclaimer.
+    notes = [
+        "no_acq_date flags every parcel by design: the StratMap source carries a "
+        "constant snapshot acquisition date (D13), so the hold component is 0 for all.",
+        "tract_growth_pct spans a 3-year ACS window (2021->2024), not the SPEC's "
+        "4-year; the growth threshold is unchanged (D15).",
+        "wetlands: no data for this county, so it scored half points and each parcel "
+        "is flagged (D24).",
+        "soils: no data for this county, so it scored half points and each parcel "
+        "is flagged (D24).",
+        "canopy: no data for this county, so it scored half points and each parcel "
+        "is flagged (D24).",
+        "value factor: appraised $/acre vs the median of comparable vacant/ag parcels "
+        "(appraisal_peers: within 5 mi, +/-50% acreage, >=5 peers) -- a noisy "
+        "lead-finder, not a valuation; 23 parcels had too few peers and 107 no usable "
+        "value (half points, flagged no_comps).",
+    ]
+
+    fig = plt.figure(figsize=(8.5, 11))
+    ax = fig.add_subplot(export_pdf._page_grid(fig)[2, :])
+    export_pdf._draw_footer(ax, content, notes)
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+
+    notes_t = next(t for t in ax.texts if t.get_text().startswith("Data vintage"))
+    disc_t = next(t for t in ax.texts if t.get_fontstyle() == "italic")
+    notes_bb = notes_t.get_window_extent(r)
+    disc_bb = disc_t.get_window_extent(r)
+    axes_bb = ax.get_window_extent(r)
+    plt.close(fig)
+
+    # 1) the notes block ends above where the disclaimer begins (the actual bug)
+    assert notes_bb.y0 > disc_bb.y1, "notes block overlaps the disclaimer"
+    # 2) the disclaimer stays inside the footer box (not spilled off the bottom)
+    assert disc_bb.y0 >= axes_bb.y0 - 1.0, "disclaimer spills below the footer box"
+    # 3) neither block runs off the right edge of the footer box
+    assert notes_bb.x1 <= axes_bb.x1 + 1.0, "notes overflow the right edge"
+    assert disc_bb.x1 <= axes_bb.x1 + 1.0, "disclaimer overflows the right edge"
 
 
 def test_title_reflects_configured_county(scoring_cfg):
