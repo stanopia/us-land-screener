@@ -276,13 +276,19 @@ def assess(inputs: list[SourceInput], policy: dict, today: date, fips: str,
 
 def report(cfg: dict, root: Path, today: date | None = None,
            tax_year: int | None = None) -> dict | None:
-    """Collect + assess for the active county. None when cfg has no `staleness` block."""
+    """Collect + assess for the active county. None when cfg has no `staleness` block
+    — or when the block/cfg shape is malformed (missing `sources`, `interim.manifest`,
+    etc.): this is advisory and runs in the PDF/run path, so a config typo disables
+    freshness rather than aborting the run (D31's never-raises invariant)."""
     policy = cfg.get("staleness")
     if not policy:
         return None
-    today = today or date.today()
-    fips = cfg.get("project", {}).get("county_fips", "")
-    return assess(collect(cfg, root), policy, today, fips, tax_year=tax_year)
+    try:
+        today = today or date.today()
+        fips = cfg.get("project", {}).get("county_fips", "")
+        return assess(collect(cfg, root), policy, today, fips, tax_year=tax_year)
+    except Exception:  # noqa: BLE001 — advisory only; never abort a run over a config-shape typo
+        return None
 
 
 # --- formatting -------------------------------------------------------------

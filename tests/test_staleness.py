@@ -193,6 +193,15 @@ def test_report_none_without_block(tmp_path):
     assert staleness.report({"project": {}}, tmp_path) is None
 
 
+def test_report_never_raises_on_malformed_config(tmp_path):
+    # a staleness block missing `sources`, or a cfg missing interim.manifest, must not
+    # raise (it runs in the PDF/run path) — the feature just degrades to None (D31).
+    assert staleness.report({"staleness": {"download_max_age_days": 180}}, tmp_path) is None
+    assert staleness.report({"staleness": {"sources": None}}, tmp_path) is None
+    assert staleness.report(
+        {"staleness": {"sources": {"parcels": {}}}, "project": {}}, tmp_path) is None  # no interim.manifest
+
+
 # --- shipped config ---------------------------------------------------------
 
 

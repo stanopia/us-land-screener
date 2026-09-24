@@ -282,8 +282,9 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
 - **D32** **PROPOSED — pending Stan.** The `staleness` thresholds shipped as labelled
   config defaults: `download_max_age_days: 180`; per-source `max_vintage_age_months`
   parcels 18, tiger_places 36, tiger_tracts 132, canopy 48, soils 18, acs 36; `null`
-  recency exemptions for `dem` and `acs`; vintage aged from Jan 1; soils vintage = the
-  oldest survey-area `saverest`. With these, day-one both counties warn on the parcels
+  recency exemptions for `dem` and `acs` (so `dem` shows status `N/A` = **exempt by
+  policy, not unassessable** — it has no vintage check and its recency check is off);
+  vintage aged from Jan 1; soils vintage = the oldest survey-area `saverest`. With these, day-one both counties warn on the parcels
   (2025, 20 mo) and canopy (2021, 68 mo) **vintages**, and Kaufman also on the hand-
   downloaded TIGER **download** age (approximate mtime). Adjust to the firm's refresh
   cadence; these change only which advisory warnings fire.
