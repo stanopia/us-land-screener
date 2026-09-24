@@ -207,6 +207,7 @@ def test_load_dashboard_assembles_everything(tmp_path):
     assert texts["no_acq_date"] == "hold note"
     assert "no description configured" in texts["no_mail_state"]  # not in glossary
     assert dash.acquired_at is None and dash.sources is None  # no manifest
+    assert dash.staleness is None  # cfg has no staleness block
 
 
 def test_load_dashboard_reads_manifest_when_present(tmp_path):
@@ -214,3 +215,17 @@ def test_load_dashboard_reads_manifest_when_present(tmp_path):
     dash = ui_model.load_dashboard(_cfg_resolved(), tmp_path)
     assert dash.acquired_at == "2026-09-19T10:00:00"
     assert dash.sources == [{"name": "parcels", "status": "ok"}]
+
+
+def test_load_dashboard_live_staleness(tmp_path):
+    from datetime import date
+    _write_outputs(tmp_path, with_manifest=True)
+    cfg = _cfg_resolved()
+    cfg["fetch"] = {"parcels": {"vintage": 2025, "url_template": "stratmap25_{fips}.zip"}}
+    cfg["staleness"] = {"download_max_age_days": 180, "soils_date_formats": ["%Y-%m-%d"],
+                        "sources": {"parcels": {"vintage_key": "fetch.parcels.vintage",
+                                                "url_key": "fetch.parcels.url_template",
+                                                "max_vintage_age_months": 18}}}
+    dash = ui_model.load_dashboard(cfg, tmp_path, today=date(2026, 9, 23))
+    assert dash.staleness["as_of"] == "2026-09-23"
+    assert dash.staleness["counts"]["stale"] == 1  # parcels vintage 20mo > 18

@@ -233,10 +233,12 @@ fetch:
     url_template: "https://www2.census.gov/geo/tiger/TIGER2024/PLACE/tl_2024_{state}_place.zip"
     keep_fields: [NAME, LSAD]
     out_name: places
+    vintage: 2024               # must match TIGER{year} in url_template (staleness cross-checks)
   tiger_tracts:                 # Census TIGER 2020 tracts (per-state, clipped)
     url_template: "https://www2.census.gov/geo/tiger/TIGER2020/TRACT/tl_2020_{state}_tract.zip"
     keep_fields: [GEOID]
     out_name: tracts
+    vintage: 2020               # must match TIGER{year} in url_template (staleness cross-checks)
   # --- Phase 2 environmental sources ------------------------------------------
   wetlands:                     # USFWS National Wetlands Inventory (layer 0, polygons)
     # Whole-bbox paging on this service hangs/drops, so fetch in tiles and dedupe.
@@ -485,6 +487,34 @@ run:
   # check (crit 12) are both run on a full recompute (interim cleared first).
   reuse_interim: true
 
+# --- data-staleness warnings (`parcels freshness`) — Phase 4 (D31/D32) -------
+# ADVISORY ONLY: never changes scoring, the funnel, or top50.csv. Surfaced in
+# run_summary.json (`staleness`), the run/export printout, `parcels freshness`,
+# the dashboard banner, and one clause on the PDF's vintage line. Two notions of
+# "old":
+#  * DOWNLOAD RECENCY — days since the raw files were fetched: the manifest's
+#    per-source acquired_at (recorded by `fetch` from P4-M2 on), else the newest
+#    file mtime under the source dir (approximate — hand-extracted archives keep
+#    the publisher's dates), else unknown.
+#  * DATA VINTAGE — what the source represents: a year (aged from Jan 1 of that
+#    year) or a real date (SSURGO saverest). Unknown/unparseable -> "unknown".
+# The thresholds below are PROPOSED policy defaults pending Stan's approval (D32,
+# see the P4-M2 report); adjusting them changes only which advisory warnings fire.
+staleness:
+  download_max_age_days: 180        # default recency limit per source; null on a source = no recency check
+  soils_date_formats: ["%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"]
+  sources:                          # report order; a test asserts every raw.* source + acs is listed
+    parcels:      {vintage_key: fetch.parcels.vintage, url_key: fetch.parcels.url_template, max_vintage_age_months: 18}   # StratMap is annual (~mid-year)
+    nfhl:         {}                                            # FEMA updates continuously: recency only
+    roads:        {}                                            # TxDOT "current" inventory: recency only
+    dem:          {download_max_age_days: null}                 # 3DEP rarely re-versioned, 1-2 GB: never nag
+    tiger_places: {vintage_key: fetch.tiger_places.vintage, url_key: fetch.tiger_places.url_template, max_vintage_age_months: 36}
+    tiger_tracts: {vintage_key: fetch.tiger_tracts.vintage, url_key: fetch.tiger_tracts.url_template, max_vintage_age_months: 132}  # decennial
+    wetlands:     {}                                            # NWI: recency only
+    canopy:       {vintage_key: fetch.canopy.year, max_vintage_age_months: 48}   # NLCD TCC; bump coverage_id/year/out_name together
+    soils:        {vintage_from: survey_json, max_vintage_age_months: 18}        # oldest saverest; SSURGO refreshes ~yearly
+    acs:          {vintage_from: enrich_meta, max_vintage_age_months: 36, download_max_age_days: null}  # 5-yr released each Dec; no raw download
+
 # --- local dashboard (`parcels ui`, Streamlit) — D19 ------------------------
 # Every UI tunable lives here (no magic numbers in code). The dashboard is a thin
 # shell over `pipeline.run_pipeline`; it changes no scoring or output. Purely
@@ -506,6 +536,9 @@ ui:
                   soil_rating, s_flat, s_road, s_city, s_growth, s_shape, s_owner,
                   s_wetlands, s_soils, s_canopy, flags, maps_url]
   search_columns: [prop_id, owner_name, situs, nearest_city]   # free-text filter targets
+  # columns for the "Data sources & vintages" expander (P4-M2); any missing are reported, not dropped.
+  freshness_columns: [source, status, vintage, vintage_basis, vintage_age_months,
+                      acquired_at, acquired_basis, download_age_days]
   funnel_labels:                # human labels for the funnel stages
     total: All parcels (deduplicated)
     use_filter: Vacant / agricultural use

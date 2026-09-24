@@ -16,13 +16,13 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
 
-from . import io
+from . import io, staleness
 from .config import find_config
 
 ROOT_ENV = "PARCELS_ROOT"
@@ -217,11 +217,15 @@ class Dashboard:
     top50: pd.DataFrame
     flag_counts: dict[str, int]
     caveats: list[Caveat]
+    staleness: dict | None
 
 
-def load_dashboard(cfg: dict, root: Path) -> Dashboard | None:
+def load_dashboard(cfg: dict, root: Path, today: date | None = None) -> Dashboard | None:
     """Assemble a Dashboard from a county's run_summary.json + top50.csv (+ the
-    optional fetch manifest). Returns None when there are no results yet."""
+    optional fetch manifest). Returns None when there are no results yet.
+
+    Data freshness is recomputed LIVE (as of `today`, default now) rather than read
+    from the run_summary block, since the dashboard may be opened long after a run."""
     paths = output_paths(cfg, root)
     if not paths["run_summary"].exists():
         return None
@@ -263,4 +267,5 @@ def load_dashboard(cfg: dict, root: Path) -> Dashboard | None:
         top50=top50,
         flag_counts=counts,
         caveats=caveats(counts, glossary, min(len(top50), total)),
+        staleness=staleness.report(cfg, root, today=today, tax_year=s.get("tax_year")),
     )

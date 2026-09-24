@@ -166,11 +166,32 @@ def _show_results(cfg: dict, root: Path) -> None:
         bits.append(f"tax year {dash.tax_year}")
     if dash.acs_window:
         bits.append(f"ACS growth {dash.acs_window['base']}→{dash.acs_window['current']}")
-    bits.append(f"data acquired {dash.acquired_at}" if dash.acquired_at
+    bits.append(f"last fetch {dash.acquired_at}" if dash.acquired_at
                 else "raw data: manual download")
     if dash.generated_at:
         bits.append(f"last run {dash.generated_at:%Y-%m-%d %H:%M}")
     st.caption(" · ".join(bits))
+
+    # data-staleness banner (P4-M2), assessed live as of today
+    fresh = dash.staleness
+    if fresh:
+        c = fresh["counts"]
+        if fresh["warnings"]:
+            st.warning(
+                f"**Data freshness** (as of {fresh['as_of']}): {c['stale']} stale, "
+                f"{c['unknown']} unknown source(s).\n\n"
+                + "\n".join(f"- {w}" for w in fresh["warnings"])
+            )
+        else:
+            st.caption(f"Data freshness (as of {fresh['as_of']}): all assessed sources within policy.")
+        with st.expander("Data sources & vintages"):
+            src_df = pd.DataFrame(fresh["sources"])
+            want = cfg["ui"].get("freshness_columns", [])
+            have = [col for col in want if col in src_df.columns]
+            st.dataframe(src_df[have] if have else src_df, hide_index=True, width="stretch")
+            missing = [col for col in want if col not in src_df.columns]
+            if missing:
+                st.caption("columns not available: " + ", ".join(missing))
 
     cols = st.columns(5)
     cols[0].metric("Scored", f"{dash.scored:,}")

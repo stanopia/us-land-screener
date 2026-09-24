@@ -65,6 +65,7 @@ def pdf_content(row: Mapping, cfg: dict) -> dict:
         "grade": str(row["grade"]),
         "score": float(row["score"]),
         "vintage": int(row["tax_year"]),
+        "stratmap_vintage": cfg.get("fetch", {}).get("parcels", {}).get("vintage"),
         "disclaimer": (
             "Illustrative offer at 30-40% of appraised market value. Not an appraisal "
             "or an offer to purchase; excludes comparable-sales (comps) analysis -- the "
@@ -204,8 +205,14 @@ def _draw_footer(ax, content, notes) -> None:
             f"   (appraised {_money(content['value_per_acre'])}/acre)",
             fontsize=10, va="top", transform=ax.transAxes)
 
-    # small print: vintage + notes, each wrapped so nothing runs off the page
-    small = [f"Data vintage: tax year {content['vintage']} (StratMap 2025)."]
+    # small print: vintage + notes, each wrapped so nothing runs off the page.
+    # P4-M2 parametrizes the previously-hardcoded "(StratMap 2025)"; the data-freshness
+    # summary lives in run_summary.json / `parcels freshness` / the dashboard, NOT here
+    # — the footer is already tight (see the P4-M2 report's note on footer overflow).
+    sv = content.get("stratmap_vintage")
+    vintage_line = f"Data vintage: tax year {content['vintage']}"
+    vintage_line += f" (StratMap {sv})." if sv else "."
+    small = [vintage_line]
     small += ["Note: " + n for n in notes]
     wrapped = "\n".join("\n".join(textwrap.wrap(s, width=115)) for s in small)
     ax.text(0.0, 0.55, wrapped, fontsize=7.5, color="#444444", va="top",

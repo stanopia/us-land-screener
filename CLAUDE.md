@@ -33,7 +33,7 @@ outreach + auto-refresh, then beyond TX.
 
 - **Python 3.12**, managed with `uv`. Console script: `parcels`
   (`uv run parcels <cmd>`). Commands: check-data, profile, filter, enrich,
-  score, export, run, fetch, ui.
+  score, export, run, fetch, ui, outreach (P4-M1), freshness (P4-M2).
 - **Runtime deps, exactly these**: geopandas>=1.0 (pyogrio engine, shapely>=2),
   pandas, numpy, rasterio, rasterstats, folium, matplotlib, reportlab, requests,
   pyyaml, typer, pyarrow (GeoParquet cache), and streamlit (the local `ui`
@@ -264,3 +264,26 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   the mail columns, so `filtered_current` treats it as stale → `run` recomputes filter
   (mirrors the D18 `enriched_current` guard); the CLI exits 2 with a re-run hint if
   `scored.parquet` is missing or predates the fields.
+- **D31** (P4-M2) **data-staleness warnings are ADVISORY** — they never change scoring,
+  the funnel, or `top50.csv`. Two notions of "old": DOWNLOAD RECENCY (days since fetch,
+  from the manifest's per-source `acquired_at`, stamped by `fetch` from the newest file
+  mtime; else the source dir's newest mtime, labelled *approximate*; else unknown) and
+  DATA VINTAGE (a config year aged from Jan 1, or the SSURGO oldest `saverest`). Any
+  undatable source is `unknown`, surfaced not assumed fresh. `staleness.py` is pure-core
+  + never-raises (it runs inside `build_summary`, which the PDF path also calls); it reads
+  only local files/config (no network). Surfaced in `run_summary.json` (`staleness`), the
+  `run`/`export` printout, `parcels freshness` (exit 0 all-fresh / 1 any stale-or-unknown /
+  2 usage; the hook for the future refresh schedule), and a **live** dashboard banner
+  (recomputed as of today, not the run-date block). **`check-data` is left untouched** —
+  its exit code is an integrity contract, not calendar-dependent. The PDF vintage line's
+  hardcoded "(StratMap 2025)" is now parametrized from `fetch.parcels.vintage`, but the
+  freshness clause was **cut from the PDF** because the footer already overflows (a
+  pre-existing Phase 2/3 note-overflow, flagged separately — not an M2 regression).
+- **D32** **PROPOSED — pending Stan.** The `staleness` thresholds shipped as labelled
+  config defaults: `download_max_age_days: 180`; per-source `max_vintage_age_months`
+  parcels 18, tiger_places 36, tiger_tracts 132, canopy 48, soils 18, acs 36; `null`
+  recency exemptions for `dem` and `acs`; vintage aged from Jan 1; soils vintage = the
+  oldest survey-area `saverest`. With these, day-one both counties warn on the parcels
+  (2025, 20 mo) and canopy (2021, 68 mo) **vintages**, and Kaufman also on the hand-
+  downloaded TIGER **download** age (approximate mtime). Adjust to the firm's refresh
+  cadence; these change only which advisory warnings fire.

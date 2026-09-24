@@ -68,6 +68,18 @@ def as_globs(glob: str | list[str]) -> list[str]:
     return [glob] if isinstance(glob, str) else list(glob)
 
 
+def newest_mtime(directory: Path) -> float | None:
+    """Newest st_mtime over regular files under ``directory`` (recursive, because a
+    parcels source is a ``.gdb`` directory of files), or None if it's missing/empty.
+    Used to stamp a source's download time (fetch) and as the staleness recency
+    fallback for hand-downloaded data with no manifest entry."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return None
+    mtimes = [p.stat().st_mtime for p in directory.rglob("*") if p.is_file()]
+    return max(mtimes) if mtimes else None
+
+
 def discover(directory: Path, globs: str | list[str]) -> list[Path]:
     """Sorted, de-duplicated matches for the glob(s); [] if the dir is missing."""
     if not directory.is_dir():

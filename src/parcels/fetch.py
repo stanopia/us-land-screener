@@ -1,8 +1,10 @@
 """fetch: programmatic acquisition of every raw source for a county. (network)
 
 `run_fetch` downloads each source for a 5-digit county FIPS into data/raw/<fips>/,
-clipped to the parcels' bounding box + buffer, and writes a manifest. It is the
-backbone that turns the screener into an any-(TX)-county tool.
+clipped to the parcels' bounding box + buffer, and writes a manifest. The manifest
+records a top-level `acquired_at` plus, per ok source, an `acquired_at` stamp taken
+from the newest file mtime under that source's dir (P4-M2 download-recency input).
+It is the backbone that turns the screener into an any-(TX)-county tool.
 
 Sources (all free/keyless): parcels = TxGIO StratMap per-county zip; NFHL + TxDOT
 roads = ArcGIS REST (bbox envelope, OBJECTID/offset paging that halves on HTTP
@@ -20,6 +22,7 @@ import os
 import shutil
 import time
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 import geopandas as gpd
@@ -510,7 +513,14 @@ def run_fetch(
     def step(name, fn):
         try:
             count, detail = fn()
-            sources.append({"name": name, "status": "ok", "count": count, "detail": detail})
+            entry = {"name": name, "status": "ok", "count": count, "detail": detail}
+            # P4-M2: stamp per-source download recency from the newest file mtime (not
+            # wall-clock — a --force-less skip downloads nothing; acs has no raw dir).
+            if name in cfg.get("raw", {}):
+                m = io.newest_mtime(io.resolve_path(root, cfg["raw"][name]["dir"]))
+                if m is not None:
+                    entry["acquired_at"] = datetime.fromtimestamp(m).strftime("%Y-%m-%dT%H:%M:%S")
+            sources.append(entry)
         except Exception as e:  # noqa: BLE001 — record and continue so one failure isn't fatal
             sources.append({"name": name, "status": "FAILED", "detail": str(e)[:200]})
 

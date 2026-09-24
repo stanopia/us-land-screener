@@ -9,15 +9,17 @@ namespaced under that county, so counties coexist.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from parcels import checkdata, filters, io, outreach, pipeline, scoring, ui_model
+from parcels import checkdata, filters, io, outreach, pipeline, scoring, staleness, ui_model
 from parcels import enrich as enrich_mod
 from parcels import fetch as fetch_mod
 from parcels import profile as profile_mod
@@ -173,6 +175,43 @@ def export(county: CountyOpt = None) -> None:
         typer.echo(f"no scored data at {scored_path}; run `parcels score` first", err=True)
         raise typer.Exit(code=2)
     pipeline.export_all(cfg, root, report=_echo)
+
+
+@app.command("freshness")
+def freshness_cmd(
+    county: CountyOpt = None,
+    as_of: Annotated[
+        str | None, typer.Option("--as-of", help="assess as of YYYY-MM-DD (default: today)")
+    ] = None,
+) -> None:
+    """Per-source data vintage + download age vs config `staleness` (advisory, offline).
+
+    Exit 0 = every source within policy; 1 = any stale/unknown; 2 = usage error.
+    """
+    cfg, root, fips = _load(county)
+    today = None
+    if as_of:
+        try:
+            today = date.fromisoformat(as_of)
+        except ValueError:
+            typer.echo(f"bad --as-of {as_of!r}; use YYYY-MM-DD", err=True)
+            raise typer.Exit(code=2)
+    # tax_year (for the parcels vintage cross-check) from a prior run's summary, if any
+    tax_year = None
+    try:
+        rs = json.loads(io.resolve_path(root, cfg["output"]["run_summary"]).read_text())
+        tax_year = rs.get("tax_year")
+    except (OSError, ValueError, KeyError):
+        tax_year = None
+    block = staleness.report(cfg, root, today=today, tax_year=tax_year)
+    if block is None:
+        typer.echo("config.yaml has no `staleness` block", err=True)
+        raise typer.Exit(code=2)
+    county_name = cfg["project"].get("county_name") or fips
+    for line in staleness.format_table(block, county_name, fips):
+        typer.echo(line)
+    stale_or_unknown = block["counts"]["stale"] + block["counts"]["unknown"]
+    raise typer.Exit(code=1 if stale_or_unknown else 0)
 
 
 @app.command("outreach")

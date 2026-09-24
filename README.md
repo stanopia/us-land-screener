@@ -47,6 +47,8 @@ uv run parcels run            # all stages in order (fetches first if raw is mis
 #   run --fresh                # ignore interim cache; recompute every stage
 uv run parcels outreach       # owner mailing-list CSV for the top owners (PII; public roll only)
 #   outreach --top N           # export the top N owners instead of the configured default
+uv run parcels freshness      # per-source data vintage + download-age warnings (advisory, offline)
+#   freshness --as-of DATE     # assess as of YYYY-MM-DD instead of today
 uv run parcels ui             # launch the local dashboard (Streamlit)
 ```
 
@@ -121,6 +123,23 @@ in `top50.csv`, `map.html`, the PDF, and `owner_mailing_list.csv`; those are
 deliverables for local review and are never committed. The mailing list adds the
 full street address (the other outputs carry only owner + city/state), so treat
 that file as the most sensitive and keep it off shared drives.
+
+## Data freshness (advisory)
+
+`parcels freshness` reports, per source, whether the data is old in two senses:
+**download recency** (days since the raw files were fetched — from the fetch
+manifest, else the newest file mtime, labelled approximate) and **data vintage**
+(what the source represents: a config year or the SSURGO survey date). Anything it
+can't date is reported as `unknown`, never silently assumed fresh. It reads only
+local files + config (no network) and exits `0` when every source is within policy,
+`1` when any source is stale/unknown, `2` on a usage error — so it can gate a
+refresh script. The same summary appears in `run_summary.json` (`staleness`), the
+`run`/`export` printout, and the dashboard banner.
+
+Thresholds live in `config.yaml` under `staleness:` (per-source
+`max_vintage_age_months` and a `download_max_age_days`) and are **advisory only** —
+changing them never affects scoring, the funnel, or `top50.csv`. They are proposed
+defaults; adjust them to your refresh cadence.
 
 ## Manual checks before the demo (Stan)
 
@@ -259,8 +278,8 @@ export** (`parcels outreach`, Phase 4 M1). Remaining roadmap:
 - **Paid sales comps** — real comparable *sales* (ATTOM / CoreLogic / Regrid) via a
   drop-in `valuation.SOURCES` adapter, replacing the appraisal-peer proxy where sale
   data is available (needs an API key + budget).
-- **Operational (Phase 4, rest)** — data-staleness warnings, `run --refetch` +
-  a generated refresh schedule, and packaging (`uv tool`/pipx). Owner outreach
-  beyond the public-roll mailing list (e.g. skip tracing) is intentionally **out
-  of scope**.
+- **Operational (Phase 4, rest)** — `run --refetch` + a generated refresh schedule
+  (keyed off `parcels freshness`), and packaging (`uv tool`/pipx). Done: the owner
+  mailing-list export and data-staleness warnings. Owner outreach beyond the
+  public-roll mailing list (e.g. skip tracing) is intentionally **out of scope**.
 - **Beyond TX** — national TIGER roads + a commercial parcel adapter for US counties.

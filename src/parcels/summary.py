@@ -8,12 +8,13 @@ the dataset tax_year, and the ACS growth window used. See M5.
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
-from . import io
+from . import io, staleness
 
 
-def build_summary(cfg: dict, root: Path) -> dict:
+def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     funnel = json.loads(io.resolve_path(root, cfg["interim"]["funnel"]).read_text())
     scored = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["scored"]))
     counts = scored["grade"].value_counts().to_dict()
@@ -71,6 +72,10 @@ def build_summary(cfg: dict, root: Path) -> dict:
             f"{val.get('n_unusable_value', 0)} no usable value (half points, flagged no_comps)."
         )
 
+    # data-staleness (P4-M2): advisory only; None if cfg has no `staleness` block.
+    # staleness.report never raises (this runs in the PDF path too).
+    freshness = staleness.report(cfg, root, today=today, tax_year=tax_year)
+
     return {
         "county": cfg["project"]["county_name"],
         "tax_year": tax_year,
@@ -82,6 +87,7 @@ def build_summary(cfg: dict, root: Path) -> dict:
         "env": env,
         "valuation": val,
         "notes": notes,
+        "staleness": freshness,
     }
 
 
@@ -99,11 +105,13 @@ def format_summary(s: dict) -> str:
         lines.append(f"ACS growth window: {w['base']} -> {w['current']} (5-year)")
     for note in s.get("notes", []):
         lines.append(f"note: {note}")
+    if s.get("staleness"):
+        lines += staleness.format_warnings(s["staleness"])
     return "\n".join(lines)
 
 
-def run_summary(cfg: dict, root: Path) -> tuple[Path, dict]:
-    s = build_summary(cfg, root)
+def run_summary(cfg: dict, root: Path, today: date | None = None) -> tuple[Path, dict]:
+    s = build_summary(cfg, root, today=today)
     path = io.resolve_path(root, cfg["output"]["run_summary"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(s, indent=2))

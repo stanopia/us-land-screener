@@ -217,9 +217,12 @@ def test_get_retry_retries_on_connection_error(monkeypatch):
 
 def test_run_fetch_only_merges_manifest(tmp_path, monkeypatch):
     import json as _json
+    import os
+    from datetime import datetime
     cfg = {
         "fetch": {"timeout_s": 5},
-        "raw": {"parcels": {"dir": "data/raw/48257/parcels"}},
+        "raw": {"parcels": {"dir": "data/raw/48257/parcels"},
+                "wetlands": {"dir": "data/raw/48257/wetlands"}},
         "interim": {"manifest": "data/raw/48257/manifest.json"},
     }
     man = tmp_path / "data/raw/48257/manifest.json"
@@ -228,14 +231,23 @@ def test_run_fetch_only_merges_manifest(tmp_path, monkeypatch):
                                 "acquired_at": "old",
                                 "sources": [{"name": "parcels", "status": "ok"},
                                             {"name": "nfhl", "status": "ok"}]}))
+    # a downloaded wetlands file on disk with a known mtime -> per-source stamp (P4-M2)
+    wdir = tmp_path / "data/raw/48257/wetlands"
+    wdir.mkdir(parents=True, exist_ok=True)
+    (wdir / "wetlands.shp").write_text("x")
+    os.utime(wdir / "wetlands.shp", (1_700_000_000, 1_700_000_000))
     monkeypatch.setattr(fetch, "_session", lambda c: object())
     monkeypatch.setattr(fetch, "_bbox_from_parcels", lambda c, r: ((0, 0, 1, 1), 100))
     monkeypatch.setattr(fetch, "_fetch_arcgis", lambda *a, **k: (7, "wetlands.shp"))
     stats = fetch.run_fetch(cfg, tmp_path, "48257", only=["wetlands"])
     assert stats["ok"] == 1
     merged = _json.loads(man.read_text())
-    assert {s["name"] for s in merged["sources"]} == {"parcels", "nfhl", "wetlands"}
+    by = {s["name"]: s for s in merged["sources"]}
+    assert set(by) == {"parcels", "nfhl", "wetlands"}
     assert merged["county_name"] == "Kaufman County, TX"  # reused from manifest, no network
+    # the re-fetched source is stamped from the newest file mtime; untouched ones are not
+    assert by["wetlands"]["acquired_at"] == datetime.fromtimestamp(1_700_000_000).strftime("%Y-%m-%dT%H:%M:%S")
+    assert "acquired_at" not in by["parcels"] and "acquired_at" not in by["nfhl"]
 
 
 def test_cli_fetch_only_validates_and_passes(tmp_path, monkeypatch):

@@ -89,6 +89,19 @@ def test_dedupe_most_non_null_counts_mail_by_default():
     assert list(out["prop_id"]) == ["2"]
 
 
+def test_newest_mtime(tmp_path):
+    import os
+    assert io.newest_mtime(tmp_path / "nope") is None      # missing dir
+    d = tmp_path / "src"
+    (d / "sub").mkdir(parents=True)
+    older, newer = d / "a.txt", d / "sub" / "b.txt"        # recursive (a .gdb is a dir)
+    older.write_text("x")
+    newer.write_text("y")
+    os.utime(older, (1_600_000_000, 1_600_000_000))
+    os.utime(newer, (1_700_000_000, 1_700_000_000))
+    assert io.newest_mtime(d) == 1_700_000_000.0
+
+
 def test_dedupe_non_null_exclude_ignores_mail_fields():
     # D29: excluding mail_addr makes the counts equal, so the tiebreak falls
     # through to mkt_value (tied) then prop_id_asc -> the lowest prop_id survives.

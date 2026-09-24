@@ -99,3 +99,29 @@ def test_summary_reconciles(tmp_path, scoring_cfg):
     assert all(b["remaining"] == a["remaining"] - b["removed"] for a, b in zip(f, f[1:]))
     assert sum(s["grades"].values()) == s["scored"] == 3
     assert s["tax_year"] is None or isinstance(s["tax_year"], int)
+    assert s["staleness"] is None  # cfg has no staleness block -> feature degrades to None
+
+
+def test_summary_includes_staleness_block(tmp_path, scoring_cfg):
+    from datetime import date
+
+    (tmp_path / "funnel.json").write_text(json.dumps([{"stage": "total", "remaining": 3, "removed": 0}]))
+    io.write_geoparquet(_scored_gdf(), tmp_path / "scored.parquet")
+    (tmp_path / "manifest.json").write_text(json.dumps({"sources": [
+        {"name": "parcels", "status": "ok", "acquired_at": "2026-09-01T00:00:00"}]}))
+    cfg = {
+        "project": {"county_name": "Test County", "county_fips": "48257"},
+        "acs": {"cache_dir": "."},
+        "interim": {"funnel": "funnel.json", "scored": "scored.parquet",
+                    "manifest": "manifest.json", "enrich_meta": "enrich_meta.json"},
+        "output": {"run_summary": "run_summary.json"},
+        "fetch": {"parcels": {"vintage": 2025, "url_template": "stratmap25_{fips}.zip"}},
+        "staleness": {"download_max_age_days": 180, "soils_date_formats": ["%Y-%m-%d"],
+                      "sources": {"parcels": {"vintage_key": "fetch.parcels.vintage",
+                                              "url_key": "fetch.parcels.url_template",
+                                              "max_vintage_age_months": 18}}},
+    }
+    _, s = summary.run_summary(cfg, tmp_path, today=date(2026, 9, 23))
+    assert s["staleness"]["as_of"] == "2026-09-23"
+    assert s["staleness"]["counts"]["stale"] == 1              # parcels vintage 20mo > 18
+    assert "data freshness" in summary.format_summary(s)
