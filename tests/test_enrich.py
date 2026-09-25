@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import geopandas as gpd
 import pandas as pd
+import pytest
 from shapely.geometry import LineString, box
 
 from parcels import enrich
@@ -21,12 +22,17 @@ def test_growth_series_zero_and_null_base_flagged():
 
 
 def test_owner_signal_d7_d13():
-    cfg = {"owner": {"date_acq_usable": False}}
+    cfg = {"owner": {"date_acq_usable": False}, "project": {"state_abbr": "TX"}}
     df = pd.DataFrame({"mail_state": ["TX", "CA", None, "  "]})
     out_of_state, hold_years, no_mail, no_acq = enrich.owner_signal(df, cfg)
     assert out_of_state.tolist() == [False, True, False, False]  # null/blank not out-of-state
     assert no_mail.tolist() == [False, False, True, True]  # null/blank -> no_mail_state (D7)
     assert bool((hold_years == 0).all()) and bool(no_acq.all())  # D13: hold 0 + no_acq_date all
+    # home state is the county's (P5-M2a), not a hardcode: for OK, a TX address is out-of-state
+    ok = enrich.owner_signal(df, {**cfg, "project": {"state_abbr": "OK"}})[0]
+    assert ok.tolist() == [True, True, False, False]
+    with pytest.raises(ValueError, match="state_abbr"):
+        enrich.owner_signal(df, {"owner": {"date_acq_usable": False}, "project": {}})
 
 
 def test_polsby_popper_square():

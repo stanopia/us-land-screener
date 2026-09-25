@@ -269,10 +269,17 @@ def growth_series(tract_geoid: pd.Series, base: dict, current: dict) -> tuple[pd
 def owner_signal(
     df: gpd.GeoDataFrame, cfg: dict
 ) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
-    """Return (out_of_state, hold_years, no_mail_state_mask, no_acq_date_mask)."""
+    """Return (out_of_state, hold_years, no_mail_state_mask, no_acq_date_mask).
+
+    "Out of state" is relative to the county's home state (project.state_abbr, set by
+    resolve_county from the FIPS — "TX" for Texas), not a hardcode (P5-M2a/D37)."""
+    home = cfg.get("project", {}).get("state_abbr")
+    if not home:
+        raise ValueError("project.state_abbr is unset (resolve_county sets it from the county "
+                         "FIPS); the out-of-state owner test needs the county's home state")
     mail = df["mail_state"].astype("string").str.strip().str.upper()
     mail_blank = (mail.isna() | mail.eq("")).fillna(True)
-    out_of_state = (~mail_blank) & (mail != "TX")
+    out_of_state = (~mail_blank) & (mail != str(home).strip().upper())
 
     if not cfg["owner"]["date_acq_usable"]:  # D13
         hold_years = pd.Series(0, index=df.index, dtype="int64")
@@ -411,6 +418,7 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
         "valuation": val_meta,
         "roads": {"source": rs["name"], "label": rs["label"], "n_roads": int(len(roads)),
                   "n_major": int(len(major)), "note": rs.get("note")},
+        "crs": {"working": working, "basis": cfg["crs"].get("working_basis")},
     }
     meta_path = io.resolve_path(root, cfg["interim"]["enrich_meta"])
     meta_path.parent.mkdir(parents=True, exist_ok=True)

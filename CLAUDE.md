@@ -43,9 +43,11 @@ next M2 (BYO parcels + per-source `field_map`), then M3 (commercial parcel auto-
   pandas, numpy, rasterio, rasterstats, folium, matplotlib, reportlab, requests,
   pyyaml, typer, pyarrow (GeoParquet cache), and streamlit (the local `ui`
   dashboard, D19). Dev: pytest, ruff.
-- **Working CRS is EPSG:32138 (meters)** for all vector work. Areas/distances are
-  computed there and converted to acres and miles for output. `gis_acres` comes
-  from geometry, never from `legal_acres`.
+- **Working CRS is per-county (meters), TX = EPSG:32138** (D37): `resolve_county`
+  sets `crs.working` from `crs.state_working`/`county_working` or an auto NAD83 UTM
+  zone estimated from the parcel extent; every TX county is pinned to 32138. All
+  vector work is in that CRS; areas/distances convert to acres and miles for output.
+  `gis_acres` comes from geometry, never from `legal_acres`.
 - **All constants live in `config.yaml`** — every threshold, weight, cutoff,
   regex, code list, and raw path/glob. No magic numbers in code.
 - **Sub-score functions are pure** (numbers in, number out; no I/O) so they test
@@ -362,14 +364,39 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   `tl_2024_{fips}_roads.zip`, written into `raw.roads`); `_fetch_roads` dispatches by
   profile; `_fetch_tiger` gained `fips=`/`raw_key`. The TIGER note reaches
   run_summary/PDF/UI only when TIGER is active (Kaufman stdout unchanged); `enrich_meta`
-  gains a `roads` block. **PROPOSED — pending Stan** (config-only, no TX effect): the TIGER
-  frontage set `[S1100,S1200,S1400,S1630,S1640]` (excludes walkways/bike/bridle/private/
-  parking-lot/median), the TIGER major set `[S1100,S1200]` (TIGER has no FM class, so
-  FM-equivalent rural roads score non-major), and accepting the per-county TIGER file's
-  **county-line gap** (TxDOT's bbox pulled roads ~6 mi across the line; TIGER per-county
-  does not). Deferred: a TIGER-roads staleness vintage check, neighbor-county roads. A
+  gains a `roads` block. **APPROVED as-is (Stan, 2026-09-24)** (config-only, no TX effect):
+  the TIGER frontage set `[S1100,S1200,S1400,S1630,S1640]` (excludes walkways/bike/bridle/
+  private/parking-lot/median), the TIGER major set `[S1100,S1200]` (TIGER has no FM class,
+  so FM-equivalent rural roads score non-major — evidenced by the real Van Zandt MTFCC
+  distribution: only 53 of 3342 segments are S1100/S1200), and accepting the per-county
+  TIGER file's **county-line gap** (TxDOT's bbox pulled roads ~6 mi across the line; TIGER
+  per-county does not). Deferred: a TIGER-roads staleness vintage check, neighbor-county roads. A
   real non-TX end-to-end run needs M2 (parcels are TxGIO-only until then). **M2 will also
   need** (found this milestone): `crs.working: 32138` is TX-specific (non-TX needs a
   per-state/UTM projected CRS), `enrich` hardcodes the out-of-state test as `mail != "TX"`,
   the county picker uses `tx_counties.json`, and a failed parcels fetch marks every other
   source "skipped (no parcels bbox)".
+
+### Decisions from Phase 5 — M2a (de-TX config, 2026-09-24)
+
+- **D37** the **working CRS is chosen per county** (was a global `crs.working: 32138`).
+  `resolve_county` sets `crs.working` + `crs.working_basis` by: explicit int `crs.working`
+  > `crs.county_working[fips]` > `crs.state_working[state]` > a **NAD83 UTM zone estimated
+  from the parcel file's extent** (`GeoSeries.estimate_utm_crs`, offline, any US county, no
+  lookup table). **Every TX county is pinned to 32138 via `state_working: {"48": 32138}`**
+  — not a Kaufman-only `county_working` entry, because Van Zandt would otherwise auto-resolve
+  to 26915; this keeps Kaufman byte-identical and Van Zandt unchanged, and TX resolves before
+  any filesystem read. NAD83 (EPSG 269xx), not WGS84 UTM, because the inputs (parcels/TIGER/
+  NFHL) and 32138 are NAD83. An unresolvable CRS (no parcels yet, no CRS on the file) is a
+  **loud `"unresolved: ..."` string, never None** (a None `to_crs` is a silent no-op; the
+  string makes downstream `to_crs` raise). The five CRS sites are unchanged (still read
+  `cfg["crs"]["working"]`); `enrich_meta` records the CRS + basis; `summary` notes it only
+  for an auto/derived CRS (TX/state_working stays silent → Kaufman stdout unchanged). The
+  **out-of-state owner signal** now compares against `project.state_abbr` (set by
+  `resolve_county` from `src/parcels/us_states.json`, "TX" for 48; `owner_signal` raises if
+  unset — no hardcoded "TX"). **PROPOSED — pending Stan**: the auto-UTM default and the
+  all-TX-pinned rule. Config-only; no TX-output effect (regression + four
+  stdout diffs green). M2a does NOT make a non-TX county runnable — that is M2b (BYO parcel
+  source + per-source field_map); a non-TX county still fails at `filter` on missing parcels
+  until then. Still TX-specific after M2a (deferred to M2b/UI slice): the UI county picker
+  (`tx_counties.json`) + `ui.title`, and the StratMap-specific staleness parcels row.

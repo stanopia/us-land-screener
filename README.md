@@ -330,7 +330,7 @@ export** (`parcels outreach`, Phase 4 M1). Remaining roadmap:
   warnings, `run --refetch` + a generated auto-refresh schedule (keyed off `parcels
   freshness`), and `uv tool`/pipx packaging. Owner outreach beyond the public-roll
   mailing list (e.g. skip tracing) is intentionally **out of scope**.
-- **Beyond TX (Phase 5, in progress)** — M1 done: a `roads.source` seam uses national
-  Census TIGER/Line roads outside Texas (TX stays on TxDOT, byte-identical). Next: M2
-  bring-your-own parcels + per-source `field_map` (and moving TX-specific residue like
-  the working CRS and the out-of-state test to config); M3 a commercial parcel adapter.
+- **Beyond TX (Phase 5, in progress)** — M1 (national TIGER roads) and M2a (per-county
+  working CRS via auto-UTM + home-state owner signal) done; TX stays byte-identical. Next:
+  M2b bring-your-own parcels + per-source `field_map` (makes a non-TX county runnable);
+  then M3 a commercial parcel adapter, and a UI slice (non-TX county picker).

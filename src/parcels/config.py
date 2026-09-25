@@ -13,10 +13,13 @@ import json
 import os
 import shutil
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 
 import yaml
+
+from . import io  # io imports no parcels modules; keep it that way or this cycles
 
 ROOT_ENV = "PARCELS_ROOT"      # writable workspace root (data/ + out/ resolve against it)
 CONFIG_ENV = "PARCELS_CONFIG"  # explicit config.yaml path
@@ -182,6 +185,66 @@ def validate_roads(cfg: dict) -> None:
             raise ValueError(f"roads.sources.{name}.fetch_key {sp['fetch_key']!r} has no fetch.{sp['fetch_key']} block")
 
 
+@lru_cache(maxsize=1)
+def load_state_abbrs() -> dict[str, str]:
+    """state FIPS (2-digit) -> USPS abbreviation, from the packaged us_states.json."""
+    return json.loads((_PKG_DIR / "us_states.json").read_text())
+
+
+def validate_crs(cfg: dict) -> None:
+    """Load-time guardrail (D37) for the per-county working-CRS rule. Skipped when
+    `crs` is absent (minimal test configs)."""
+    crs = cfg.get("crs")
+    if not crs:
+        return
+    working = crs.get("working")
+    if working != "auto" and not isinstance(working, int):
+        raise ValueError(f"crs.working must be an int EPSG or 'auto', got {working!r}")
+    for key in ("state_working", "county_working"):
+        m = crs.get(key)
+        if m is not None and (not isinstance(m, dict)
+                              or not all(isinstance(v, int) for v in m.values())):
+            raise ValueError(f"crs.{key} must map FIPS strings to int EPSG codes")
+    if working == "auto" and not isinstance(crs.get("utm_datum"), str):
+        raise ValueError("crs.working is 'auto' but crs.utm_datum (e.g. NAD83) is unset")
+
+
+def resolve_working_crs(cfg: dict, fips: str, root: Path | None) -> tuple[int | str, str]:
+    """Pick the working CRS for a county (D37). Order: explicit int crs.working >
+    crs.county_working[fips] > crs.state_working[state] > a NAD83 UTM zone estimated
+    from the parcel file's extent. Never raises: an unresolvable CRS is returned as a
+    loud "unresolved: ..." string (which downstream to_crs() rejects) so nothing
+    silently proceeds in the wrong projection. Returns (crs, basis)."""
+    crs = cfg["crs"]
+    working = crs.get("working")
+    if isinstance(working, int):
+        return working, "config crs.working"
+    cw = (crs.get("county_working") or {}).get(fips)
+    if isinstance(cw, int):
+        return cw, "crs.county_working"
+    sw = (crs.get("state_working") or {}).get(fips[:2])
+    if isinstance(sw, int):
+        return sw, "crs.state_working"
+    if root is None:
+        return "unresolved: no workspace root", "unresolved"
+    raw = cfg.get("raw", {}).get("parcels")
+    if not raw:
+        return "unresolved: no raw.parcels configured", "unresolved"
+    try:
+        cands = io.discover(io.resolve_path(root, raw["dir"]), raw.get("glob", "*"))
+        ref, _ = io.select_vector("parcels", cands, raw.get("layer"))
+        info = io.inspect_vector("parcels", ref)
+        if info.crs is None:
+            return "unresolved: parcels have no CRS", "unresolved"
+        import geopandas as gpd
+        from shapely.geometry import box
+        est = gpd.GeoSeries([box(*info.total_bounds)], crs=info.crs).estimate_utm_crs(
+            datum_name=crs["utm_datum"])
+        return est.to_epsg(), f"utm_auto: {est.name} from the parcel extent"
+    except Exception as e:  # noqa: BLE001 — best-effort; a sentinel is loud enough downstream
+        return f"unresolved: cannot read parcels ({str(e)[:120]})", "unresolved"
+
+
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
     """Return the parsed configuration as a plain dict (with {fips} placeholders)."""
     cfg_path = Path(path) if path is not None else find_config()
@@ -189,6 +252,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         cfg = yaml.safe_load(handle)
     validate_scoring(cfg)
     validate_roads(cfg)
+    validate_crs(cfg)
     return cfg
 
 
@@ -237,4 +301,7 @@ def resolve_county(
     proj["state_fips"] = fips[:2]
     proj["county_fips_3"] = fips[2:]
     proj["county_name"] = _county_name(cfg, fips, root)
+    proj["state_abbr"] = load_state_abbrs().get(fips[:2])   # None if unknown (P5-M2a)
+    if "crs" in out:  # per-county working CRS (D37); TX hits state_working before any disk read
+        out["crs"]["working"], out["crs"]["working_basis"] = resolve_working_crs(out, fips, root)
     return out, fips

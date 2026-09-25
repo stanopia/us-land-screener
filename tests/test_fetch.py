@@ -36,6 +36,7 @@ def test_resolve_county_expands_paths_and_codes():
     assert out["project"]["state_fips"] == "48"
     assert out["project"]["county_fips_3"] == "467"
     assert out["project"]["county_name"] == "County 48467"  # unknown -> fallback
+    assert out["project"]["state_abbr"] == "TX"  # P5-M2a (this _cfg has no crs block -> CRS skipped)
 
 
 def test_resolve_county_defaults_and_name_map():

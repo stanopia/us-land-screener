@@ -78,6 +78,14 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     if rd.get("note"):
         notes.append(f"roads: {rd['note']}")
 
+    # working CRS (P5-M2a): note only a per-county-derived CRS (auto UTM or a county
+    # override); TX/state_working and an explicit int print nothing (Kaufman unchanged).
+    cm = meta.get("crs") or {}
+    basis = cm.get("basis") or ""
+    if basis.startswith("utm_auto") or basis == "crs.county_working":
+        notes.append(f"working CRS: EPSG:{cm['working']} ({basis}); acres/distances are "
+                     "computed in this projection (D37).")
+
     # data-staleness (P4-M2): advisory only; None if cfg has no `staleness` block.
     # staleness.report never raises (this runs in the PDF path too).
     freshness = staleness.report(cfg, root, today=today, tax_year=tax_year)

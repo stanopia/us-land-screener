@@ -17,10 +17,23 @@ project:
   county_fips: "48257"      # set at runtime by resolve_county (do not rely on this)
   state_fips: "48"          # set at runtime (fips[:2])
   county_fips_3: "257"      # set at runtime (fips[2:])
+  state_abbr: TX            # set at runtime from src/parcels/us_states.json (P5-M2a)
 
 crs:
-  working: 32138            # EPSG:32138 (NAD83 / Texas North Central, meters) — all vector work
-  wgs84: 4326               # EPSG:4326 for lat/lon output
+  # P5-M2a (D37): the working CRS is chosen per county. `working: auto` =
+  # county_working[fips] > state_working[state_fips] > a NAD83 UTM zone estimated
+  # from the parcel file's extent (any US county, no lookup table, meters). EVERY
+  # Texas county is pinned to EPSG:32138 via state_working — the Phase 1 status quo
+  # (Kaufman byte-identical; Van Zandt too, which otherwise auto-resolves to 26915).
+  # Do NOT narrow this to a Kaufman-only county_working entry: that would silently
+  # re-project every other TX county. An explicit int here applies to all counties
+  # (the pre-M2a behavior). resolve_county records the choice in crs.working_basis;
+  # an unresolvable CRS becomes a loud "unresolved: ..." string, never None.
+  working: auto
+  state_working: {"48": 32138}   # quote the key: YAML reads a bare 48 as an int
+  county_working: {}             # per-county override, e.g. {"48215": 32141} (Hidalgo -> Texas South)
+  utm_datum: NAD83               # datum for the auto UTM rule (EPSG 269xx; inputs + 32138 are NAD83)
+  wgs84: 4326                    # EPSG:4326 for lat/lon output
 
 # --- raw sources (READ-ONLY). See data/raw/PROVENANCE.md for how each was
 # obtained (three are REST extracts clipped to the county bbox + 6 mi). ------

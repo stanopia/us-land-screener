@@ -125,3 +125,22 @@ def test_summary_includes_staleness_block(tmp_path, scoring_cfg):
     assert s["staleness"]["as_of"] == "2026-09-23"
     assert s["staleness"]["counts"]["stale"] == 1              # parcels vintage 20mo > 18
     assert "data freshness" in summary.format_summary(s)
+
+
+def test_summary_crs_note_only_for_derived_crs(tmp_path, scoring_cfg):
+    (tmp_path / "funnel.json").write_text(json.dumps([{"stage": "total", "remaining": 3, "removed": 0}]))
+    io.write_geoparquet(_scored_gdf(), tmp_path / "scored.parquet")
+    cfg = {"project": {"county_name": "OK County"}, "acs": {"cache_dir": "."},
+           "interim": {"funnel": "funnel.json", "scored": "scored.parquet",
+                       "enrich_meta": "enrich_meta.json"},
+           "output": {"run_summary": "run_summary.json"}}
+    # an auto-UTM (derived) CRS -> a note
+    (tmp_path / "enrich_meta.json").write_text(json.dumps(
+        {"crs": {"working": 26914, "basis": "utm_auto: NAD83 / UTM zone 14N from the parcel extent"}}))
+    _, s = summary.run_summary(cfg, tmp_path)
+    assert any("working CRS: EPSG:26914" in n for n in s["notes"])
+    # a state_working (TX) CRS -> silent (Kaufman unchanged)
+    (tmp_path / "enrich_meta.json").write_text(json.dumps(
+        {"crs": {"working": 32138, "basis": "crs.state_working"}}))
+    _, s2 = summary.run_summary(cfg, tmp_path)
+    assert not any("working CRS" in n for n in s2["notes"])
