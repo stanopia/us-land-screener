@@ -6,11 +6,15 @@ network — a purity test asserts ui_model never imports streamlit.
 from __future__ import annotations
 
 import json
+import re
+from datetime import date
 from pathlib import Path
+from urllib.parse import unquote
 
 import pandas as pd
+import pytest
 
-from parcels import ui_model
+from parcels import staleness, ui_model
 from parcels.config import find_config, load_config
 from parcels.export_csv import CSV_COLUMNS
 
@@ -240,3 +244,100 @@ def test_load_dashboard_live_staleness(tmp_path):
     dash = ui_model.load_dashboard(cfg, tmp_path, today=date(2026, 9, 23))
     assert dash.staleness["as_of"] == "2026-09-23"
     assert dash.staleness["counts"]["stale"] == 1  # parcels vintage 20mo > 18
+
+
+# --- freshness banner / CAD links (P5-UI2) ---------------------------------
+
+
+def test_clean_freshness_warnings_drops_cli_hints():
+    block = {"warnings": [
+        "parcels: vintage 2025 is 20 months old (limit 18) — update `fetch.parcels.vintage`, "
+        "then `parcels fetch --county 48257 --force`",
+        "canopy: config fetch.canopy.year missing",  # 'unknown' warning: no separator
+        "parcels: data tax_year 2025 differs from configured vintage 2024 — update `fetch...`",
+    ]}
+    got = ui_model.clean_freshness_warnings(block)
+    assert got == [
+        "parcels: vintage 2025 is 20 months old (limit 18)",
+        "canopy: config fetch.canopy.year missing",
+        "parcels: data tax_year 2025 differs from configured vintage 2024",
+    ]
+    assert ui_model.clean_freshness_warnings({"warnings": []}) == []
+    assert ui_model.clean_freshness_warnings({}) == []
+    assert not any("`" in w or "parcels fetch" in w for w in got)
+
+
+def test_clean_freshness_warnings_matches_real_assess_format():
+    # ties the helper to staleness.assess's actual "<human> — <hint>" separator
+    block = staleness.assess(
+        [staleness.SourceInput("parcels", date(2025, 1, 1), "2025", "config", None,
+                               date(2026, 9, 1), "manifest", None)],
+        {"download_max_age_days": 180, "sources": {"parcels": {"max_vintage_age_months": 18}}},
+        date(2026, 9, 23), "48257")
+    raw = block["warnings"]
+    assert len(raw) == 1 and " — " in raw[0] and "parcels fetch" in raw[0]
+    assert ui_model.clean_freshness_warnings(block) == [
+        "parcels: vintage 2025 is 20 months old (limit 18)"]
+
+
+_CAD_TEMPLATES = {"48257": "https://esearch.kaufman-cad.org/Property/View/{prop_id}"}
+_CAD_FALLBACK = "https://www.google.com/search?q={county}+appraisal+district+property+{prop_id}"
+
+
+def test_cad_url_template_then_fallback_and_display_regex():
+    kauf = ui_model.cad_url("1000000002", "48257", "Kaufman County, TX", _CAD_TEMPLATES, _CAD_FALLBACK)
+    assert kauf == "https://esearch.kaufman-cad.org/Property/View/1000000002#1000000002"
+    assert re.search(ui_model.CAD_LINK_DISPLAY_TEXT, kauf).group(1) == "1000000002"
+
+    # a county with no template uses the fallback, county URL-encoded
+    ok = ui_model.cad_url("R12", "40109", "Oklahoma County, OK", _CAD_TEMPLATES, _CAD_FALLBACK)
+    assert "Oklahoma+County%2C+OK" in ok and ok.endswith("property+R12#R12")
+
+    # an id with a space and a '+' round-trips through the fragment like the frontend
+    weird = ui_model.cad_url("AB 12+3", "48257", "", _CAD_TEMPLATES, _CAD_FALLBACK)
+    grp = re.search(ui_model.CAD_LINK_DISPLAY_TEXT, weird).group(1)
+    assert "AB%2012%2B3" in weird and grp == "AB%2012%2B3"
+    assert unquote(grp) == "AB 12+3"
+
+    for blank in (None, "", float("nan")):
+        assert ui_model.cad_url(blank, "48257", "X", _CAD_TEMPLATES, _CAD_FALLBACK) is None
+    assert ui_model.cad_url("9", "48257", "X", None, _CAD_FALLBACK).endswith("property+9#9")
+
+
+def test_cad_url_rejects_bad_templates():
+    with pytest.raises(ValueError):
+        ui_model.cad_url("9", "48257", "X", {"48257": "https://cad/View"}, None)  # no {prop_id}
+    with pytest.raises(ValueError):
+        ui_model.cad_url("9", "48257", "X", {"48257": "https://cad/View/{prop_id}#x"}, None)  # '#'
+    with pytest.raises(ValueError):
+        ui_model.cad_url("9", "48257", "X", {"48257": "https://cad/{fips}/{prop_id}"}, None)  # bad key
+    with pytest.raises(ValueError):
+        ui_model.cad_url("9", "99999", "X", None, None)  # no template AND no fallback
+
+
+def test_with_cad_links_only_touches_prop_id():
+    df = _small_df()
+    out = ui_model.with_cad_links(df, "48257", "Kaufman County, TX", _CAD_TEMPLATES, _CAD_FALLBACK)
+    pd.testing.assert_frame_equal(out.drop(columns="prop_id"), df.drop(columns="prop_id"))
+    assert list(out["prop_id"]) == [
+        "https://esearch.kaufman-cad.org/Property/View/1#1",
+        "https://esearch.kaufman-cad.org/Property/View/2#2",
+        "https://esearch.kaufman-cad.org/Property/View/3#3"]
+    assert list(df["prop_id"]) == ["1", "2", "3"]  # input untouched
+    no_pid = df.drop(columns="prop_id")
+    pd.testing.assert_frame_equal(
+        ui_model.with_cad_links(no_pid, "48257", "X", _CAD_TEMPLATES, _CAD_FALLBACK), no_pid)
+
+
+def test_shipped_ui_config_links_glossary_and_columns():
+    ui = load_config(find_config())["ui"]
+    for k, v in ui["cad_url_templates"].items():
+        assert isinstance(k, str) and k.isdigit() and len(k) == 5  # unquoted-int tripwire
+        assert "{prop_id}" in v and "#" not in v
+    assert "{prop_id}" in ui["cad_url_fallback"] and "{county}" in ui["cad_url_fallback"]
+    assert "no_comps" in ui["flag_glossary"]
+    # table/search columns are real CSV columns, no dups (don't pin the exact set — a tunable)
+    for key in ("table_columns", "search_columns"):
+        cols = ui[key]
+        assert len(cols) == len(set(cols))
+        assert set(cols) <= set(CSV_COLUMNS), f"{key} not a subset of CSV_COLUMNS"

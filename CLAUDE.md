@@ -435,3 +435,18 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   — Kaufman caption unchanged; a BYO file shows its label). UI-only (no scoring/output change;
   ui_model stays streamlit-free). No national county list yet: a non-TX county appears in the
   picker only once its data is on disk, and by real name only after its first fetch.
+- **Dashboard polish (P5-UI2, 2026-09-25)**: five UI-only cleanups, no scoring/output change
+  (Kaufman byte-identical; `run`/`check-data`/`freshness` stdout unchanged — regression + two
+  stdout diffs green). (1) the ~9 stacked caveat/note banners collapse into one closed
+  `st.expander("Caveats & notes (N flags · M notes)")`. (2) `no_comps` added to
+  `ui.flag_glossary` (D26/D28), so no flag shows the dev placeholder. (3) the freshness banner
+  drops the CLI fix hints via a pure `ui_model.clean_freshness_warnings` (splits off the
+  ` — <hint>` tail) — **`staleness.py` is untouched** because its warning strings feed the
+  `freshness`/`run` stdout proof. (4) `ui.table_columns` trimmed 38 → 19 decision columns (the
+  full set stays in the exported CSV). (5) the top-50 `prop_id` links to the County Appraisal
+  District record: config `ui.cad_url_templates` (FIPS → template with `{prop_id}`/`{county}`;
+  quote the FIPS key) + `ui.cad_url_fallback` (web search). `ui_model.cad_url`/`with_cad_links`
+  build the URL in the display layer only (CSV unchanged) and append a `#<prop_id>` fragment so
+  the Streamlit `LinkColumn` (`CAD_LINK_DISPLAY_TEXT = "#([^#]*)$"`, no escapes) shows the id
+  while linking to the record; the transform runs after filter/search. Kaufman verified live:
+  esearch.kaufman-cad.org/Property/View/<PROP_ID> → HTTP 200, prop_id == CAD Property ID.

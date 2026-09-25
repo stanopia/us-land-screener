@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 import pandas as pd
 
@@ -226,6 +227,75 @@ def table_view(df: pd.DataFrame, columns: list[str]) -> tuple[pd.DataFrame, list
     present = [c for c in columns if c in df.columns]
     missing = [c for c in columns if c not in df.columns]
     return df[present], missing
+
+
+# --- freshness banner / CAD links ------------------------------------------
+
+_HINT_SEP = " — "  # staleness.assess joins "<source>: <human> — <fix hint>" with this
+
+
+def clean_freshness_warnings(block: dict) -> list[str]:
+    """The UI-only view of the staleness `warnings`: the human message without the
+    trailing CLI fix hint. The SAME warning strings feed `parcels freshness`/`run`
+    stdout (a byte-identical proof), so the hint is stripped HERE, never in
+    staleness.py. "unknown" warnings carry no separator and pass through unchanged."""
+    out: list[str] = []
+    for w in block.get("warnings", []):
+        head = w.partition(_HINT_SEP)[0].rstrip()
+        if head:
+            out.append(head)
+    return out
+
+
+# Streamlit LinkColumn display_text regex. In streamlit 1.64 a display_text string is
+# treated as a regex ONLY when it contains parentheses, and is compiled with the `u`
+# flag — so it must contain NO escapes. Keep it EXACTLY `#([^#]*)$`: it captures the
+# `#<prop_id>` fragment that cad_url appends, so the cell shows the id while the link
+# opens the record (the frontend URL-decodes the captured group).
+CAD_LINK_DISPLAY_TEXT = r"#([^#]*)$"
+
+
+def cad_url(prop_id, fips: str, county: str,
+            templates: dict | None, fallback: str | None) -> str | None:
+    """Build one parcel's County Appraisal District record URL (pure; UI only).
+
+    Picks `templates[fips]` else `fallback`, formats {prop_id} (URL-encoded) and
+    {county} (URL-encoded), then appends `#<prop_id>` so the table cell can display
+    the id via CAD_LINK_DISPLAY_TEXT. Returns None for a blank/NA prop_id; raises
+    ValueError on a malformed template (no {prop_id}, a stray '#', or no source)."""
+    if pd.isna(prop_id):
+        return None
+    pid_raw = str(prop_id).strip()
+    if not pid_raw:
+        return None
+    template = (templates or {}).get(fips) or fallback
+    if not template:
+        raise ValueError(
+            f"no ui.cad_url_templates entry for {fips} and no ui.cad_url_fallback")
+    if "{prop_id}" not in template:
+        raise ValueError(f"CAD URL template for {fips} has no {{prop_id}}: {template!r}")
+    if "#" in template:
+        raise ValueError(
+            f"CAD URL template for {fips} must not contain '#' (reserved for the id "
+            f"fragment): {template!r}")
+    pid = quote(pid_raw, safe="")  # quote, not quote_plus: '+' -> %2B, decodes back to '+'
+    try:
+        url = template.format(prop_id=pid, county=quote_plus(county or ""))
+    except (KeyError, IndexError) as e:
+        raise ValueError(
+            f"unknown placeholder in CAD URL template for {fips}: {template!r}") from e
+    return f"{url}#{pid}"
+
+
+def with_cad_links(df: pd.DataFrame, fips: str, county: str,
+                   templates: dict | None, fallback: str | None) -> pd.DataFrame:
+    """A copy of `df` with prop_id replaced by its CAD record URL (display only; the
+    input is never mutated). A frame with no prop_id column is returned unchanged.
+    Call AFTER filtering/search, which run on the real prop_id values."""
+    if "prop_id" not in df.columns:
+        return df
+    return df.assign(prop_id=df["prop_id"].map(
+        lambda p: cad_url(p, fips, county, templates, fallback)))
 
 
 # --- the whole dashboard ----------------------------------------------------

@@ -125,7 +125,8 @@ def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
 def _column_config() -> dict:
     """Display formatting for the top-50 table (cosmetic only — no domain values):
     money columns as whole dollars, scores/distances/acres to a sensible precision,
-    and the Google-Maps link as an 'Open' button."""
+    the Google-Maps link as an 'Open' button, and prop_id as a link to the county
+    appraisal district record (the cell shows the id via the fragment regex)."""
     money = ["mkt_value", "value_per_acre", "offer_low", "offer_high", "comp_median_vpa"]
     two = ["score", "s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
            "s_wetlands", "s_soils", "s_canopy", "s_value", "gis_acres", "polsby_popper",
@@ -133,6 +134,10 @@ def _column_config() -> dict:
            "soil_septic_rating", "soil_dwelling_rating", "soil_rating", "value_ratio"]
     one = ["mean_slope_pct", "pct_floodplain", "tract_growth_pct", "pct_wetland", "pct_canopy"]
     cfg: dict = {"maps_url": st.column_config.LinkColumn("Map", display_text="Open"),
+                 "prop_id": st.column_config.LinkColumn(
+                     "prop_id", display_text=ui_model.CAD_LINK_DISPLAY_TEXT,
+                     help="Opens the county appraisal district record (a web search "
+                          "when no CAD template is configured for this county)"),
                  "comp_n": st.column_config.NumberColumn("comp_n", format="%d")}
     for c in money:
         cfg[c] = st.column_config.NumberColumn(c, format="$%d")
@@ -180,7 +185,7 @@ def _show_results(cfg: dict, root: Path) -> None:
             st.warning(
                 f"**Data freshness** (as of {fresh['as_of']}): {c['stale']} stale, "
                 f"{c['unknown']} unknown source(s).\n\n"
-                + "\n".join(f"- {w}" for w in fresh["warnings"])
+                + "\n".join(f"- {w}" for w in ui_model.clean_freshness_warnings(fresh))
             )
         else:
             st.caption(f"Data freshness (as of {fresh['as_of']}): all assessed sources within policy.")
@@ -214,10 +219,13 @@ def _show_results(cfg: dict, root: Path) -> None:
         },
     )
 
-    for cav in dash.caveats:
-        st.warning(f"**{cav.flag}** — {cav.count} of {cav.total} top rows: {cav.text}")
-    for note in dash.notes:
-        st.info(note)
+    if dash.caveats or dash.notes:
+        label = f"Caveats & notes ({len(dash.caveats)} flags · {len(dash.notes)} notes)"
+        with st.expander(label, expanded=False):
+            for cav in dash.caveats:
+                st.warning(f"**{cav.flag}** — {cav.count} of {cav.total} top rows: {cav.text}")
+            for note in dash.notes:
+                st.info(note)
 
     st.subheader("Map")
     paths = ui_model.output_paths(cfg, root)
@@ -250,6 +258,9 @@ def _show_results(cfg: dict, root: Path) -> None:
         query=query, search_columns=cfg["ui"]["search_columns"],
     )
     view, missing = ui_model.table_view(filtered, cfg["ui"]["table_columns"])
+    view = ui_model.with_cad_links(
+        view, dash.fips, dash.county,
+        cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"])
     st.caption(f"{len(view)} of {len(df)} rows")
     if missing:
         st.caption("columns not present in this county's data: " + ", ".join(missing))

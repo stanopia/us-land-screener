@@ -93,8 +93,11 @@ uv run parcels ui             # launch the local dashboard (Streamlit)
 county from the dropdown (all 254), click **Run screener** (it fetches the data
 first if that county isn't downloaded yet, then runs the pipeline with per-stage
 progress), and read the results — funnel with grade counts, the interactive map,
-a sortable/filterable top-50 table, data caveats (the same flags the CSV carries),
-and **Download** buttons for the CSV and PDF. It's a thin shell over the same
+a sortable/filterable decision-focused top-50 table whose **`prop_id` links to the
+county appraisal district record** (Kaufman → esearch.kaufman-cad.org; other counties
+fall back to a web search until a template is added under `ui.cad_url_templates`),
+data caveats in a collapsible panel (the same flags the CSV carries; the CSV keeps the
+full column set), and **Download** buttons for the CSV and PDF. It's a thin shell over the same
 pipeline the CLI runs (D19), so Kaufman stays byte-identical and no scoring changes.
 
 **Double-click launch (macOS).** Double-click `Launch Parcels Screener.command`.
