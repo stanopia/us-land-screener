@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-from . import io, summary  # noqa: E402
+from . import io, parcel_source, summary  # noqa: E402
 from . import roads as roads_mod  # noqa: E402
 
 M_PER_MILE = 1609.344
@@ -48,6 +48,16 @@ def select_pdf_parcel(scored, cfg):
     return cand.sort_values("rank", kind="stable").iloc[0]
 
 
+def _source_vintage(cfg: dict) -> dict:
+    """The parcel source's vintage + label for the footer (D38): StratMap -> its
+    fetch.parcels.vintage + "StratMap"; a BYO file -> (None, None) so only the data's
+    tax year prints."""
+    sp = parcel_source.spec(cfg)
+    fk = sp.get("fetch")
+    sv = cfg["fetch"][fk].get("vintage") if fk else sp.get("vintage")
+    return {"source_vintage": sv, "source_label": sp.get("vintage_label")}
+
+
 def pdf_content(row: Mapping, cfg: dict) -> dict:
     """Pure: the page's key facts for a parcel row. offers use the SPEC's round()."""
     mkt = float(row["mkt_value"])
@@ -66,7 +76,7 @@ def pdf_content(row: Mapping, cfg: dict) -> dict:
         "grade": str(row["grade"]),
         "score": float(row["score"]),
         "vintage": int(row["tax_year"]),
-        "stratmap_vintage": cfg.get("fetch", {}).get("parcels", {}).get("vintage"),
+        **_source_vintage(cfg),
         "disclaimer": (
             "Illustrative offer at 30-40% of appraised market value. Not an appraisal "
             "or an offer to purchase; excludes comparable-sales (comps) analysis -- the "
@@ -224,9 +234,9 @@ def _draw_footer(ax, content, notes) -> None:
     # P4-M2 parametrizes the previously-hardcoded "(StratMap 2025)"; the data-freshness
     # summary lives in run_summary.json / `parcels freshness` / the dashboard, NOT here
     # — the footer is already tight (see the P4-M2 report's note on footer overflow).
-    sv = content.get("stratmap_vintage")
+    sv, label = content.get("source_vintage"), content.get("source_label")
     vintage_line = f"Data vintage: tax year {content['vintage']}"
-    vintage_line += f" (StratMap {sv})." if sv else "."
+    vintage_line += f" ({label} {sv})." if (sv and label) else "."
     small = [vintage_line]
     small += ["Note: " + n for n in notes]
     wrapped = "\n".join("\n".join(textwrap.wrap(s, width=115)) for s in small)

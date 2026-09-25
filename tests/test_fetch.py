@@ -302,6 +302,48 @@ def test_source_steps_roads_dispatch(tmp_path, monkeypatch):
     assert rec == {"kind": "tiger", "key": "tiger_roads", "raw_key": "roads"}
 
 
+def _byo_cfg():
+    return {"parcels": {"source": "file", "default_source": "file",
+                        "sources": {"file": {"label": "BYO file", "fetch": None, "field_map": "file"}}},
+            "raw": {"parcels": {"dir": "data/raw/40109/parcels", "glob": ["*.shp"]}}}
+
+
+def test_fetch_parcels_byo_file_no_network(tmp_path, monkeypatch):
+    from shapely.geometry import box
+    monkeypatch.setattr(fetch, "_download",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("network")))
+    d = tmp_path / "data/raw/40109/parcels"
+    d.mkdir(parents=True)
+    gpd.GeoDataFrame({"PIN": ["1"]}, geometry=[box(0, 0, 1, 1)], crs=4326).to_file(d / "p.shp")
+    n, detail = fetch._fetch_parcels(None, _byo_cfg(), tmp_path, "40109", 5, False)
+    assert n == 1 and "user-supplied" in detail
+
+
+def test_fetch_parcels_byo_missing_file_raises(tmp_path):
+    (tmp_path / "data/raw/40109/parcels").mkdir(parents=True)
+    with pytest.raises(RuntimeError, match="drop"):
+        fetch._fetch_parcels(None, _byo_cfg(), tmp_path, "40109", 5, False)
+
+
+def test_run_fetch_byo_parcels_does_not_skip_cascade(tmp_path, monkeypatch):
+    from shapely.geometry import box
+    monkeypatch.setattr(fetch, "_session", lambda c: object())
+    monkeypatch.setattr(fetch, "_county_name", lambda *a, **k: "Test County, OK")
+    monkeypatch.setattr(fetch, "_bbox_from_parcels", lambda c, r: ((0, 0, 1, 1), 100))
+    called: list = []
+    monkeypatch.setattr(fetch, "_source_steps",
+                        lambda *a, **k: {n: (lambda b, n=n: called.append(n) or (1, n))
+                                         for n in fetch._FULL_ORDER})
+    cfg = {**_byo_cfg(), "fetch": {"timeout_s": 5},
+           "interim": {"manifest": "data/raw/40109/manifest.json", "dir": "data/interim/40109"}}
+    d = tmp_path / "data/raw/40109/parcels"
+    d.mkdir(parents=True)
+    gpd.GeoDataFrame({"PIN": ["1"]}, geometry=[box(0, 0, 1, 1)], crs=4326).to_file(d / "p.shp")
+    stats = fetch.run_fetch(cfg, tmp_path, "40109")
+    assert any(s["name"] == "parcels" and s["status"] == "ok" for s in stats["sources"])
+    assert set(called) == set(fetch._FULL_ORDER)   # cascade proceeded from the file's bbox
+
+
 def test_fetch_tiger_roads_per_county_zip(tmp_path, monkeypatch):
     import shutil
     import zipfile

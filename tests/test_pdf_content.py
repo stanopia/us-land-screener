@@ -44,7 +44,7 @@ def test_offers_match_spec_rounding(scoring_cfg):
 def test_vintage_and_disclaimer(scoring_cfg):
     c = export_pdf.pdf_content(_scored(False).iloc[0], scoring_cfg)
     assert c["vintage"] == 2025  # the row's tax_year, not a hardcode
-    assert c["stratmap_vintage"] == 2025  # from config fetch.parcels.vintage (P4-M2)
+    assert c["source_vintage"] == 2025 and c["source_label"] == "StratMap"  # P5-M2b (was stratmap_vintage)
     dl = c["disclaimer"].lower()
     assert "illustrative" in dl
     assert "comps" in dl or "comparable" in dl

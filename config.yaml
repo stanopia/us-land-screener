@@ -38,11 +38,11 @@ crs:
 # --- raw sources (READ-ONLY). See data/raw/PROVENANCE.md for how each was
 # obtained (three are REST extracts clipped to the county bbox + 6 mi). ------
 raw:
-  parcels:                  # StratMap 2025 Land Parcels (Kaufman) — file geodatabase
+  parcels:                  # StratMap (TX) or a user-supplied file (D38); see the parcels: block
     kind: vector
     dir: data/raw/{fips}/parcels
-    glob: ["*.gdb", "*.shp"]
-    layer: null             # single layer; null = use the only layer
+    glob: ["*.gdb", "*.shp", "*.gpkg", "*.geojson"]
+    layer: null             # single layer; null = the only layer (a multi-layer .gdb/.gpkg needs this set)
     encoding: null          # DBF/GDB text encoding override, if needed
   nfhl:                     # FEMA NFHL flood hazard zones (S_Fld_Haz_Ar)
     kind: vector
@@ -111,11 +111,14 @@ output:
   run_summary: out/{fips}/run_summary.json
   csv_decimals: 2           # sub-scores + total written to 2 decimals
 
-# --- field mapping: DATA MODEL name -> actual StratMap column name ----------
-# Authored in M1 from `profile` evidence (StratMap 2025 GDB, 94,680 parcels).
-# Keys are DATA MODEL names; values are the exact source columns. Never guess.
+# --- field mapping: DATA MODEL name -> source column, per parcel source ------
+# Keyed by parcel source (see the `parcels:` block). A value is a source column
+# name (str), null (the file has no such column -> blank in outputs; allowed only
+# for fields NOT in parcels.required_fields), or {value: X} (a constant, e.g.
+# tax_year for a file with no vintage column). Never guessed — author field_map.<source>
+# from `parcels profile --county <fips>`. Key ORDER is the byte-identical read contract.
 field_map:
-  parcels:
+  stratmap:                     # TxGIO StratMap 2025 GDB (94,680 parcels; authored in M1)
     prop_id: Prop_ID
     geo_id: GEO_ID
     owner_name: OWNER_NAME
@@ -133,6 +136,24 @@ field_map:
     legal_acres: LEGAL_AREA     # LGL_AREA_U == "Acres" on all rows
     date_acq: DATE_ACQ          # int32 YYYYMMDD, but CONSTANT 20250101 — see M1 report (D13)
     tax_year: TAX_YEAR          # 2025 on all rows (dataset vintage)
+  file:                         # bring-your-own template (P5-M2b): fill from `profile`, then run
+    prop_id: null               # REQUIRED — map your parcel id column
+    geo_id: null
+    owner_name: null            # REQUIRED — the mailing/owner name column
+    mail_city: null
+    mail_state: null            # null -> no_mail_state flag (D7)
+    mail_addr: null
+    mail_line1: null
+    mail_line2: null
+    mail_zip: null
+    situs: null
+    stat_land_use: null         # null -> the imp_value==0 vacant/ag fallback (D14); also edit filters.use_codes
+    mkt_value: null             # REQUIRED — appraised market value
+    land_value: null
+    imp_value: null             # REQUIRED — improvement value (for the vacant/ag test)
+    legal_acres: null
+    date_acq: null
+    tax_year: null              # REQUIRED — map a column, or a constant, e.g. {value: 2024}
 
 # --- check-data + profile behavior ----------------------------------------
 check_data:
@@ -327,6 +348,35 @@ roads:
       name_field: FULLNAME
       # printed in run_summary notes / the PDF footer only when this source is active
       note: "road network is Census TIGER/Line 2024 (per-county): major = MTFCC S1100/S1200; frontage counts vehicular public roads only; roads across the county line are not included (D36)."
+
+# --- parcel source (P5-M2b, D38) -------------------------------------------
+# Which parcel dataset the pipeline reads, mirroring the roads seam. `source: auto`
+# picks by project.state_fips: state_sources else default_source. TX uses TxGIO
+# StratMap (auto-fetched); elsewhere you bring your own file (drop a .gdb/.shp/.gpkg/
+# .geojson into data/raw/<fips>/parcels/ and map its columns in field_map.<source>).
+# A commercial auto-fetch adapter (Regrid/ATTOM) drops into this seam later (M3).
+parcels:
+  source: auto                  # auto | stratmap | file
+  state_sources: {"48": stratmap}
+  default_source: file          # outside TX: bring your own parcel file
+  # DATA MODEL fields every field_map.<source> must list (order = the read contract).
+  fields: [prop_id, geo_id, owner_name, mail_city, mail_state, mail_addr, mail_line1,
+           mail_line2, mail_zip, situs, stat_land_use, mkt_value, land_value, imp_value,
+           legal_acres, date_acq, tax_year]
+  required_fields: [prop_id, owner_name, mkt_value, imp_value, tax_year]
+  numeric_fields: [mkt_value, land_value, imp_value, legal_acres, tax_year]  # checked, never coerced
+  sources:
+    stratmap:
+      label: TxGIO StratMap Land Parcels
+      fetch: parcels            # -> fetch.parcels (per-county zip); its `vintage` labels the PDF
+      field_map: stratmap
+      vintage_label: StratMap
+    file:
+      label: user-supplied parcel file (bring your own)
+      fetch: null               # never downloaded: drop a file into raw.parcels.dir
+      field_map: file
+      vintage_label: null       # unknown -> the PDF prints the data's tax_year only
+      note: "parcels are a user-supplied file mapped by field_map.file; fields mapped to null are blank in outputs and their fallbacks are flagged (D38)."
 
 # --- enrichment ------------------------------------------------------------
 enrich:

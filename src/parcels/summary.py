@@ -74,6 +74,10 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
 
     # road source (P5-M1): only the non-default (TIGER) source carries a note, so
     # Kaufman/TxDOT stdout + PDF footer are unchanged.
+    ps = meta.get("parcels") or {}
+    if ps.get("note"):
+        notes.append(f"parcels: {ps['note']}")
+
     rd = meta.get("roads") or {}
     if rd.get("note"):
         notes.append(f"roads: {rd['note']}")

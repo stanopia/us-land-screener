@@ -18,7 +18,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from . import acs, filters, io, valuation
+from . import acs, filters, io, parcel_source, valuation
 from . import roads as roads_mod
 
 M_PER_MILE = 1609.344
@@ -309,6 +309,7 @@ def merge_flags(existing: pd.Series, additions: list[tuple[pd.Series, str]]) -> 
 def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
     t0 = time.perf_counter()
     working = cfg["crs"]["working"]
+    psp = parcel_source.spec(cfg)
     filt = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["filtered"]))
     surv = filt[~filt["excluded"]].copy()
 
@@ -419,6 +420,7 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
         "roads": {"source": rs["name"], "label": rs["label"], "n_roads": int(len(roads)),
                   "n_major": int(len(major)), "note": rs.get("note")},
         "crs": {"working": working, "basis": cfg["crs"].get("working_basis")},
+        "parcels": {"source": psp["name"], "label": psp["label"], "note": psp.get("note")},
     }
     meta_path = io.resolve_path(root, cfg["interim"]["enrich_meta"])
     meta_path.parent.mkdir(parents=True, exist_ok=True)

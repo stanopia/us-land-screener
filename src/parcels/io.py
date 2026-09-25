@@ -109,7 +109,9 @@ def crs_label(crs_like) -> str | None:
 
 
 def _candidate_layers(path: Path) -> list[str]:
-    if path.suffix.lower() == ".gdb" or path.is_dir():
+    # .gpkg (like .gdb) can hold multiple named layers, often not named after the file
+    # (P5-M2b BYO parcels); enumerate them so select_vector can match by `layer`.
+    if path.suffix.lower() in (".gdb", ".gpkg") or path.is_dir():
         return list_layers(path)
     return [path.stem]
 

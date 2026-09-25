@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import io
+from . import io, parcel_source
 from . import roads as roads_mod
 
 
@@ -21,18 +21,19 @@ def required_fields(cfg: dict) -> list[str]:
 
 
 def unmapped_fields(cfg: dict) -> list[str]:
-    fm = cfg.get("field_map", {}).get("parcels", {}) or {}
+    fm = parcel_source.field_map(cfg)
     out = []
     for f in required_fields(cfg):
         v = fm.get(f)
+        # null or blank str is unmapped; a constant {value: X} counts as mapped
         if v is None or (isinstance(v, str) and v.strip() == ""):
             out.append(f)
     return out
 
 
 def missing_source_columns(field_map: dict, columns) -> list[tuple[str, str]]:
-    cols = set(columns)
-    return [(dm, src) for dm, src in field_map.items() if src not in cols]
+    cols = set(columns)  # only str-mapped columns can be "missing"; null/const are not
+    return [(dm, src) for dm, src in field_map.items() if isinstance(src, str) and src not in cols]
 
 
 def is_null(s: pd.Series) -> pd.Series:
@@ -94,6 +95,10 @@ def null_rate_table(df: pd.DataFrame, field_map: dict, fields: list[str]) -> pd.
     rows = []
     for f in fields:
         src = field_map.get(f)
+        if parcel_source.is_const(src):
+            rows.append({"field": f, "source": f"(const {src['value']})", "dtype": "-", "n": n,
+                         "nulls": "-", "null%": "-", "n_uniq": "-", "zeros": "-", "usable": "-"})
+            continue
         if src is None or src not in df.columns:
             rows.append(
                 {
@@ -183,11 +188,13 @@ def run_profile(cfg: dict, root: Path, source: str | None, rows: int | None, sch
     sd = cfg["profile"]["schema_dump"]
 
     if is_default:
-        fm = cfg.get("field_map", {}).get("parcels", {}) or {}
+        fm = parcel_source.field_map(cfg)
+        sp = parcel_source.spec(cfg)
+        L.append(f"  parcel source: {sp['name']} ({sp['label']}; field_map.{sp['field_map']})")
         unmapped = unmapped_fields(cfg)
         missing = missing_source_columns(fm, df.columns)
         if unmapped or missing:  # bootstrap mode
-            L.append("\n  raw schema (author field_map.parcels from this — never guess):")
+            L.append(f"\n  raw schema (author field_map.{sp['field_map']} from this — never guess):")
             L.append(
                 describe_schema(df, sd["sample_values"], sd["top_values"]).to_string(index=False)
             )
@@ -199,7 +206,7 @@ def run_profile(cfg: dict, root: Path, source: str | None, rows: int | None, sch
                 for f, c in hints:
                     L.append(f"    {f} ~= {c}")
             if unmapped:
-                L.append(f"\n  field_map.parcels incomplete: unmapped={unmapped}")
+                L.append(f"\n  field_map.{sp['field_map']} incomplete: unmapped={unmapped}")
             if missing:
                 L.append(f"  mapped columns not found in data: {missing}")
             return 1, "\n".join(L)
@@ -210,20 +217,27 @@ def run_profile(cfg: dict, root: Path, source: str | None, rows: int | None, sch
             L.append(
                 describe_schema(df, sd["sample_values"], sd["top_values"]).to_string(index=False)
             )
-        idf = fm[cfg["profile"]["id_field"]]
-        vf = fm[cfg["profile"]["vintage_field"]]
-        L.append(
-            f"\n  parcel count: {len(df)}  (distinct {cfg['profile']['id_field']}: {df[idf].nunique()})"
-        )
-        L.append(f"  vintage ({cfg['profile']['vintage_field']}):")
-        for k, v in vintage_summary(df, vf).items():
-            L.append(f"    {k}: {v}")
+        id_name, v_name = cfg["profile"]["id_field"], cfg["profile"]["vintage_field"]
+        idf, vf = fm.get(id_name), fm.get(v_name)
+        if isinstance(idf, str) and idf in df.columns:
+            L.append(f"\n  parcel count: {len(df)}  (distinct {id_name}: {df[idf].nunique()})")
+        else:
+            detail = f"constant {idf['value']}" if parcel_source.is_const(idf) else "unmapped"
+            L.append(f"\n  parcel count: {len(df)}  ({id_name}: {detail})")
+        L.append(f"  vintage ({v_name}):")
+        if isinstance(vf, str) and vf in df.columns:
+            for k, v in vintage_summary(df, vf).items():
+                L.append(f"    {k}: {v}")
+        elif parcel_source.is_const(vf):
+            L.append(f"    constant: {vf['value']}")
+        else:
+            L.append("    unmapped")
         L.append("\n  null-rate table (nulls include blank/whitespace):")
         tbl = null_rate_table(df, fm, cfg["profile"]["null_rate_fields"])
         L.append(tbl.to_string(index=False))
         # land-use token distribution (evidence for the M2 use-filter / D14)
         lu = fm.get("stat_land_use")
-        if lu and lu in df.columns:
+        if isinstance(lu, str) and lu in df.columns:
             L.append(f"\n  land-use tokens (stat_land_use={lu}, comma-split, top 20):")
             for k, v in token_counts(df[lu]).head(20).items():
                 L.append(f"    {k}: {v}")

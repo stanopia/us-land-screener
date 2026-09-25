@@ -5,7 +5,13 @@ from __future__ import annotations
 
 import pytest
 
-from parcels.config import find_config, load_config, validate_roads, validate_scoring
+from parcels.config import (
+    find_config,
+    load_config,
+    validate_parcels,
+    validate_roads,
+    validate_scoring,
+)
 
 
 def test_validate_skips_without_scoring():
@@ -57,6 +63,39 @@ def test_validate_roads_rejects_bad_default_and_frontage():
     bad2["sources"]["tiger"]["frontage_values"] = []   # frontage_field set but no values
     with pytest.raises(ValueError, match="frontage_values"):
         validate_roads({"roads": bad2})
+
+
+def _parcels_cfg():
+    fields = ["prop_id", "owner_name", "mkt_value", "imp_value", "tax_year"]
+    return {
+        "parcels": {"source": "auto", "state_sources": {"48": "stratmap"}, "default_source": "file",
+                    "fields": fields, "required_fields": ["prop_id"], "numeric_fields": ["mkt_value"],
+                    "sources": {
+                        "stratmap": {"label": "S", "fetch": "parcels", "field_map": "stratmap"},
+                        "file": {"label": "F", "fetch": None, "field_map": "file"}}},
+        "field_map": {"stratmap": {f: f.upper() for f in fields},
+                      "file": {f: None for f in fields}},
+        "fetch": {"parcels": {}},
+    }
+
+
+def test_validate_parcels_skips_without_block():
+    validate_parcels({"project": {}})
+
+
+def test_validate_parcels_rejects_retired_and_malformed():
+    cfg = _parcels_cfg()
+    cfg["field_map"]["parcels"] = {}   # retired key
+    with pytest.raises(ValueError, match="field_map.parcels is retired"):
+        validate_parcels(cfg)
+    bad = _parcels_cfg()
+    bad["parcels"]["default_source"] = "nope"
+    with pytest.raises(ValueError, match="default_source"):
+        validate_parcels(bad)
+    bad2 = _parcels_cfg()
+    bad2["field_map"]["file"] = {"prop_id": None}   # keys != parcels.fields
+    with pytest.raises(ValueError, match="keys must equal"):
+        validate_parcels(bad2)
 
 
 def test_shipped_config_passes_validation():

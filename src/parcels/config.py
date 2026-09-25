@@ -245,6 +245,50 @@ def resolve_working_crs(cfg: dict, fips: str, root: Path | None) -> tuple[int | 
         return f"unresolved: cannot read parcels ({str(e)[:120]})", "unresolved"
 
 
+def validate_parcels(cfg: dict) -> None:
+    """Load-time guardrail (D38) for the parcel-source seam. Skipped when `parcels`
+    is absent (minimal test configs). Rejects the retired `field_map.parcels` key and
+    any malformed profile / field_map so misconfiguration fails at load."""
+    pc = cfg.get("parcels")
+    if not pc:
+        return
+    if "parcels" in cfg.get("field_map", {}):
+        raise ValueError("field_map.parcels is retired; rename it to field_map.stratmap (P5-M2b)")
+    sources = pc.get("sources") or {}
+    if not sources:
+        raise ValueError("parcels.sources must define at least one profile")
+    src = pc.get("source", "auto")
+    if src != "auto" and src not in sources:
+        raise ValueError(f"parcels.source {src!r} is not one of {sorted(sources)} (or 'auto')")
+    if pc.get("default_source") not in sources:
+        raise ValueError(f"parcels.default_source must be one of {sorted(sources)}")
+    for st, name in (pc.get("state_sources") or {}).items():
+        if name not in sources:
+            raise ValueError(f"parcels.state_sources[{st!r}]={name!r} is not a defined source")
+    fields = set(pc.get("fields") or [])
+    if not fields:
+        raise ValueError("parcels.fields must list the DATA MODEL field names")
+    if not set(pc.get("required_fields") or []) <= fields:
+        raise ValueError("parcels.required_fields must be a subset of parcels.fields")
+    if not set(pc.get("numeric_fields") or []) <= fields:
+        raise ValueError("parcels.numeric_fields must be a subset of parcels.fields")
+    field_maps = cfg.get("field_map", {})
+    fetch = cfg.get("fetch")
+    for name, sp in sources.items():
+        if not isinstance(sp.get("label"), str):
+            raise ValueError(f"parcels.sources.{name} needs a str label")
+        fmk = sp.get("field_map")
+        if fmk not in field_maps:
+            raise ValueError(f"parcels.sources.{name}.field_map {fmk!r} has no field_map.{fmk} block")
+        if set(field_maps[fmk]) != fields:
+            extra = set(field_maps[fmk]) - fields
+            missing = fields - set(field_maps[fmk])
+            raise ValueError(f"field_map.{fmk} keys must equal parcels.fields "
+                             f"(extra={sorted(extra)}, missing={sorted(missing)})")
+        if sp.get("fetch") is not None and fetch is not None and sp["fetch"] not in fetch:
+            raise ValueError(f"parcels.sources.{name}.fetch {sp['fetch']!r} has no fetch.{sp['fetch']} block")
+
+
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
     """Return the parsed configuration as a plain dict (with {fips} placeholders)."""
     cfg_path = Path(path) if path is not None else find_config()
@@ -253,6 +297,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     validate_scoring(cfg)
     validate_roads(cfg)
     validate_crs(cfg)
+    validate_parcels(cfg)
     return cfg
 
 

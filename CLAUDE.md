@@ -394,9 +394,39 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   for an auto/derived CRS (TX/state_working stays silent → Kaufman stdout unchanged). The
   **out-of-state owner signal** now compares against `project.state_abbr` (set by
   `resolve_county` from `src/parcels/us_states.json`, "TX" for 48; `owner_signal` raises if
-  unset — no hardcoded "TX"). **PROPOSED — pending Stan**: the auto-UTM default and the
-  all-TX-pinned rule. Config-only; no TX-output effect (regression + four
+  unset — no hardcoded "TX"). **APPROVED as-is (Stan, 2026-09-24)**: the auto-UTM default
+  and the all-TX-pinned rule. Config-only; no TX-output effect (regression + four
   stdout diffs green). M2a does NOT make a non-TX county runnable — that is M2b (BYO parcel
   source + per-source field_map); a non-TX county still fails at `filter` on missing parcels
   until then. Still TX-specific after M2a (deferred to M2b/UI slice): the UI county picker
   (`tx_counties.json`) + `ui.title`, and the StratMap-specific staleness parcels row.
+
+### Decisions from Phase 5 — M2b (BYO parcels, 2026-09-24)
+
+- **D38** the **parcel source is chosen per county** by a `parcels.source` seam (mirrors
+  D36 roads): `auto` = `state_sources[state]` (`{"48": stratmap}`) else `default_source`
+  (`file`). StratMap (TX) auto-fetches; **`file` reads a user-supplied parcel file** already
+  in `data/raw/<fips>/parcels/` (`.gdb/.shp/.gpkg/.geojson`) — never downloaded. `field_map`
+  is **keyed per source** (`field_map.stratmap` = the old values; `field_map.file` = a
+  template the user fills). A field_map value is a source column (str), `null` (the file
+  lacks it → blank column; only for non-`required_fields`), or `{value: X}` (a constant, e.g.
+  `tax_year: {value: 2024}`). `parcels.fields`/`required_fields`/`numeric_fields` live in
+  config; **dtypes are checked, never coerced**. New pure `parcel_source.py`
+  (`resolve_source/spec/field_map/mapped_columns/apply_field_map/load_parcels`); for StratMap
+  `mapped_columns` sends exactly today's `list(fm.values())` and `apply_field_map` adds
+  nothing → Kaufman byte-identical. `filters.run_filter` loads via it; `fetch._fetch_parcels`
+  dispatches (StratMap zip vs `_user_parcels` locate-don't-download; a BYO county's bbox comes
+  from the dropped file so the fetch cascade proceeds); `io._candidate_layers` now enumerates
+  `.gpkg` layers (a multi-layer `.gpkg` needs `raw.parcels.layer`); the PDF footer prints the
+  source's vintage label (StratMap → "(StratMap 2025)."; a file → tax year only);
+  `enrich_meta`/`summary` note a BYO source (gated → Kaufman silent). `validate_parcels` rejects
+  the retired `field_map.parcels` key. **PROPOSED — pending Stan**: `default_source: file`
+  outside TX, the `required_fields` set (prop_id/owner_name/mkt_value/imp_value/tax_year), the
+  `{value}`/null semantics, and widening `raw.parcels.glob` to `.gpkg`/`.geojson`. **A real
+  non-TX run needs from Stan**: a county parcel file + its `field_map.file` (authored from
+  `parcels profile`), and `filters.use_codes` if the file uses non-PTAD land-use codes.
+  **Deferred (follow-ups)**: the UI county picker (`tx_counties.json`) + `ui.title`; a
+  source-aware staleness parcels row (its vintage + tax-year cross-check assume StratMap); an
+  M3 fetch-first re-resolve of `crs.working` after parcels land; NLCD canopy is CONUS-only
+  (AK/HI → D24 half points). Offline-proven end to end on a synthetic Oklahoma County
+  (`test_byo_county.py`); TX byte-identical (regression + stdout diffs).

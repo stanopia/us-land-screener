@@ -142,6 +142,27 @@ The only network access anywhere is the ACS fetch in `acs.py`, cached under
 `data/interim/acs_<vintage>.json`; once cached, `run` is fully offline. A full
 `run` from cached raw data finishes in well under a minute.
 
+## Screen a county outside Texas (bring your own parcels)
+
+There is no free statewide parcel source outside Texas, so you supply the parcel
+file; everything else (roads via national TIGER, NFHL, DEM, TIGER places/tracts,
+ACS) is fetched automatically, and the working CRS is chosen per county (an NAD83
+UTM zone from the parcels' extent).
+
+```bash
+parcels init ~/land            # scaffold a workspace (config.yaml)
+# drop your county's parcel file into data/raw/<fips>/parcels/ (.gdb/.shp/.gpkg/.geojson)
+parcels profile --county <fips>            # dumps the raw schema + name-match hints
+# in config.yaml, fill field_map.file from that schema (a constant works, e.g. tax_year: {value: 2024});
+# if the file uses its own land-use codes, edit filters.use_codes too
+parcels run --county <fips>     # data/ + out/ land in the workspace
+```
+
+`parcels.source` is `auto` (TX → StratMap, elsewhere → your file). `field_map.file`
+values are a source column, `null` (blank in outputs), or `{value: X}` (a constant).
+Required: `prop_id, owner_name, mkt_value, imp_value, tax_year`. Owner PII in your
+file is never committed (`out/` and `data/` are git-ignored).
+
 ## Outputs (`out/`, git-ignored)
 
 | File | What |
@@ -330,7 +351,8 @@ export** (`parcels outreach`, Phase 4 M1). Remaining roadmap:
   warnings, `run --refetch` + a generated auto-refresh schedule (keyed off `parcels
   freshness`), and `uv tool`/pipx packaging. Owner outreach beyond the public-roll
   mailing list (e.g. skip tracing) is intentionally **out of scope**.
-- **Beyond TX (Phase 5, in progress)** — M1 (national TIGER roads) and M2a (per-county
-  working CRS via auto-UTM + home-state owner signal) done; TX stays byte-identical. Next:
-  M2b bring-your-own parcels + per-source `field_map` (makes a non-TX county runnable);
-  then M3 a commercial parcel adapter, and a UI slice (non-TX county picker).
+- **Beyond TX (Phase 5, in progress)** — M1 (national TIGER roads), M2a (per-county working
+  CRS + home-state owner signal), and M2b (bring-your-own parcels + per-source `field_map`)
+  done; a non-TX county now runs end-to-end from a supplied parcel file, TX byte-identical.
+  Next: M3 a commercial parcel auto-fetch adapter (Regrid/ATTOM), and a UI slice (non-TX
+  county picker; the CLI-run county already appears in the dashboard as `County <fips>`).

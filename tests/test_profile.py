@@ -25,6 +25,12 @@ def test_null_rate_table_counts():
     assert tbl.loc["mkt_value", "usable"] == 2
 
 
+def _parcels(fmkey="pm"):
+    # a minimal parcels-source block so parcel_source.spec/field_map resolve (P5-M2b)
+    return {"source": "s", "default_source": "s",
+            "sources": {"s": {"label": "Src", "fetch": None, "field_map": fmkey}}}
+
+
 def test_unmapped_fields():
     cfg = {
         "profile": {
@@ -32,11 +38,14 @@ def test_unmapped_fields():
             "vintage_field": "tax_year",
             "null_rate_fields": ["owner_name"],
         },
-        "field_map": {"parcels": {}},
+        "parcels": _parcels("pm"),
+        "field_map": {"pm": {}},
     }
     assert set(profile.unmapped_fields(cfg)) == {"prop_id", "tax_year", "owner_name"}
-    cfg["field_map"]["parcels"] = {"prop_id": "P", "tax_year": "T", "owner_name": "O"}
+    cfg["field_map"]["pm"] = {"prop_id": "P", "tax_year": "T", "owner_name": "O"}
     assert profile.unmapped_fields(cfg) == []
+    cfg["field_map"]["pm"] = {"prop_id": "P", "tax_year": {"value": 2024}, "owner_name": "O"}
+    assert profile.unmapped_fields(cfg) == []   # a constant counts as mapped
 
 
 def test_missing_source_columns():
@@ -61,12 +70,12 @@ def _cfg():
             "null_rate_fields": ["owner_name", "mkt_value"],
             "schema_dump": {"sample_values": 3, "top_values": 5},
         },
-        "field_map": {"parcels": {}},
+        "parcels": _parcels("stratmap"),
+        "field_map": {"stratmap": {}},
         "raw": {
             "parcels": {"kind": "vector", "dir": "data/raw/parcels", "glob": "*.shp", "layer": None}
         },
         "exclusions": {"flood": {"sfha_field": "SFHA_TF"}},
-        "enrich": {"major_road": {"prefix_field": "HSYS"}},
     }
 
 
@@ -77,8 +86,9 @@ def test_run_profile_bootstrap_then_complete(tmp_path, tiny_gdf, helpers):
     code, text = profile.run_profile(cfg, tmp_path, source=None, rows=None, schema=False)
     assert code == 1
     assert "incomplete" in text and "OWNER" in text  # schema dump shows the raw column
+    assert "parcel source: s" in text                # the added source line (P5-M2b)
     # complete map -> exit 0 with table
-    cfg["field_map"]["parcels"] = {
+    cfg["field_map"]["stratmap"] = {
         "prop_id": "PROP_ID",
         "tax_year": "TAX_YEAR",
         "owner_name": "OWNER",

@@ -16,7 +16,7 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 
-from . import io
+from . import io, parcel_source
 from . import roads as roads_mod
 
 SQM_PER_ACRE = 4046.8564224
@@ -225,13 +225,9 @@ def build_funnel(
 def run_filter(cfg: dict, root: Path) -> tuple[list[dict], dict, float]:
     t0 = time.perf_counter()
     working = cfg["crs"]["working"]
-    fm = cfg["field_map"]["parcels"]
 
-    # 1. load, reproject, repair, dedupe, gis_acres
-    gdf = io.load_vector(
-        "parcels", cfg["raw"]["parcels"], root, to_crs=working, columns=list(fm.values())
-    )
-    gdf = gdf.rename(columns={v: k for k, v in fm.items()})
+    # 1. load (per-source field_map, D38), reproject, repair, dedupe, gis_acres
+    gdf = parcel_source.load_parcels(cfg, root, to_crs=working)
     gdf = io.repair_geometries(gdf)
     n_raw = len(gdf)
     gdf = io.dedupe_polygons(

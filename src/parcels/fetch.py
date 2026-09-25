@@ -6,7 +6,8 @@ records a top-level `acquired_at` plus, per ok source, an `acquired_at` stamp ta
 from the newest file mtime under that source's dir (P4-M2 download-recency input).
 It is the backbone that turns the screener into an any-(TX)-county tool.
 
-Sources (all free/keyless): parcels = TxGIO StratMap per-county zip; NFHL = ArcGIS
+Sources (all free/keyless): parcels = TxGIO StratMap per-county zip in TX, else a
+user-supplied file already on disk (D38, never downloaded); NFHL = ArcGIS
 REST (bbox envelope, OBJECTID/offset paging that halves on HTTP 500); roads = TxDOT
 ArcGIS in TX, else national Census TIGER/Line per-county zip (D36, chosen by
 roads.source); DEM = USGS 3DEP 1x1-degree tiles (shared cache, hard-linked per
@@ -32,7 +33,7 @@ import pyogrio
 import requests
 from shapely.geometry import box
 
-from . import acs, io
+from . import acs, io, parcel_source
 from . import roads as roads_mod
 
 M_PER_MILE = 1609.344
@@ -444,8 +445,26 @@ def _fetch_dem(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, st
     return len(tiles), str(out_dir)
 
 
+def _user_parcels(cfg, root, sp) -> tuple[int, str]:
+    """BYO parcel source (D38): the file is already on disk — locate it, don't download.
+    The bbox for every other source then comes from it (via _bbox_from_parcels)."""
+    d = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
+    cands = io.discover(d, cfg["raw"]["parcels"].get("glob", "*"))
+    if not cands:
+        raise RuntimeError(
+            f"{sp['label']}: no parcel file under {d}; drop a .gdb/.shp/.gpkg/.geojson there "
+            f"and map its columns in field_map.{sp['field_map']} (see `parcels profile`)")
+    ref, _ = io.select_vector("parcels", cands, cfg["raw"]["parcels"].get("layer"))
+    info = io.inspect_vector("parcels", ref)
+    n = info.features if info.features >= 0 else 0
+    return n, f"user-supplied {ref.path.name} [{ref.layer}] {n} features crs={info.crs}"
+
+
 def _fetch_parcels(sess, cfg, root, fips, timeout, force) -> tuple[int, str]:
-    fc = cfg["fetch"]["parcels"]
+    sp = parcel_source.spec(cfg)
+    if not sp.get("fetch"):            # BYO: nothing to download (D38)
+        return _user_parcels(cfg, root, sp)
+    fc = cfg["fetch"][sp["fetch"]]
     url = fc["url_template"].format(collection_id=fc["collection_id"], fips=fips)
     out_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -454,7 +473,8 @@ def _fetch_parcels(sess, cfg, root, fips, timeout, force) -> tuple[int, str]:
         _download(sess, url, zip_path, timeout, force)
     except requests.HTTPError as e:
         raise RuntimeError(
-            f"parcels for {fips} not on TxGIO ({e}); fall back to the county CAD or Regrid"
+            f"parcels for {fips} not on TxGIO ({e}); fall back to the county CAD or Regrid, "
+            f"or set parcels.source: file and drop a parcel file into {out_dir} (see field_map.file)"
         ) from e
     extract = zip_path.with_suffix("")
     shutil.rmtree(extract, ignore_errors=True)
