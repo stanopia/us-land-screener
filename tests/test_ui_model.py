@@ -56,6 +56,17 @@ def test_list_counties_covers_all_tx_and_marks_disk_state(tmp_path):
     assert "notafips" not in by_fips
 
 
+def test_list_counties_names_non_tx_from_manifest(tmp_path):
+    # a non-TX county on disk is named from its fetch manifest, not "County <fips>" (P5)
+    (tmp_path / "data/raw/40109/parcels").mkdir(parents=True)
+    (tmp_path / "data/raw/40109/parcels/p.shp").write_text("x")
+    (tmp_path / "data/raw/40109/manifest.json").write_text(
+        json.dumps({"county_name": "Oklahoma County, OK"}))
+    by_fips = {o.fips: o for o in ui_model.list_counties(_cfg_raw(), tmp_path)}
+    assert by_fips["40109"].name == "Oklahoma County, OK"
+    assert by_fips["40109"].has_raw
+
+
 def test_list_counties_fips_order_stable_when_a_run_completes(tmp_path):
     # The selectbox uses this FIPS sequence as its options; it must NOT change when
     # an existing TX county gains results, or Streamlit resets the picker mid-use.

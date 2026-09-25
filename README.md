@@ -352,7 +352,7 @@ export** (`parcels outreach`, Phase 4 M1). Remaining roadmap:
   freshness`), and `uv tool`/pipx packaging. Owner outreach beyond the public-roll
   mailing list (e.g. skip tracing) is intentionally **out of scope**.
 - **Beyond TX (Phase 5, in progress)** — M1 (national TIGER roads), M2a (per-county working
-  CRS + home-state owner signal), and M2b (bring-your-own parcels + per-source `field_map`)
-  done; a non-TX county now runs end-to-end from a supplied parcel file, TX byte-identical.
-  Next: M3 a commercial parcel auto-fetch adapter (Regrid/ATTOM), and a UI slice (non-TX
-  county picker; the CLI-run county already appears in the dashboard as `County <fips>`).
+  CRS + home-state owner signal), M2b (bring-your-own parcels + per-source `field_map`), and a
+  UI slice (de-TX'd title; non-TX counties on disk are named from their fetch manifest) done;
+  a non-TX county runs end-to-end from a supplied parcel file, TX byte-identical. Next: M3 a
+  commercial parcel auto-fetch adapter (Regrid/ATTOM) — paid, needs an API key.

@@ -1,7 +1,7 @@
 """ui_app: the local Streamlit dashboard (D19). Launch it with `parcels ui`.
 
 A thin shell over `pipeline.run_pipeline` — it changes no scoring or output. Pick
-a Texas county, click Run (fetches if needed, then the reuse cascade + exports),
+a county (TX, or any county already on disk), click Run (fetches if needed, then the reuse cascade + exports),
 watch per-stage progress, and read the funnel, caveats, map, and top-50 table with
 CSV/PDF downloads. All UI tunables live in config.yaml `ui:`.
 """
@@ -23,7 +23,7 @@ import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 
-from parcels import io, outreach, pipeline, ui_model  # noqa: E402
+from parcels import io, outreach, parcel_source, pipeline, ui_model  # noqa: E402
 from parcels.config import load_config, resolve_county  # noqa: E402
 from parcels.export_map import GRADE_COLORS  # noqa: E402
 
@@ -313,7 +313,13 @@ def main() -> None:
 
     cfg, fips = resolve_county(cfg_raw, choice.fips, root=root)
     st.title(cfg["project"]["county_name"])
-    st.caption(f"FIPS {fips} · StratMap parcels vintage {cfg['fetch']['parcels']['vintage']}")
+    # parcel-source-aware caption (P5): StratMap shows its vintage; a BYO file shows its label
+    psp = parcel_source.spec(cfg)
+    fk = psp.get("fetch")
+    sv = cfg["fetch"][fk].get("vintage") if fk else psp.get("vintage")
+    vlabel = psp.get("vintage_label")
+    src_bit = f"{vlabel} parcels vintage {sv}" if (vlabel and sv) else psp["label"]
+    st.caption(f"FIPS {fips} · {src_bit}")
 
     if run_clicked:
         _run(cfg, root, fips, fresh)

@@ -640,7 +640,7 @@ staleness:
 # cosmetic labels/glossary text so a non-terminal user can pick a county, run it,
 # and read the results.
 ui:
-  title: Texas raw-land screener
+  title: Raw-land screener        # any US county (P5); the picker lists TX + any county on disk
   port: 8501
   map_height_px: 640
   table_height_px: 560

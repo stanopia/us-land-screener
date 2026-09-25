@@ -87,6 +87,7 @@ def list_counties(cfg_raw: dict, root: Path) -> list[CountyOption]:
 
     raw_tpl = cfg_raw["raw"]["parcels"]["dir"]
     sum_tpl = cfg_raw["output"]["run_summary"]
+    man_tpl = cfg_raw.get("interim", {}).get("manifest", "data/raw/{fips}/manifest.json")
     options: list[CountyOption] = []
     for f in fips_set:
         raw_dir = io.resolve_path(root, raw_tpl.replace("{fips}", f))
@@ -94,8 +95,21 @@ def list_counties(cfg_raw: dict, root: Path) -> list[CountyOption]:
         sum_path = io.resolve_path(root, sum_tpl.replace("{fips}", f))
         has_outputs = sum_path.exists()
         last_run = datetime.fromtimestamp(sum_path.stat().st_mtime) if has_outputs else None
-        options.append(CountyOption(f, table.get(f, f"County {f}"), has_raw, has_outputs, last_run))
+        # TX counties come from the committed table; a non-TX county on disk is named
+        # from its fetch manifest (P5-M2b BYO), else the bare-FIPS fallback.
+        name = table.get(f) or _disk_county_name(root, man_tpl, f) or f"County {f}"
+        options.append(CountyOption(f, name, has_raw, has_outputs, last_run))
     return sorted(options, key=lambda o: o.name)
+
+
+def _disk_county_name(root: Path, man_tpl: str, fips: str) -> str | None:
+    """county_name from a county's fetch manifest, if present (cheap; None on any miss)."""
+    try:
+        man = json.loads(io.resolve_path(root, man_tpl.replace("{fips}", fips)).read_text())
+        name = man.get("county_name")
+        return str(name) if name else None
+    except (OSError, ValueError):
+        return None
 
 
 def output_paths(cfg: dict, root: Path) -> dict[str, Path]:

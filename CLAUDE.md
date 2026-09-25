@@ -420,13 +420,18 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   `.gpkg` layers (a multi-layer `.gpkg` needs `raw.parcels.layer`); the PDF footer prints the
   source's vintage label (StratMap → "(StratMap 2025)."; a file → tax year only);
   `enrich_meta`/`summary` note a BYO source (gated → Kaufman silent). `validate_parcels` rejects
-  the retired `field_map.parcels` key. **PROPOSED — pending Stan**: `default_source: file`
-  outside TX, the `required_fields` set (prop_id/owner_name/mkt_value/imp_value/tax_year), the
-  `{value}`/null semantics, and widening `raw.parcels.glob` to `.gpkg`/`.geojson`. **A real
+  the retired `field_map.parcels` key. **APPROVED as-is (Stan, 2026-09-25)**: `default_source:
+  file` outside TX, the `required_fields` set (prop_id/owner_name/mkt_value/imp_value/tax_year),
+  the `{value}`/null semantics, and widening `raw.parcels.glob` to `.gpkg`/`.geojson`. **A real
   non-TX run needs from Stan**: a county parcel file + its `field_map.file` (authored from
   `parcels profile`), and `filters.use_codes` if the file uses non-PTAD land-use codes.
-  **Deferred (follow-ups)**: the UI county picker (`tx_counties.json`) + `ui.title`; a
-  source-aware staleness parcels row (its vintage + tax-year cross-check assume StratMap); an
-  M3 fetch-first re-resolve of `crs.working` after parcels land; NLCD canopy is CONUS-only
-  (AK/HI → D24 half points). Offline-proven end to end on a synthetic Oklahoma County
-  (`test_byo_county.py`); TX byte-identical (regression + stdout diffs).
+  **Deferred (follow-ups)**: a source-aware staleness parcels row (its vintage + tax-year
+  cross-check assume StratMap); an M3 fetch-first re-resolve of `crs.working` after parcels
+  land; NLCD canopy is CONUS-only (AK/HI → D24 half points). Offline-proven end to end on a
+  synthetic Oklahoma County (`test_byo_county.py`); TX byte-identical (regression + stdout diffs).
+- **UI slice (P5, 2026-09-25)**: `ui.title` de-TX'd to "Raw-land screener";
+  `ui_model.list_counties` names a non-TX on-disk county from its fetch manifest (else
+  "County <fips>"); the dashboard caption is parcel-source-aware (StratMap shows its vintage
+  — Kaufman caption unchanged; a BYO file shows its label). UI-only (no scoring/output change;
+  ui_model stays streamlit-free). No national county list yet: a non-TX county appears in the
+  picker only once its data is on disk, and by real name only after its first fetch.
