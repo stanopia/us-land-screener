@@ -260,7 +260,8 @@ def _show_results(cfg: dict, root: Path) -> None:
     view, missing = ui_model.table_view(filtered, cfg["ui"]["table_columns"])
     view = ui_model.with_cad_links(
         view, dash.fips, dash.county,
-        cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"])
+        cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"],
+        tax_year=dash.tax_year)
     st.caption(f"{len(view)} of {len(df)} rows")
     if missing:
         st.caption("columns not present in this county's data: " + ", ".join(missing))

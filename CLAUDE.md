@@ -450,3 +450,6 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   the Streamlit `LinkColumn` (`CAD_LINK_DISPLAY_TEXT = "#([^#]*)$"`, no escapes) shows the id
   while linking to the record; the transform runs after filter/search. Kaufman verified live:
   esearch.kaufman-cad.org/Property/View/<PROP_ID> → HTTP 200, prop_id == CAD Property ID.
+  The link pins the scored roll via `?year={tax_year}` (a third template placeholder, from
+  the run's tax_year; esearch otherwise defaults to the roll-ahead year — verified ?year=2025
+  shows the 2025 value). `{tax_year}` is "" when a summary lacks it, which esearch tolerates.

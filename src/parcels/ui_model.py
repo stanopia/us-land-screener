@@ -256,13 +256,16 @@ CAD_LINK_DISPLAY_TEXT = r"#([^#]*)$"
 
 
 def cad_url(prop_id, fips: str, county: str,
-            templates: dict | None, fallback: str | None) -> str | None:
+            templates: dict | None, fallback: str | None,
+            tax_year: int | str | None = None) -> str | None:
     """Build one parcel's County Appraisal District record URL (pure; UI only).
 
-    Picks `templates[fips]` else `fallback`, formats {prop_id} (URL-encoded) and
-    {county} (URL-encoded), then appends `#<prop_id>` so the table cell can display
-    the id via CAD_LINK_DISPLAY_TEXT. Returns None for a blank/NA prop_id; raises
-    ValueError on a malformed template (no {prop_id}, a stray '#', or no source)."""
+    Picks `templates[fips]` else `fallback`, formats {prop_id} (URL-encoded),
+    {county} (URL-encoded), and {tax_year} (the scored roll year; "" when unknown,
+    which a query-param template renders as an empty value the CAD ignores), then
+    appends `#<prop_id>` so the table cell can display the id via CAD_LINK_DISPLAY_TEXT.
+    Returns None for a blank/NA prop_id; raises ValueError on a malformed template
+    (no {prop_id}, a stray '#', or no source)."""
     if pd.isna(prop_id):
         return None
     pid_raw = str(prop_id).strip()
@@ -279,8 +282,9 @@ def cad_url(prop_id, fips: str, county: str,
             f"CAD URL template for {fips} must not contain '#' (reserved for the id "
             f"fragment): {template!r}")
     pid = quote(pid_raw, safe="")  # quote, not quote_plus: '+' -> %2B, decodes back to '+'
+    ty = "" if tax_year is None else quote(str(tax_year), safe="")
     try:
-        url = template.format(prop_id=pid, county=quote_plus(county or ""))
+        url = template.format(prop_id=pid, county=quote_plus(county or ""), tax_year=ty)
     except (KeyError, IndexError) as e:
         raise ValueError(
             f"unknown placeholder in CAD URL template for {fips}: {template!r}") from e
@@ -288,14 +292,15 @@ def cad_url(prop_id, fips: str, county: str,
 
 
 def with_cad_links(df: pd.DataFrame, fips: str, county: str,
-                   templates: dict | None, fallback: str | None) -> pd.DataFrame:
+                   templates: dict | None, fallback: str | None,
+                   tax_year: int | str | None = None) -> pd.DataFrame:
     """A copy of `df` with prop_id replaced by its CAD record URL (display only; the
     input is never mutated). A frame with no prop_id column is returned unchanged.
     Call AFTER filtering/search, which run on the real prop_id values."""
     if "prop_id" not in df.columns:
         return df
     return df.assign(prop_id=df["prop_id"].map(
-        lambda p: cad_url(p, fips, county, templates, fallback)))
+        lambda p: cad_url(p, fips, county, templates, fallback, tax_year)))
 
 
 # --- the whole dashboard ----------------------------------------------------

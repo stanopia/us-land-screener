@@ -675,13 +675,15 @@ ui:
     no_soil_data: "Too little of the parcel is over a rated soil map unit, so the soils factor scored half points (D24)."
     no_comps: "The appraisal-peer value factor couldn't be scored: too few comparable vacant/ag parcels nearby (within the configured radius and acreage band), or this parcel's own value was unusable (value_suspect); the value factor scored half points rather than rewarding a data gap (D26/D28)."
   # County Appraisal District deep links for the top-50 prop_id column (UI ONLY; the
-  # exported CSV is unchanged). Placeholders: {prop_id} (URL-encoded) and {county}
-  # (project.county_name, URL-encoded). A template must NOT contain '#' — the UI appends
-  # a '#<prop_id>' fragment so the cell can show the id while linking to the record
+  # exported CSV is unchanged). Placeholders: {prop_id} (URL-encoded), {county}
+  # (project.county_name, URL-encoded), and {tax_year} (the run's scored roll year; ""
+  # if the run summary lacks it). A template must NOT contain '#' — the UI appends a
+  # '#<prop_id>' fragment so the cell can show the id while linking to the record
   # (servers ignore fragments). Kaufman verified 2026-09-25: esearch Property/View/<id>
-  # where <id> is the StratMap PROP_ID (== CAD Property ID). Quote the FIPS key: a bare
-  # 48257 loads as an int and would silently miss the lookup.
+  # where <id> is the StratMap PROP_ID (== CAD Property ID), and ?year=<tax_year> pins
+  # the record to the scored roll (esearch defaults to the roll-ahead year otherwise).
+  # Quote the FIPS key: a bare 48257 loads as an int and would silently miss the lookup.
   cad_url_templates:
-    "48257": "https://esearch.kaufman-cad.org/Property/View/{prop_id}"
+    "48257": "https://esearch.kaufman-cad.org/Property/View/{prop_id}?year={tax_year}"
   # used when the active county has no template above (works for any county)
   cad_url_fallback: "https://www.google.com/search?q={county}+appraisal+district+property+{prop_id}"

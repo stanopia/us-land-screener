@@ -304,6 +304,19 @@ def test_cad_url_template_then_fallback_and_display_regex():
     assert ui_model.cad_url("9", "48257", "X", None, _CAD_FALLBACK).endswith("property+9#9")
 
 
+def test_cad_url_pins_tax_year():
+    tmpl = {"48257": "https://esearch.kaufman-cad.org/Property/View/{prop_id}?year={tax_year}"}
+    url = ui_model.cad_url("1000000002", "48257", "K", tmpl, None, tax_year=2025)
+    assert url == "https://esearch.kaufman-cad.org/Property/View/1000000002?year=2025#1000000002"
+    assert re.search(ui_model.CAD_LINK_DISPLAY_TEXT, url).group(1) == "1000000002"
+    # unknown tax_year -> empty query value (the CAD ignores it); URL + fragment stay valid
+    assert ui_model.cad_url("1000000002", "48257", "K", tmpl, None, tax_year=None) == \
+        "https://esearch.kaufman-cad.org/Property/View/1000000002?year=#1000000002"
+    # a template WITHOUT {tax_year} ignores the arg (an extra .format kwarg is harmless)
+    assert ui_model.cad_url("1000000002", "48257", "K", _CAD_TEMPLATES, None, tax_year=2025) == \
+        "https://esearch.kaufman-cad.org/Property/View/1000000002#1000000002"
+
+
 def test_cad_url_rejects_bad_templates():
     with pytest.raises(ValueError):
         ui_model.cad_url("9", "48257", "X", {"48257": "https://cad/View"}, None)  # no {prop_id}
