@@ -176,7 +176,7 @@ anyone can look up on the county's website, so think before sharing it.
   [SQL queries](analysis/queries) behind each answer and the scripts that build the
   database and Excel workbook, in [`analysis/`](analysis/README.md).
 
-<!-- CASE STUDY LINK: add it here once the case study is in the repository. -->
+- **The case study:** [finding land leads in Kaufman County](docs/case-study.md), on one page.
 
 **What's next:** more states and better checks. The [roadmap](ROADMAP.md) has the plan.
 
