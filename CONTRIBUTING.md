@@ -103,4 +103,5 @@ holds working notes for the maintainer's AI coding assistant, which you can skip
 Keep each one to a single topic. Say what changed, why, and what you ran to check it.
 `uv run pytest -q` and `uv run ruff check .` should both pass.
 
-<!-- LICENSE: once chosen, add "By contributing, you agree that your work is released under the project's license." -->
+By contributing, you agree that your work is released under the project's
+[MIT License](LICENSE).

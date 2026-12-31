@@ -3,6 +3,8 @@ name = "parcels"
 version = "0.2.0"
 description = "Config-driven raw-land screener for Texas counties: filters, scores, and grades vacant/ag parcels and writes a map, top-50 CSV, one-page PDF, and owner mailing list."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 authors = [{ name = "Stan Dubernard" }]
 keywords = ["gis", "parcels", "land", "texas", "screening", "geopandas"]

@@ -338,8 +338,8 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   scaffolds `config.yaml` + `.streamlit/config.toml`; `parcels ui` passes those Streamlit
   settings as flags only when the workspace lacks the file; the schedule wrapper uses
   `uv run parcels` only when `uv.lock` sits beside the workspace, else `<venv python> -m
-  parcels.cli`. Version **0.2.0**, `Private :: Do Not Upload`, **no `license` field** (no
-  LICENSE file — Stan's to add), no new runtime deps. Byte-identical outputs are only
+  parcels.cli`. Version **0.2.0**, `Private :: Do Not Upload`, **MIT license**
+  (Stan, 2026-12-31), no new runtime deps. Byte-identical outputs are only
   guaranteed with the lock-pinned tool env (`uv tool install -c <exported constraints>`);
   a bare `uv tool install .` resolves fresh versions. Symlink checkouts on Windows are
   unsupported (noted; this is a macOS/launchd tool).

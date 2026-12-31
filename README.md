@@ -164,8 +164,7 @@ Adding a county or state is the most useful way to help. See
 
 ## License and data
 
-<!-- LICENSE: awaiting Stan's choice. Add the LICENSE file and one sentence here. -->
-
-The source data belongs to its publishers and keeps its own terms: TxGIO StratMap,
+The code is released under the [MIT License](LICENSE). The license doesn't cover the
+data: it belongs to its publishers and keeps its own terms. Sources are TxGIO StratMap,
 FEMA, TxDOT, USGS, the U.S. Census Bureau, the U.S. Fish and Wildlife Service, USDA
 and MRLC. Map backgrounds in `map.html` come from Esri.
