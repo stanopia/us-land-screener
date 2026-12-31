@@ -465,3 +465,12 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   matplotlibrc (a wider local font pushed the footer out of its box). CI
   (`.github/workflows/tests.yml`) runs ruff + pytest; the Kaufman regression skips there
   because its raw data is never committed, so run it locally.
+- **D42** (Stan chose "Add as checks, keep scores", 2026-12-31) `parcels check-roll` compares
+  scored parcels with the county appraisal district's own roll and writes
+  `out/{fips}/parcel_checks.csv` (land-use check, county improvement value, last deed date).
+  **Advisory only**: it never feeds scoring, flags, the funnel, or any existing output.
+  `config.county_rolls` holds the per-county URL/year and the fixed-width positions; only those
+  columns are read, so no owner field leaves the zip (`data/raw/{fips}/county_roll/`, gitignored).
+  A scored `tax_year` that differs from the roll year is refused. `roll_check.py` is offline;
+  `fetch.fetch_county_roll` downloads. Kaufman only so far. A 2020 growth base (keyless Census
+  prototype file) was measured and **not** adopted: A 481->840, 24 of the top 50 kept.

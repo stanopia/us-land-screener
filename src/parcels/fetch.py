@@ -505,6 +505,16 @@ def _fetch_parcels(sess, cfg, root, fips, timeout, force) -> tuple[int, str]:
     return len(gdbs) or len(shps), str(out_dir)
 
 
+def fetch_county_roll(cfg: dict, root: Path, fips: str, force: bool = False) -> Path:
+    """Download the county's own roll for `check-roll` (D42). Kept zipped: it holds
+    owner PII, and roll_check reads only the configured columns from inside it."""
+    cr = cfg["county_rolls"]
+    url = cr["counties"][fips]["url"]
+    dest = io.resolve_path(root, cr["dir"]) / url.rsplit("/", 1)[-1]
+    _download(_session(cfg), url, dest, cfg["fetch"]["timeout_s"], force)
+    return dest
+
+
 # --- orchestration ----------------------------------------------------------
 
 

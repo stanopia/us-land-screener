@@ -532,6 +532,34 @@ valuation:
     match_use_family: true     # peer shares a land-use family token (D14; blank matches blank)
     chunk_size: 5000           # subjects per spatial-query batch (bounds memory at metro scale)
 
+# --- county roll checks (`parcels check-roll`) — D42 -------------------------
+# OPTIONAL and advisory: compares scored parcels with the county appraisal district's
+# own roll. Never feeds scoring, the funnel, flags, or any existing output. Only
+# counties listed here can be checked (each district publishes its own file).
+county_rolls:
+  dir: data/raw/{fips}/county_roll        # gitignored; the zip holds owner PII
+  out: out/{fips}/parcel_checks.csv
+  max_imp_to_mkt_ratio: 0.10              # county improvement value above this share of mkt_value -> review
+  counties:
+    "48257":
+      label: Kaufman Central Appraisal District 2025 roll (as of 2026-01-20)
+      url: https://kaufman-cad.org/wp-content/uploads/2026/01/2025-Complete-Roll-as-of-01202026.zip
+      layout: pacs
+      year: 2025                          # must equal the scored tax_year
+  layouts:
+    # True Automation PACS appraisal export, fixed-width text. Positions are
+    # [start, end), 0-based, from the district's published layout (8.0.33).
+    # Only these columns are read: no owner name or address leaves the zip.
+    pacs:
+      encoding: latin-1
+      property_file: APPRAISAL_INFO.TXT
+      property_columns: {prop_id: [0, 12], year: [17, 22], sup_num: [22, 34], deed_date: [2033, 2058],
+                         imp_code: [2731, 2741], land_code: [2741, 2751],
+                         imp_hstd: [1825, 1840], imp_non_hstd: [1840, 1855]}
+      code_file: APPRAISAL_STATE_CODE.TXT  # district code -> state (PTAD) code
+      code_columns: {code: [0, 10], state_code: [60, 70]}
+      date_format: "%m%d%Y"
+
 # --- owner mailing list (`parcels outreach`) — Phase 4 (D30) ----------------
 # A mail-merge CSV for the top-N ranked owners, built ONLY from the public
 # appraisal roll already in the pipeline (no skip tracing, no third-party lookup).

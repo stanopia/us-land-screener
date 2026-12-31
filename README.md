@@ -56,16 +56,18 @@ touching code.
 The tool flags gaps on each parcel instead of hiding them. The main ones:
 
 - **"Vacant" is often inferred.** 2,008 of Kaufman's 2,836 scored parcels have no
-  land-use code in the state data, so the tool treats no improvement value as vacant. We
-  checked those against the county appraisal district's 2025 roll: 1,915 (95%) are
-  vacant or farm land with little or no improvement value, 56 look developed, and 37
-  weren't in the roll. The tool doesn't run this check itself, so look at satellite
-  imagery before acting on a lead.
+  land-use code in the state data, so the tool treats no improvement value as vacant.
+  `parcels check-roll` compares them with the county's own 2025 tax roll: 1,915 (95%)
+  are confirmed as vacant or farm land, 56 need a closer look, and 37 aren't in the
+  roll. Only Kaufman is set up for this check so far. Check satellite imagery before
+  acting on any lead.
 - **Values are tax appraisals, not sale prices.** Texas doesn't require sale prices to
   be disclosed. A low value can mean a bargain or a real problem with the land.
 - **Offer figures are arithmetic.** The CSV and PDF show 30% to 40% of appraised value
   as an illustration, not a recommended price.
-- **No ownership length.** The Texas data has no real purchase dates.
+- **No ownership length in the score.** The Texas data has no real purchase dates. The
+  Kaufman roll check lists the last deed date where there is one, but a deed isn't
+  always a sale.
 - **Growth covers 2021 to 2024**, using Census five-year estimates.
 - **Missing wetland, soil, tree or comparison data earns half points** and a flag, so a
   gap doesn't read as bad land.
@@ -129,6 +131,7 @@ Results go to `out/<fips>/`:
 | `top50.csv` | Top 50 with scores, flags and map links |
 | `parcel_01.pdf` | One-page brief on the best parcel |
 | `run_summary.json` | Counts at each step, data dates and notes |
+| `parcel_checks.csv` | County roll check, after `parcels check-roll` (Kaufman only) |
 
 For a county outside Texas, follow
 [bring your own parcels](docs/guide.md#screen-a-county-outside-texas-bring-your-own-parcels).

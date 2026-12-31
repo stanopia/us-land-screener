@@ -54,6 +54,7 @@ uv run parcels init <dir>     # scaffold a workspace (config.yaml + .streamlit) 
 uv run parcels outreach       # owner mailing-list CSV for the top owners (PII; public roll only)
 #   outreach --top N           # export the top N owners instead of the configured default
 uv run parcels export-public  # every scored parcel, without owner names or addresses
+uv run parcels check-roll     # compare scored parcels with the county's own roll (Kaufman only so far)
 uv run parcels freshness      # per-source data vintage + download-age warnings (advisory, offline)
 #   freshness --as-of DATE     # assess as of YYYY-MM-DD instead of today
 uv run parcels ui             # launch the local dashboard (Streamlit)
@@ -151,6 +152,7 @@ file is never committed (`out/` and `data/` are git-ignored).
 | `out/<fips>/parcel_01.pdf` | One-page brief for the best offer-able parcel: locator plot, stats, sub-score bars, illustrative offer with $/acre, vintage, disclaimer. |
 | `out/<fips>/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
 | `out/<fips>/parcels_public.csv` | *(only after `parcels export-public`)* Every scored parcel without owner names or addresses. Parcel IDs and locations are still in it. |
+| `out/<fips>/parcel_checks.csv` | *(only after `parcels check-roll`)* Land-use check, building value and last deed date from the county roll. No owner names or addresses. |
 | `out/<fips>/owner_mailing_list.csv` | *(only after `parcels outreach`)* Mail-merge list of the top owners from the **public appraisal roll** — full mailing address plus `review_reason`/`dup_of_rank` aids. No skip tracing. |
 
 **`out/` and `data/` are git-ignored.** Owner names and mailing addresses appear
@@ -158,6 +160,27 @@ in `top50.csv`, `map.html`, the PDF, and `owner_mailing_list.csv`; those are
 deliverables for local review and are never committed. The mailing list adds the
 full street address (the other outputs carry only owner + city/state), so treat
 that file as the most sensitive and keep it off shared drives.
+
+## County roll checks
+
+`parcels check-roll --county 48257` downloads the county appraisal district's own roll
+(about 66 MB, once) and writes `out/<fips>/parcel_checks.csv`. It never changes scores,
+grades, flags or any other output.
+
+| Result | Meaning |
+|---|---|
+| `confirmed` | Every county code is a vacant or farm code, and the county's building value is 10% of market value or less |
+| `review` | The county lists buildings, or a code that isn't vacant or farm. `review_reason` says which. |
+| `not_in_roll` | The parcel ID isn't in the county file, so nothing was checked |
+
+The roll and the state data are from different dates, so a `review` can be a recent
+change. `last_deed_date` is the latest deed on record, which isn't always a sale. The
+downloaded file contains owner details, so it stays zipped in `data/`, which git ignores.
+
+Each appraisal district publishes its own file. To add a county that uses the same
+export format (True Automation PACS), add its link and year under
+`county_rolls.counties` in `config.yaml`. Check the column positions against that
+district's published layout first.
 
 ## Data freshness (advisory)
 
@@ -205,9 +228,8 @@ line. It **installs nothing** — `INSTALL.md` beside the files shows the one
 - **Blank land-use codes.** When a parcel's state land-use code is blank, the
   vacant/ag test falls back to "no improvement value" and flags the row
   `imp_zero_fallback`. In Kaufman this applies to 2,008 of the 2,836 scored parcels
-  and 43 of the top 50, so check that a lead is really vacant before acting on it. A one-time
-  check on December 31, 2026 against the Kaufman Central Appraisal District's 2025 roll
-  confirmed 1,915 of the 2,008; 56 looked developed and 37 were not in the roll.
+  and 43 of the top 50, so check that a lead is really vacant before acting on it. See
+  [county roll checks](#county-roll-checks).
 - **Blank owner / parcel-id** on a few source rows are carried through as-is
   (visible in map popups); none are in the top 50.
 - **Soils read near-"Very limited" in Blackland-clay counties.** Soils = the worse
