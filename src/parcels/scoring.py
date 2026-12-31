@@ -1,4 +1,4 @@
-"""scoring: six pure sub-score functions, total, grade, rank, offers, flags.
+"""scoring: ten pure sub-score functions, total, grade, rank, offers, flags.
 
 Sub-score functions take numbers and return a number (no I/O), so they test
 offline. Each is linear between two config thresholds and clamped to [0, weight].
@@ -30,7 +30,7 @@ def _linear(x, at_full, at_zero, weight) -> float:
     return max(0.0, min(1.0, t)) * float(weight)
 
 
-# --- six sub-scores ---------------------------------------------------------
+# --- base sub-scores ---------------------------------------------------------
 
 
 def s_flat(slope_pct, cfg) -> float:

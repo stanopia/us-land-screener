@@ -1,17 +1,15 @@
 # config.yaml — every threshold, weight, cutoff, regex, code list, and raw
 # path/glob for the parcels screener. No magic numbers in code.
 #
-# Open decisions from the SPEC are marked "NEEDS DECISION D<n>" and left
-# unresolved (null / empty). Do NOT resolve them here without Stan's answer.
-# Fields marked "fill from M1" are filled after the `profile` command inspects
-# the actual StratMap data — never guessed.
+# Labels such as D32 refer to docs/decisions.md. Never guess a field mapping: run
+# `parcels profile` on the county first.
 
 project:
   # The active county is chosen at runtime: CLI --county > default_fips. state_fips
   # and county_fips_3 are derived from the 5-digit fips; county_name comes from the
   # per-county fetch manifest (data/raw/<fips>/manifest.json), then this map. All
   # raw/interim/output paths below are templated with {fips} so counties coexist.
-  default_fips: "48257"     # Kaufman County (the original demo county)
+  default_fips: "48257"     # Kaufman County (the reference county)
   county_names:
     "48257": Kaufman County, TX
   county_fips: "48257"      # set at runtime by resolve_county (do not rely on this)
@@ -281,7 +279,7 @@ exclusions:
       - UTILITY
     # D3 (resolved 2026-09-17): populate from the M1 profile once the actual
     # state land-use code list is known. Empty until then (like field_map).
-    exempt_land_use_codes: []    # fill from M1 profile — do not guess
+    exempt_land_use_codes: []    # from `parcels profile`; do not guess
 
 # When clipping roads/places for performance, clip to the county bbox + this
 # buffer (the nearest road/city may be across the county line).
@@ -443,12 +441,12 @@ roads:
       fetch_key: tiger_roads
       # Vehicular public roads only for frontage (primary, secondary, local/city street,
       # ramp, service drive/frontage road); excludes walkways/bike/bridle paths, private
-      # service roads, parking-lot roads, medians. PROPOSED (Stan's call) — confirm with
+      # service roads, parking-lot roads, medians (D36). Confirm with
       # `profile --source roads` on a fetched county.
       frontage_field: MTFCC
       frontage_values: [S1100, S1200, S1400, S1630, S1640]
       major_field: MTFCC
-      major_values: [S1100, S1200]  # primary + secondary; TIGER has no FM class (PROPOSED)
+      major_values: [S1100, S1200]  # primary + secondary; TIGER has no FM class (D36)
       name_field: FULLNAME
       # printed in run_summary notes / the PDF footer only when this source is active
       note: "road network is Census TIGER/Line 2024 (per-county): major = MTFCC S1100/S1200; frontage counts vehicular public roads only; roads across the county line are not included (D36)."
@@ -553,7 +551,7 @@ enrich:
   wetlands:                         # Phase 2: % of parcel area in vegetated wetlands
     type_field: WTYPE
     # Vegetated wetlands only = the Clean Water Act Section 404 development
-    # constraint (Stan's call); excludes open-water ponds/lakes/riverine. Match the
+    # constraint (D22); excludes open-water ponds/lakes/riverine. Match the
     # NWI WETLAND_TYPE exactly; verify the values on a new county with `profile`.
     include_types: ["Freshwater Emergent Wetland", "Freshwater Forested/Shrub Wetland"]
     empty_layer_is_missing: true    # a whole-county empty layer is a fetch failure, not "0%"
@@ -567,7 +565,7 @@ enrich:
     mukey_field: MUKEY
     min_rated_comppct: 50           # a map unit is rated only if >= this % of its components are rated
     min_rated_share: 0.5            # a parcel is rated only if >= this share of its area is over a rated MU
-    combine: worst                  # worse of septic & dwellings-without-basements (Stan's call)
+    combine: worst                  # worse of septic & dwellings-without-basements (D23)
 
 # --- Census ACS (the only network call, in acs.py) -------------------------
 # D2/CUT #3 (2026-09-17): the keyless ACS API now requires a key for every query,
@@ -628,10 +626,10 @@ scoring:
     dist_zero_mi: 6             # 0 at 6 mi
     inside_factor: 0.7          # inside city limits -> 0.7 * full
   growth:
-    # D15 (resolved 2026-09-18, Stan chose (a)): the keyless Summary File has no
+    # D15 (resolved 2026-09-18): the keyless Summary File has no
     # 2020 5-year table, so growth is measured over a 3-year window (2021->2024),
     # not the SPEC's 4-year (2020->2024). pct_full is LEFT at 25 unchanged — the
-    # growth factor is intentionally a bit harder for this demo. Outputs footnote
+    # growth factor is intentionally a bit harder. Outputs footnote
     # the actual ACS window. (Set CENSUS_API_KEY for the true 2020 base.)
     pct_zero: 0                 # <= 0% -> 0
     pct_full: 25                # >= 25% -> full
@@ -787,7 +785,7 @@ run:
 # (exit 1), `parcels run --refetch`. Installing the schedule is left to the user
 # (launchctl load / crontab) — the tool never modifies system config itself.
 schedule:
-  cadence: weekly               # weekly | daily (PROPOSED default; Stan's call)
+  cadence: weekly               # weekly | daily
   weekday: 1                    # launchd Weekday for weekly: 0/7=Sun, 1=Mon ... 6=Sat
   hour: 3                       # run at 03:00 local (off-hours)
   minute: 0
@@ -805,8 +803,7 @@ schedule:
 #    the publisher's dates), else unknown.
 #  * DATA VINTAGE — what the source represents: a year (aged from Jan 1 of that
 #    year) or a real date (SSURGO saverest). Unknown/unparseable -> "unknown".
-# The thresholds below are PROPOSED policy defaults pending Stan's approval (D32,
-# see the P4-M2 report); adjusting them changes only which advisory warnings fire.
+# The thresholds below are the approved defaults (D32); adjusting them changes only which advisory warnings fire.
 staleness:
   download_max_age_days: 180        # default recency limit per source; null on a source = no recency check
   soils_date_formats: ["%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"]

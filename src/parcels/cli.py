@@ -51,7 +51,7 @@ from parcels.config import (
 
 app = typer.Typer(
     name="parcels",
-    help="Config-driven raw-land screening for Texas counties. Global options "
+    help="Config-driven raw-land screening for U.S. counties. Global options "
          "(--root, --config, --version) go BEFORE the command, e.g. "
          "`parcels --root ~/land run --county 48467`.",
     no_args_is_help=True,
@@ -430,7 +430,7 @@ def run(
             f"refusing --refetch on baseline county {fips}: this would re-download the raw "
             f"behind tests/fixtures/kaufman_top50_baseline.sha256 and may change out/{fips}/"
             "top50.csv. Re-run with --allow-rebaseline, then re-capture the hash with "
-            "`PARCELS_REGRESSION=1 uv run pytest tests/test_regression.py` after Stan's review.",
+            "`PARCELS_REGRESSION=1 uv run pytest tests/test_regression.py` after reviewing the change.",
             err=True,
         )
         raise typer.Exit(code=2)

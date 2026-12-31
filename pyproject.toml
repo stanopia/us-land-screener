@@ -1,13 +1,13 @@
 [project]
 name = "parcels"
 version = "0.2.0"
-description = "Config-driven raw-land screener for Texas counties: filters, scores, and grades vacant/ag parcels and writes a map, top-50 CSV, one-page PDF, and owner mailing list."
+description = "Raw-land screener for U.S. counties: filters, scores and grades vacant and farm parcels, and writes a map, top-50 CSV, one-page PDF and owner mailing list."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 authors = [{ name = "Stan Dubernard" }]
-keywords = ["gis", "parcels", "land", "texas", "screening", "geopandas"]
+keywords = ["gis", "parcels", "land", "real-estate", "screening", "geopandas"]
 classifiers = [
     "Private :: Do Not Upload",          # PyPI rejects this classifier: an accidental upload fails
     "Programming Language :: Python :: 3.12",

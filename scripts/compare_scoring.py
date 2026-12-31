@@ -1,6 +1,6 @@
 """Re-baseline gate: compare a county's scored parcels before vs after a scoring
 change (Phase 2's 9-factor reweight, or Phase 3's 10-factor value factor), and
-write out/<fips>/<phase>_compare.md (+ .json) for Stan's review BEFORE the
+write out/<fips>/<phase>_compare.md (+ .json) for review BEFORE the
 byte-identical baseline hash is updated.
 
 `compare` is pure (two DataFrames + the factor lists in, a dict out) so it is
