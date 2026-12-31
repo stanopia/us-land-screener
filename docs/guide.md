@@ -280,6 +280,7 @@ line. It **installs nothing** — `INSTALL.md` beside the files shows the one
 - **Value factor is a noisy lead-finder, not a valuation.** TX is non-disclosure,
   so there are no free sale comps; the value factor compares a parcel's appraised
   $/acre to the median of nearby comparable vacant parcels (D25–D28). A low ratio
-  can mean a genuine bargain *or* land the appraiser marked down for real reasons.
+  means land valued below its neighbors, which isn't the same as a bargain: in a
+  [test against real sales](../analysis/sales_check/RESULTS.md), such land also sold for less.
   Fewer than 5 comparables (or an unusable own value) → half points + `no_comps`.
   A paid sales-comp source can be plugged into `valuation.SOURCES` later (D27).

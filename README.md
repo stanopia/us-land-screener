@@ -23,7 +23,7 @@ runs on your own computer and uses free public data.
 | If you | Go to |
 |---|---|
 | Buy, sell or research land | The [demo](https://stanopia.github.io/us-land-screener/demo/), then the [one-page case study](docs/case-study.md) |
-| Work with data | [What the results say](analysis/FINDINGS.md), with 15 [SQL queries](analysis/queries) and an Excel workbook builder |
+| Work with data | [What the results say](analysis/FINDINGS.md), the [test against real sales](analysis/sales_check/RESULTS.md) and 15 [SQL queries](analysis/queries) |
 | Write code | [How to build on it](docs/build-on-it.md) and the [decision log](docs/decisions.md) |
 
 [![The demo page: a map of invented parcels, the reasons behind one parcel's score, and sliders to change the weights](docs/images/demo.png)](https://stanopia.github.io/us-land-screener/demo/)
@@ -125,12 +125,19 @@ parcel that is more than half vegetated wetland can't grade above C.
 | Owner signal | 6 | Owner's mailing address is out of state |
 | Tree canopy | 4 | 40% cover or less |
 
-**The weights are judgment calls, not proven predictors.** They haven't been tested against real
-sales. We did test how much they matter: without the growth factor, or without the value factor,
-only 4 of the top 20 stay in the [top 20](analysis/FINDINGS.md). Use the ranking to decide what
-to research first, not what to buy.
+### Do higher scores mean higher prices? Not in our test
 
-<!-- RESULTS SLOT 2: scores against real sales. Replace the paragraph above with its measured result. -->
+We tested the scores against 265 real land sales in two North Carolina counties, because Texas
+doesn't disclose sale prices. **The full score had no link with price per acre in either
+county.** Part of that is by design, because the value factor gives points to land the county
+values low. Counting only the eight land and location factors, the link was not proven in
+Johnston County and weak in Buncombe County.
+
+So use the scores to sort a long list and see the reasons, not to judge what land is worth.
+[The full test](analysis/sales_check/RESULTS.md) has the method, the numbers and what it can't show.
+
+The weights are judgment calls, and they matter. Without the growth factor, or without the
+value factor, only 4 of Kaufman's top 20 stay in the [top 20](analysis/FINDINGS.md).
 
 ## Make it your own
 
@@ -180,7 +187,9 @@ The tool flags gaps on each parcel instead of hiding them. The main ones:
   Montana values farmland on what it produces. Those parcels are still ranked, but
   flagged and shown without an offer. See [Where it works](#where-it-works).
 - **Values are tax appraisals, not sale prices.** Texas doesn't require sale prices to
-  be disclosed. A low value can mean a bargain or a real problem with the land.
+  be disclosed. Land valued below its
+  neighbors is often just cheaper land. In the [sales test](analysis/sales_check/RESULTS.md) it
+  also sold for less.
 - **Offer figures are arithmetic.** The CSV and PDF show 30% to 40% of appraised value
   as an illustration, not a recommended price.
 - **No ownership length in the score.** The Texas data has no real purchase dates. The

@@ -656,7 +656,7 @@ scoring:
     rating_full: 0.0            # SSURGO "Not limited" (0.0) -> full points
     rating_zero: 1.0            # "Very limited" (1.0) -> 0 points (worse-of-two)
   value:                        # Phase 3: appraisal-peer under-appraisal factor (weight added at M2)
-    ratio_full: 0.5             # appraised at <= 50% of the peer-median $/acre -> full points (bargain)
+    ratio_full: 0.5             # appraised at <= 50% of the peer-median $/acre -> full points (valued below its neighbors)
     ratio_zero: 1.0             # at/above the peer median -> 0
 
 # --- grade cutoffs ---------------------------------------------------------
