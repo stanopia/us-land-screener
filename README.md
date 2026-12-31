@@ -122,8 +122,8 @@ field may still be empty in some counties. The
 You need [uv](https://docs.astral.sh/uv/), which installs the right Python for you.
 
 ```bash
-git clone https://github.com/stanopia/kaufman-screener.git
-cd kaufman-screener
+git clone https://github.com/stanopia/us-land-screener.git
+cd us-land-screener
 uv sync
 uv run parcels ui
 ```
@@ -176,9 +176,9 @@ anyone can look up on the county's website, so think before sharing it.
   [SQL queries](analysis/queries) behind each answer and the scripts that build the
   database and Excel workbook, in [`analysis/`](analysis/README.md).
 
-<!-- CASE STUDY LINK: add it here once the case study is in the repository. -->
+- **The case study:** [finding land leads in Kaufman County](docs/case-study.md), on one page.
 
-Planned next: automatic parcel downloads for more states and a one-page case study.
+**What's next:** more states and better checks. The [roadmap](ROADMAP.md) has the plan.
 
 ## Contributing
 

@@ -206,6 +206,10 @@ def _show_results(cfg: dict, root: Path) -> None:
     cols[3].metric("Grade C", dash.grades.get("C", 0))
     cols[4].metric("Value-suspect", dash.value_suspect)
 
+    vacancy = ui_model.vacancy_warning(dash.flag_counts, len(dash.top50))
+    if vacancy:
+        st.warning(vacancy)
+
     st.subheader("Funnel")
     funnel_df = ui_model.funnel_table(dash.funnel, cfg)
     st.dataframe(

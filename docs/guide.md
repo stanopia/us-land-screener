@@ -260,7 +260,8 @@ line. It **installs nothing** — `INSTALL.md` beside the files shows the one
 - **Blank land-use codes.** When a parcel's state land-use code is blank, the
   vacant/ag test falls back to "no improvement value" and flags the row
   `imp_zero_fallback`. In Kaufman this applies to 2,008 of the 2,836 scored parcels
-  and 43 of the top 50, so check that a lead is really vacant before acting on it. See
+  and 43 of the top 50, so check a recent aerial photo before acting on a lead: the roll can
+  miss recent construction. The run summary, PDF and dashboard all say so (D43). See
   [county roll checks](#county-roll-checks).
 - **Blank owner / parcel-id** on a few source rows are carried through as-is
   (visible in map popups); none are in the top 50.

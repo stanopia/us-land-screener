@@ -1,0 +1,21 @@
+# Roadmap
+
+After the first release, one useful update a week through February 2027, then about one every two weeks. Dates
+are targets, not promises. A state can move if its real data turns out to have gaps.
+
+| When | Planned update |
+|---|---|
+| First release | Four states and a one-page case study |
+| Week of January 11 | Automatic parcel downloads for Vermont |
+| Week of January 18 | A better check for parcels that already have buildings the tax roll misses |
+| Week of January 25 | Automatic parcel downloads for Massachusetts |
+| Week of February 1 | Automatic parcel downloads for Connecticut |
+| Week of February 8 | A second case study, in another state |
+| Week of February 15 | Automatic parcel downloads for Florida, once we settle how to work out building values, which the state doesn't list directly |
+| Week of February 22 | Fixes from user feedback and an updated state coverage table |
+
+A state counts as automatic only after a real county there has run from start to finish.
+The [state coverage table](docs/state-coverage.md) shows what each state publishes.
+
+Want a different state or found a problem? Open an issue, or see
+[CONTRIBUTING.md](CONTRIBUTING.md) to add one yourself.

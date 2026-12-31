@@ -198,6 +198,19 @@ def caveats(counts: dict[str, int], glossary: dict[str, str], total: int) -> lis
             for flag, count in counts.items()]
 
 
+def vacancy_warning(counts: dict[str, int], rows: int) -> str | None:
+    """The always-visible dashboard warning for leads whose vacancy is only inferred
+    (imp_zero_fallback, D43); None when no listed parcel has the flag."""
+    n = counts.get("imp_zero_fallback", 0)
+    if not n:
+        return None
+    return (
+        f"**Check these are still vacant.** {n} of the top {rows} parcels have no usable "
+        "land-use code. They count as vacant only because the tax roll shows no building "
+        "value, and the roll can miss recent construction. Look at a recent aerial photo first."
+    )
+
+
 # --- top-50 table -----------------------------------------------------------
 
 

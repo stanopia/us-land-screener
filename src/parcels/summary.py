@@ -14,6 +14,19 @@ from pathlib import Path
 from . import io, staleness
 
 
+def vacancy_note(flags, scored_n: int) -> str | None:
+    """Say how many parcels passed the vacant-land test only because the roll shows no
+    building value (imp_zero_fallback, D14/D17), or None if there are none (D43)."""
+    n = sum("imp_zero_fallback" in str(cell).split(";") for cell in flags)
+    if not n:
+        return None
+    return (
+        f"vacancy inferred for {n:,} of {scored_n:,} parcels ({n / scored_n:.0%}): no usable "
+        "land-use code, only no building value on the tax roll (imp_zero_fallback). Check a "
+        "recent aerial photo (D43)."
+    )
+
+
 def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     funnel = json.loads(io.resolve_path(root, cfg["interim"]["funnel"]).read_text())
     scored = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["scored"]))
@@ -44,6 +57,9 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
         "no_acq_date flags every parcel by design: the StratMap source carries a "
         "constant snapshot acquisition date (D13), so the hold component is 0 for all."
     ]
+    vacancy = vacancy_note(scored["flags"], len(scored))
+    if vacancy:
+        notes.append(vacancy)
     if acs_window and acs_window["base"] != 2020:
         span = acs_window["current"] - acs_window["base"]
         notes.append(

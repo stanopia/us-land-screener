@@ -530,7 +530,7 @@ parcels:
         ui:
           flag_glossary:
             no_acq_date: "On every parcel by design: acquisition dates are not read from the North Carolina source, so the owner-hold component scores 0 for all."
-            imp_zero_fallback: "On every parcel by design: North Carolina land-use codes differ by county, so the vacant-land test is improvement value == 0."
+            imp_zero_fallback: "On every parcel by design: North Carolina land-use codes differ by county, so the vacant-land test is improvement value == 0. The roll can miss recent construction, so check a recent aerial photo (D43)."
     file:
       label: user-supplied parcel file (bring your own)
       fetch: null               # never downloaded: drop a file into raw.parcels.dir
@@ -853,7 +853,7 @@ ui:
     excl_gov: Government-owner exclusion
   flag_glossary:                # shown as a caveat whenever the flag appears in the top 50
     no_acq_date: "On every parcel by design: StratMap's acquisition date is a constant snapshot, so the owner-hold component scores 0 for all (D13)."
-    imp_zero_fallback: "State land-use code was blank, so the vacant/ag test fell back to improvement value == 0 (D14/D17); common where the appraisal district leaves the land-use field empty."
+    imp_zero_fallback: "State land-use code was blank, so the vacant/ag test fell back to improvement value == 0 (D14/D17); common where the appraisal district leaves the land-use field empty. The roll can miss recent construction, so check a recent aerial photo (D43)."
     value_suspect: "Market value is null/zero or value per acre is below the configured floor; the parcel stays in the ranking but its offer shows blank (D9)."
     no_mail_state: "Mailing state is blank, so the out-of-state owner signal scores 0 rather than assuming out-of-state (D7)."
     tract_no_base: "The census tract had 0/null base-year population, so tract growth scores 0 (D8)."

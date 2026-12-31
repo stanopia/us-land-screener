@@ -354,3 +354,9 @@ def test_shipped_ui_config_links_glossary_and_columns():
         cols = ui[key]
         assert len(cols) == len(set(cols))
         assert set(cols) <= set(CSV_COLUMNS), f"{key} not a subset of CSV_COLUMNS"
+
+
+def test_vacancy_warning_only_when_vacancy_is_inferred():
+    msg = ui_model.vacancy_warning({"no_acq_date": 50, "imp_zero_fallback": 43}, 50)
+    assert "43 of the top 50" in msg and "aerial photo" in msg
+    assert ui_model.vacancy_warning({"no_acq_date": 50}, 50) is None

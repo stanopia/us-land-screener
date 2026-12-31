@@ -21,8 +21,8 @@ file path, not the details.
 Install [uv](https://docs.astral.sh/uv/), then:
 
 ```bash
-git clone https://github.com/stanopia/kaufman-screener.git
-cd kaufman-screener
+git clone https://github.com/stanopia/us-land-screener.git
+cd us-land-screener
 uv sync
 uv run pytest -q
 uv run ruff check .
