@@ -1,0 +1,4 @@
+# Shell scripts need LF and Windows batch files need CRLF, whatever git's settings are.
+*.command text eol=lf
+*.sh      text eol=lf
+*.bat     text eol=crlf

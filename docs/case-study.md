@@ -30,6 +30,7 @@ The [analysis folder](../analysis/FINDINGS.md) has the queries and the full resu
   satellite photos of the top 10, 6 were open land with road access, 3 had been built on and
   1 was unclear.
 - Value uses tax appraisals, not sale prices. 130 parcels had no comparison.
+- Higher scores did not mean higher prices in a [test on 265 North Carolina sales](../analysis/sales_check/RESULTS.md).
 - Not screened: zoning, utilities, title, years owned.
 
 SQL, Excel and photo review: AI-assisted. Data: StratMap and public federal and state maps.

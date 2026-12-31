@@ -82,7 +82,7 @@ def config_get(cfg: dict, dotted: str) -> tuple[Any, str | None]:
 
 def _read_json(path: Path) -> tuple[Any, str | None]:
     try:
-        return json.loads(Path(path).read_text()), None
+        return json.loads(Path(path).read_text(encoding="utf-8")), None
     except FileNotFoundError:
         return None, f"{Path(path).name} not found"
     except (OSError, ValueError) as e:

@@ -99,8 +99,8 @@ you ran, the count at each step, and how often each required field is blank.
 - **Ask before adding a dependency.**
 - **Describe scores as screening leads**, never as appraisals.
 
-[CLAUDE.md](CLAUDE.md) records the detailed conventions and past decisions. It also
-holds working notes for the maintainer's AI coding assistant, which you can skip.
+[CLAUDE.md](CLAUDE.md) has the same rules in the form AI coding assistants read. The
+[decision log](docs/decisions.md) explains why past choices were made.
 
 ## Pull requests
 

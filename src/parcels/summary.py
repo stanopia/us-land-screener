@@ -28,7 +28,7 @@ def vacancy_note(flags, scored_n: int) -> str | None:
 
 
 def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
-    funnel = json.loads(io.resolve_path(root, cfg["interim"]["funnel"]).read_text())
+    funnel = json.loads(io.resolve_path(root, cfg["interim"]["funnel"]).read_text(encoding="utf-8"))
     scored = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["scored"]))
     counts = scored["grade"].value_counts().to_dict()
     grades = {k: int(counts.get(k, 0)) for k in ("A", "B", "C")}
@@ -38,7 +38,7 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     # inferring from cached filenames only if that manifest is missing.
     meta: dict = {}
     try:
-        meta = json.loads(io.resolve_path(root, cfg["interim"]["enrich_meta"]).read_text())
+        meta = json.loads(io.resolve_path(root, cfg["interim"]["enrich_meta"]).read_text(encoding="utf-8"))
     except (OSError, ValueError, KeyError):  # missing file, bad JSON, or no enrich_meta path
         meta = {}
     acs_window = None
@@ -149,5 +149,5 @@ def run_summary(cfg: dict, root: Path, today: date | None = None) -> tuple[Path,
     s = build_summary(cfg, root, today=today)
     path = io.resolve_path(root, cfg["output"]["run_summary"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(s, indent=2))
+    path.write_text(json.dumps(s, indent=2), encoding="utf-8")
     return path, s

@@ -128,7 +128,7 @@ def main() -> None:
         make_checks(df, rng).to_csv(d / "parcel_checks.csv", index=False)
         (d / "run_summary.json").write_text(json.dumps({
             "county": spec["name"], "tax_year": 2025, "scored": len(df),
-            "funnel": make_funnel(len(df), rng), "sample": True}, indent=2))
+            "funnel": make_funnel(len(df), rng), "sample": True}, indent=2), encoding="utf-8")
         print(f"{d}: {len(df)} made-up parcels")
 
 

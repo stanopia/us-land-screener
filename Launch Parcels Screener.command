@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Double-click to open the Texas raw-land screener dashboard (macOS).
+# Double-click to open the raw-land screener dashboard (macOS).
 #
 # This runs `parcels ui`, which starts a local Streamlit server and opens the
 # dashboard in your browser. KEEP THIS TERMINAL WINDOW OPEN while you use the

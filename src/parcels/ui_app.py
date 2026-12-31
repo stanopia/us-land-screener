@@ -49,7 +49,7 @@ def _run_lock() -> threading.Lock:
 @st.cache_data(show_spinner=False)
 def _read_text(path: str, mtime_ns: int, size: int) -> str:
     """Cache the (large) map HTML by path + mtime + size so reruns don't re-read it."""
-    return Path(path).read_text()
+    return Path(path).read_text(encoding="utf-8")
 
 
 @st.cache_data(show_spinner=False)

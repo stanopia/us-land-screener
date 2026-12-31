@@ -293,12 +293,12 @@ def test_export_all_details_match_cli(monkeypatch, tmp_path, cfg):
     out = pipeline.export_all(cfg, tmp_path, report=events.append)
 
     done = {e.stage: e.detail for e in events if e.status == "done"}
-    assert done["csv"] == "wrote /out/top50.csv (50 rows)"
-    assert done["map"] == "wrote /out/map.html (4.8 MB, simplify 10 m, limit 30 MB)"
+    assert done["csv"] == f"wrote {Path('/out/top50.csv')} (50 rows)"
+    assert done["map"] == f"wrote {Path('/out/map.html')} (4.8 MB, simplify 10 m, limit 30 MB)"
     assert "OVER LIMIT" not in done["map"]
-    assert done["pdf"] == ("wrote /out/parcel_01.pdf | parcel 1000000001 mkt_value=1000000 "
+    assert done["pdf"] == (f"wrote {Path('/out/parcel_01.pdf')} | parcel 1000000001 mkt_value=1000000 "
                            "offer_low=300000 offer_high=400000")
-    assert done["summary"] == "SUMMARY-TEXT\nwrote /out/run_summary.json"
+    assert done["summary"] == f"SUMMARY-TEXT\nwrote {Path('/out/run_summary.json')}"
     assert out["csv"] == (Path("/out/top50.csv"), 50)
 
 

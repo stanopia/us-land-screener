@@ -60,14 +60,14 @@ def streamlit_flags(toml_path: Path) -> list[str]:
 @lru_cache(maxsize=1)
 def load_tx_counties() -> dict[str, str]:
     """{fips: '<Name> County, TX'} for all 254 TX counties (committed table)."""
-    return json.loads(_TX_COUNTIES_PATH.read_text())
+    return json.loads(_TX_COUNTIES_PATH.read_text(encoding="utf-8"))
 
 
 @lru_cache(maxsize=1)
 def load_state_counties() -> dict[str, str]:
     """{fips: '<Name> County, <ST>'} for the other states with automatic parcel
     downloads (committed table, from the Census 2020 county reference)."""
-    return json.loads(Path(__file__).with_name("state_counties.json").read_text())
+    return json.loads(Path(__file__).with_name("state_counties.json").read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)
@@ -115,7 +115,7 @@ def list_counties(cfg_raw: dict, root: Path) -> list[CountyOption]:
 def _disk_county_name(root: Path, man_tpl: str, fips: str) -> str | None:
     """county_name from a county's fetch manifest, if present (cheap; None on any miss)."""
     try:
-        man = json.loads(io.resolve_path(root, man_tpl.replace("{fips}", fips)).read_text())
+        man = json.loads(io.resolve_path(root, man_tpl.replace("{fips}", fips)).read_text(encoding="utf-8"))
         name = man.get("county_name")
         return str(name) if name else None
     except (OSError, ValueError):
@@ -357,7 +357,7 @@ def load_dashboard(cfg: dict, root: Path, today: date | None = None) -> Dashboar
     paths = output_paths(cfg, root)
     if not paths["run_summary"].exists():
         return None
-    s = json.loads(paths["run_summary"].read_text())
+    s = json.loads(paths["run_summary"].read_text(encoding="utf-8"))
 
     top50 = pd.read_csv(
         paths["csv"], dtype={"prop_id": str, "geo_id": str, "tract_geoid": str}
@@ -373,7 +373,7 @@ def load_dashboard(cfg: dict, root: Path, today: date | None = None) -> Dashboar
     acquired_at, sources = None, None
     if paths["manifest"].exists():
         try:
-            man = json.loads(paths["manifest"].read_text())
+            man = json.loads(paths["manifest"].read_text(encoding="utf-8"))
             acquired_at = man.get("acquired_at")
             sources = man.get("sources")
         except (OSError, ValueError):

@@ -53,7 +53,7 @@ from parcels.config import (
 
 app = typer.Typer(
     name="parcels",
-    help="Config-driven raw-land screening for Texas counties. Global options "
+    help="Config-driven raw-land screening for U.S. counties. Global options "
          "(--root, --config, --version) go BEFORE the command, e.g. "
          "`parcels --root ~/land run --county 48467`.",
     no_args_is_help=True,
@@ -346,7 +346,7 @@ def freshness_cmd(
     # tax_year (for the parcels vintage cross-check) from a prior run's summary, if any
     tax_year = None
     try:
-        rs = json.loads(io.resolve_path(root, cfg["output"]["run_summary"]).read_text())
+        rs = json.loads(io.resolve_path(root, cfg["output"]["run_summary"]).read_text(encoding="utf-8"))
         tax_year = rs.get("tax_year")
     except (OSError, ValueError, KeyError):
         tax_year = None
@@ -409,6 +409,12 @@ def schedule_cmd(
     if cadence and cadence not in ("weekly", "daily"):
         typer.echo(f"bad --cadence {cadence!r}; use weekly|daily", err=True)
         raise typer.Exit(code=2)
+    if sys.platform == "win32":
+        typer.echo(
+            "`parcels schedule` writes a macOS/Linux script, so it isn't available on Windows. "
+            f"In Task Scheduler, run this from {root} instead:\n"
+            f"  {parcels_command(root)} run --county {fips} --refetch", err=True)
+        raise typer.Exit(code=2)
     r = schedule_mod.run_schedule(cfg, root, fips, cadence=cadence, cmd=parcels_command(root))
     typer.echo(f"wrote {r['cadence']} auto-refresh schedule for {fips} -> {r['out_dir']}")
     typer.echo(f"  wrapper: {r['wrapper']}")
@@ -464,7 +470,7 @@ def run(
             f"refusing --refetch on baseline county {fips}: this would re-download the raw "
             f"behind tests/fixtures/kaufman_top50_baseline.sha256 and may change out/{fips}/"
             "top50.csv. Re-run with --allow-rebaseline, then re-capture the hash with "
-            "`PARCELS_REGRESSION=1 uv run pytest tests/test_regression.py` after Stan's review.",
+            "`PARCELS_REGRESSION=1 uv run pytest tests/test_regression.py` after reviewing the change.",
             err=True,
         )
         raise typer.Exit(code=2)

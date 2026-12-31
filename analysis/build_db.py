@@ -128,7 +128,7 @@ def read_county(fips: str, out_dir: Path, csv_name: str, factors: list[str]) -> 
     for p in (csv, summary_path):
         if not p.exists():
             raise BadInput(f"missing {p}")
-    summary = json.loads(summary_path.read_text())
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
     text = {c: str for c, (t, _) in PARCEL_COLUMNS.items() if t.startswith("TEXT")}
     # only "" and "n/a" mean blank, so a road or city called "NA" survives
     raw = pd.read_csv(csv, dtype={**text, "flags": str}, keep_default_na=False, na_values=["", "n/a"])
@@ -173,7 +173,7 @@ def read_county(fips: str, out_dir: Path, csv_name: str, factors: list[str]) -> 
 
 
 def build(fips_list: list[str], out_dir: Path, csv_name: str, db: Path) -> None:
-    cfg = yaml.safe_load((REPO / "config.yaml").read_text())
+    cfg = yaml.safe_load((REPO / "config.yaml").read_text(encoding="utf-8"))
     weights = cfg["scoring"]["weights"]
     # read and check every county before touching the old database
     counties = {f: read_county(f, out_dir, csv_name, list(weights)) for f in fips_list}

@@ -119,10 +119,10 @@ def run_export_mailing(cfg: dict, root: Path, top_n: int | None = None) -> tuple
     table = _load_and_build(cfg, root, top_n)
     path = io.resolve_path(root, cfg["outreach"]["csv"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    table.to_csv(path, index=False)
+    table.to_csv(path, index=False, lineterminator="\n")
     return path, len(table)
 
 
 def mailing_list_bytes(cfg: dict, root: Path, top_n: int | None = None) -> bytes:
     """The mailing-list CSV as bytes (for the UI download; nothing written to disk)."""
-    return _load_and_build(cfg, root, top_n).to_csv(index=False).encode("utf-8")
+    return _load_and_build(cfg, root, top_n).to_csv(index=False, lineterminator="\n").encode("utf-8")
