@@ -123,7 +123,7 @@ Only `fetch.py` and `acs.py` use the network. Census population data is cached u
 ## Screen a county outside Texas (bring your own parcels)
 
 Texas is the only state whose parcels download automatically today. Several other
-states publish free statewide parcel data, but the tool cannot download it yet, so
+states publish free parcel data ([state coverage](state-coverage.md)), but the tool cannot download it yet, so
 you supply the parcel file; everything else (roads via national TIGER, NFHL, DEM, TIGER places/tracts,
 ACS) is fetched automatically, and the working CRS is chosen per county (an NAD83
 UTM zone from the parcels' extent).

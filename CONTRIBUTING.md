@@ -45,7 +45,8 @@ Remove those before you paste its output.
 ## Add a state
 
 A state qualifies if it publishes parcel data that is free, covers the state (or
-nearly all of it), can be downloaded by a script, and allows this use.
+nearly all of it), can be downloaded by a script, and allows this use. Start with the
+[state coverage table](docs/state-coverage.md).
 
 **1. Check the fields.** The screener can't run without these five:
 

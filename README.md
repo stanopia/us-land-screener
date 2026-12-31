@@ -80,8 +80,23 @@ has the full list.
 Roads, flood zones, elevation, Census data, wetlands and soils download
 automatically in any state. Tree canopy covers the lower 48 only.
 
-<!-- STATE COVERAGE TABLE: replace the table above when state-sources is final.
-     List a state as automatic only after a real county has run end to end. -->
+### Which states could come next
+
+Only Texas downloads automatically today. We checked what the other 49 states publish:
+
+| What we found | States |
+|---|---|
+| Most or all required fields | Connecticut, Florida, Massachusetts, Montana, North Carolina, Vermont |
+| One issue to solve first | Maryland, West Virginia, Wisconsin |
+| Some counties only | Arkansas, Idaho, Minnesota, New York, Tennessee |
+| Published, but key fields are missing or unconfirmed | 20 states |
+| No usable public source found | 15 states |
+
+This comes from published pages and field lists, not downloaded data, so a listed
+field may still be empty in some counties. The
+[state coverage table](docs/state-coverage.md) has links, terms and gaps for each state.
+
+<!-- Move a state to automatic only after a real county has run end to end. -->
 
 ## Try it
 
