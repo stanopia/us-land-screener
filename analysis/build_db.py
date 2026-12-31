@@ -8,6 +8,9 @@ writes out/analysis/land.db (out/ is gitignored). Only columns named in
 PARCEL_COLUMNS are copied, so owner names, mailing details and site addresses
 cannot get in, even if the input file has them. Blank stays NULL: a data gap is
 never turned into a zero.
+
+If out/<fips>/parcel_checks.csv exists, it is loaded too. It holds extra checks
+from the county's own roll, keyed by rank. They never change a score or grade.
 """
 
 from __future__ import annotations
@@ -57,6 +60,8 @@ PARCEL_COLUMNS = {
 }
 OPTIONAL = {"lat", "lon"}  # absent from the made-up sample: fake points would land on real places
 
+CHECK_COLUMNS = ["land_use_check", "review_reason", "state_code_blank", "last_deed_date"]
+
 FACTOR_LABELS = {
     "flat": "Flat land", "road": "Road access", "city": "Close to a city",
     "growth": "Population growth", "shape": "Parcel shape", "owner": "Out-of-state owner",
@@ -85,6 +90,15 @@ CREATE TABLE parcels (
     county_fips TEXT NOT NULL REFERENCES counties,
     {", ".join(f"{c} {t}" for c, (t, _) in PARCEL_COLUMNS.items())},
     PRIMARY KEY (county_fips, prop_id)
+);
+CREATE TABLE parcel_checks (  -- from the county's own roll; empty if there is no check file
+    county_fips TEXT NOT NULL, prop_id TEXT NOT NULL,
+    land_use_check TEXT NOT NULL,      -- confirmed, review or not_in_roll
+    review_reason TEXT,
+    state_code_blank INTEGER NOT NULL, -- 1 = the state data had no land-use code
+    last_deed_date TEXT,               -- not always a sale
+    PRIMARY KEY (county_fips, prop_id),
+    FOREIGN KEY (county_fips, prop_id) REFERENCES parcels
 );
 CREATE TABLE factors (
     factor TEXT PRIMARY KEY, factor_label TEXT NOT NULL, max_points REAL NOT NULL
@@ -146,6 +160,12 @@ def read_county(fips: str, out_dir: Path, csv_name: str, factors: list[str]) -> 
         "is_sample": int(bool(summary.get("sample")))}])
     tables = {"counties": county, "funnel": funnel, "parcels": parcels,
               "factor_scores": scores, "parcel_flags": flags}
+    checks_path = out_dir / fips / "parcel_checks.csv"
+    if checks_path.exists():
+        checks = pd.read_csv(checks_path, usecols=["rank", *CHECK_COLUMNS])
+        if sorted(checks["rank"]) != sorted(raw["rank"]):
+            raise BadInput(f"{checks_path}: ranks don't match {csv}, so the checks could land on the wrong parcels")
+        tables["parcel_checks"] = raw[["rank", "prop_id"]].merge(checks, on="rank").drop(columns="rank")
     for t in tables.values():
         t.insert(0, "county_fips", fips)
     left_out = [c for c in raw if c not in needed and c not in OPTIONAL]

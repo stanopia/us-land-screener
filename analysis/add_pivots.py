@@ -1,4 +1,4 @@
-"""Add six pivot tables to the workbook, using LibreOffice.
+"""Add the pivot tables to the workbook, using LibreOffice.
 
     soffice --headless --accept="socket,host=localhost,port=2002;urp;" &
     python3 analysis/add_pivots.py out/analysis/land.xlsx out/analysis/land_pivots.xlsx
@@ -43,6 +43,12 @@ PIVOTS = [
     ("Pivot E - Funnel", "Funnel", "Parcels left after each screening step",
      "Pick one county at a time in the filter.",
      "step_label", None, [("remaining", "Parcels left", SUM, "#,##0", False)], "bar"),
+    ("Pivot F - Land use check", "Parcels", "Land use checked against the county's roll",
+     "Number of parcels. The checks don't change any score or grade.",
+     "land_use_check", "grade", [("prop_id", "Parcels", COUNT, "#,##0", False)], None),
+    ("Pivot G - Last deed", "Parcels", "Time since the last deed, by grade",
+     "Number of parcels, counted to January 1 of the tax year. A deed is not always a sale.",
+     "deed_age_band", "grade", [("prop_id", "Parcels", COUNT, "#,##0", False)], None),
 ]
 
 
@@ -94,7 +100,10 @@ def add_pivot(doc, pos, spec):
     out = tables.getByIndex(0).OutputRange
     for r in range(out.StartRow, out.EndRow + 1):
         for c in range(out.StartColumn + 1, out.EndColumn + 1):
-            sh.getCellByPosition(c, r).NumberFormat = number_format(doc, values[0][3])
+            cell = sh.getCellByPosition(c, r)
+            cell.NumberFormat = number_format(doc, values[0][3])
+            if col and r > out.StartRow + 3 and cell.Type.value == "EMPTY":
+                cell.Value = 0  # no parcels in this combination, so a true zero
 
     sh.getCellRangeByPosition(0, 0, 12, out.EndRow + 1).CharFontName = "Arial"
     sh.getCellRangeByPosition(0, 0, 12, out.EndRow + 1).CharHeight = 10
@@ -144,8 +153,10 @@ def tidy(raw: Path, dst: Path) -> None:
                 for old, new in labels.items():
                     text = text.replace(f">{old}<", f">{new}<").replace(f'name="{old}"', f'name="{new}"')
                 if "<dataField " in text:
+                    # show 0, not a blank, for combinations with no parcels, also after a refresh
+                    text = text.replace("<pivotTableDefinition ", '<pivotTableDefinition missingCaption="0" ', 1)
                     if 'sheet="Parcels"' not in sources[item.filename]:  # keep the bottom total off after a refresh
-                        text = text.replace("<pivotTableDefinition ", '<pivotTableDefinition colGrandTotals="0" ', 1)
+                        text = text.replace("<pivotTableDefinition ", '<pivotTableDefinition rowGrandTotals="0" ', 1)
                     _, _, _, code, pct = by_name[re.search(r'<pivotTableDefinition[^>]* name="(\w+)"', text)[1]]
                     text = re.sub(r'(<dataField [^>]*?)(?: showDataAs="\w+")?(?: numFmtId="\d+")?/>',
                                   lambda m: m[1] + (' showDataAs="percentOfRow"' if pct else "")
@@ -161,11 +172,14 @@ def main(src: Path, dst: Path) -> None:
     desktop = remote.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", remote)
     doc = desktop.loadComponentFromURL(src.resolve().as_uri(), "_blank", 0, (prop("Hidden", True),))
     try:
-        for i, spec in enumerate(PIVOTS):
+        head = used_range(doc.Sheets.getByName("Parcels"))
+        head = doc.Sheets.getByName("Parcels").getCellRangeByPosition(0, 0, head.EndColumn, 0).DataArray[0]
+        pivots = [p for p in PIVOTS if p[1] != "Parcels" or p[4] in head]  # the checks are optional
+        for i, spec in enumerate(pivots):
             add_pivot(doc, 1 + i, spec)
         about = doc.Sheets.getByName("About")
         r = used_range(about).EndRow + 2
-        for i, text in enumerate(["Pivot sheets"] + [f"{p[0]}: {p[2]}" for p in PIVOTS]):
+        for i, text in enumerate(["Pivot sheets"] + [f"{p[0]}: {p[2]}" for p in pivots]):
             cell = about.getCellByPosition(0, r + i)
             cell.String, cell.CharFontName, cell.CharHeight = text, "Arial", 10 if i else 11
             cell.CharWeight = 100 if i else 150

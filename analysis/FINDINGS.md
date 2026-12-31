@@ -13,11 +13,14 @@ with no individual parcels. Each answer comes from the query of the same number 
    growth points and 92% of the city-distance points. C parcels average 3% and 19%.
 3. **The top of the list depends on two factors.** Take out either population
    growth or the value comparison, and only 4 of the top 20 stay in the top 20.
-   Treat the order as a starting point for research, not a verdict.
+   A steadier shortlist is the 23 parcels that stay in the top 200 whichever single
+   factor is removed. Four of them never leave the top 50.
 4. **Soil barely helps rank land here.** Parcels average 0.2% of the 8 soil points,
    so almost every parcel loses them. Without the soil factor, the top 20 is the same.
+5. **The missing land-use codes were mostly harmless.** The state data has no code for
+   2,008 parcels. The county's own roll confirms 95.4% of those as vacant or farm land.
 
-## The 12 questions
+## The 15 questions
 
 | # | Question | Answer |
 |---|---|---|
@@ -33,6 +36,9 @@ with no individual parcels. Each answer comes from the query of the same number 
 | 10 | Top 3 near each city? | 76 parcels near 26 cities. Run the query for the list |
 | 11 | What holds back B parcels within 5 points of an A? | 516 parcels qualify. Soil is a weakest factor for 95.0% and the owner signal for 94.6%, then value (36.2%) and growth (28.7%). Ties count under each factor |
 | 12 | How much does the top 20 depend on one factor? | Without value 4 stay, without growth 4, without shape or city distance 13, without soils or wetlands all 20 |
+| 13 | Which parcels rank well whichever factor is removed? | 23 stay in the top 200. Four of those have a suspicious value, so check them first |
+| 14 | What does the county say about parcels with no state land-use code? | 1,915 confirmed as vacant or farm, 56 need a review, 37 are not in the roll |
+| 15 | How long since the last deed? | Of the parcels with a deed before the tax date, over 20 years for 11.1% of A, 13.1% of B and 15.7% of C parcels |
 
 ## Limits
 
@@ -42,3 +48,7 @@ with no individual parcels. Each answer comes from the query of the same number 
   some of those cities are in neighboring counties.
 - Population growth covers 2021 to 2024 by census tract, so every parcel in a tract
   gets the same figure.
+- Questions 14 and 15 use the Kaufman Central Appraisal District's 2025 roll. These
+  checks never change a score or grade. The roll is newer than the state data, so a
+  "review" may be a recent change. A deed is not always a sale: 377 parcels have no
+  deed date, and 167 have one after the tax date.

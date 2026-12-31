@@ -88,6 +88,19 @@ def make_county(fips: str, spec: dict, cfg: dict, rng: np.random.Generator) -> p
     return df.round({**{c: d for c, d in _ROUND.items() if c in df}, **dec})
 
 
+def make_checks(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
+    """Made-up results of checking each parcel against a county roll."""
+    n = len(df)
+    check = rng.choice(["confirmed", "review", "not_in_roll"], n, p=[.95, .03, .02])
+    deed = pd.Timestamp("2025-06-01") - pd.to_timedelta(rng.gamma(1.4, 3300, n), unit="D")
+    return pd.DataFrame({
+        "rank": df["rank"].to_numpy(), "land_use_check": check,
+        "review_reason": np.where(check == "review", "county_lists_buildings", None),
+        "state_code_blank": df["stat_land_use"].isna().astype(int).to_numpy(),
+        "last_deed_date": np.where(rng.random(n) < .13, None, deed.strftime("%Y-%m-%d")),
+    })
+
+
 def make_funnel(n: int, rng: np.random.Generator) -> list[dict]:
     """Work backwards from the scored count so the funnel reconciles."""
     stages = [("excl_gov", .04), ("excl_frontage", .22), ("excl_flood", .17),
@@ -112,6 +125,7 @@ def main() -> None:
         d = args.out / fips
         d.mkdir(parents=True, exist_ok=True)
         df.drop(columns=["out_of_state", "value_suspect"]).to_csv(d / "parcels_public.csv", index=False)
+        make_checks(df, rng).to_csv(d / "parcel_checks.csv", index=False)
         (d / "run_summary.json").write_text(json.dumps({
             "county": spec["name"], "tax_year": 2025, "scored": len(df),
             "funnel": make_funnel(len(df), rng), "sample": True}, indent=2))

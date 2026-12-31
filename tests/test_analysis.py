@@ -34,6 +34,7 @@ def _write(tmp_path, n):
     (d / "run_summary.json").write_text(json.dumps({
         "county": "Sample", "tax_year": 2025, "scored": n, "sample": True,
         "funnel": make_sample.make_funnel(n, rng)}))
+    make_sample.make_checks(df, rng).assign(**PII).to_csv(d / "parcel_checks.csv", index=False)
     return tmp_path
 
 
@@ -88,9 +89,22 @@ def test_space_only_text_is_null(out):
     con.close()
 
 
+def test_checks_reach_the_right_parcel_and_mismatches_stop(out):
+    con = sqlite3.connect(_build(out))
+    k = pd.read_csv(out / FIPS / "parcel_checks.csv").set_index("rank")["land_use_check"].to_dict()
+    assert dict(con.execute("SELECT rank, land_use_check FROM parcels JOIN parcel_checks "
+                            "USING (county_fips, prop_id)")) == k
+    con.close()
+    p = out / FIPS / "parcel_checks.csv"
+    pd.read_csv(p).iloc[1:].to_csv(p, index=False)
+    with pytest.raises(build_db.BadInput, match="ranks"):
+        _build(out)
+
+
 def test_partial_file_warns(out, capsys):
     p = out / FIPS / "parcels_public.csv"
     pd.read_csv(p).head(50).to_csv(p.with_name("top50.csv"), index=False)
+    (out / FIPS / "parcel_checks.csv").unlink()  # checks are optional
     _build(out, "top50.csv")
     assert "WARNING" in capsys.readouterr().out
 

@@ -1,7 +1,8 @@
 # Land screener analysis
 
-**Start with [FINDINGS.md](FINDINGS.md)**, which answers 12 business questions
-about Kaufman County. The SQL behind each answer is in [`queries/`](queries/).
+**Start with [FINDINGS.md](FINDINGS.md)**, which answers 15 business questions
+about Kaufman County. The SQL behind each answer is in [`queries/`](queries/),
+and [QUERY_GUIDE.md](QUERY_GUIDE.md) explains how each query works.
 
 SQL and Excel analysis of the screener's results. Scores are screening leads,
 not appraisals. Owner names, mailing details and site addresses are never copied
@@ -33,7 +34,11 @@ the previous database and workbook, so save your own pivots under another name.
 | `factor_scores` | a parcel's points on one factor | `county_fips`, `prop_id`, `factor` |
 | `parcel_flags` | a data warning on a parcel | `county_fips`, `prop_id`, `flag` |
 | `flag_meanings` | what a warning means | `flag` |
+| `parcel_checks` | a parcel checked against the county's own roll | `county_fips`, `prop_id` |
 | `funnel` | a screening step in a county | `county_fips`, `step` |
+
+`parcel_checks` is optional. It is filled only when `out/<fips>/parcel_checks.csv`
+exists, and it never changes a score or grade.
 
 A property ID is only unique inside its county, so always join on both
 `county_fips` and `prop_id`. `NULL` means the data is missing, not zero.
@@ -50,6 +55,7 @@ soffice --headless --accept="socket,host=localhost,port=2002;urp;" &
 python3 analysis/add_pivots.py out/analysis/land.xlsx out/analysis/land_pivots.xlsx
 ```
 
-Use a Python that has LibreOffice's `uno` module. The output has six pivots:
+Use a Python that has LibreOffice's `uno` module. The pivots cover
 grades by city (share and count), score by size, factor strength by grade, data
-warnings, and the screening funnel.
+warnings and the screening funnel. If the county checks are loaded, there are two
+more, for land use and last deed.

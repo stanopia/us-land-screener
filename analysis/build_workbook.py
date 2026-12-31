@@ -25,13 +25,24 @@ FORMATS = {
     "offer_high": MONEY, "remaining": "#,##0", "removed": "#,##0", "score": "0.00",
     "points": "0.00", "share_of_max": "0.0%", "gis_acres": "0.00", "value_ratio": "0.00",
 }
+# columns left out of the workbook when the whole column is empty
+DROP_IF_EMPTY = {"lat", "lon", "land_use_check", "last_deed_date", "deed_age_band"}
 # sheet -> (Excel table name, query, what one row is)
 SHEETS = {
     "Parcels": ("tblParcels",
                 "SELECT c.county_name, CASE WHEN p.gis_acres < 25 THEN '1. 10 to 25 acres' "
                 "WHEN p.gis_acres < 50 THEN '2. 25 to 50 acres' "
                 "WHEN p.gis_acres < 100 THEN '3. 50 to 100 acres' "
-                "ELSE '4. 100 to 200 acres' END AS size_band, p.* FROM parcels p JOIN counties c USING (county_fips) "
+                "ELSE '4. 100 to 200 acres' END AS size_band, p.*, k.land_use_check, k.last_deed_date, "
+                "CASE WHEN k.prop_id IS NULL THEN NULL "
+                "WHEN k.last_deed_date IS NULL THEN '6. No deed date' "
+                "WHEN k.last_deed_date >= c.tax_year || '-01-01' THEN '1. After the tax date' "
+                "WHEN k.last_deed_date >= (c.tax_year - 5) || '-01-01' THEN '2. Up to 5 years' "
+                "WHEN k.last_deed_date >= (c.tax_year - 10) || '-01-01' THEN '3. 5 to 10 years' "
+                "WHEN k.last_deed_date >= (c.tax_year - 20) || '-01-01' THEN '4. 10 to 20 years' "
+                "ELSE '5. Over 20 years' END AS deed_age_band "
+                "FROM parcels p JOIN counties c USING (county_fips) "
+                "LEFT JOIN parcel_checks k USING (county_fips, prop_id) "
                 "ORDER BY p.county_fips, p.rank", "one parcel"),
     "Factor scores": ("tblFactors",
                       "SELECT c.county_name, s.county_fips, s.prop_id, p.grade, f.factor_label, "
@@ -85,14 +96,20 @@ def build(db: Path, xlsx: Path) -> None:
         if "inside_city" in cols:
             i = cols.index("inside_city")
             rows = [(*r[:i], {1: "Yes", 0: "No"}.get(r[i]), *r[i + 1:]) for r in rows]
-        # drop columns with no data at all (lat/lon in the sample), so no empty pivot fields
-        keep = [i for i, c in enumerate(cols) if c not in ("lat", "lon") or any(r[i] is not None for r in rows)]
+        # so no empty pivot fields
+        keep = [i for i, c in enumerate(cols) if c not in DROP_IF_EMPTY or any(r[i] is not None for r in rows)]
         add_table(wb.create_sheet(sheet), table, [cols[i] for i in keep],
                   [tuple(r[i] for i in keep) for r in rows])
         counts[sheet] = len(rows)
     glossary = [("Parcels", c, m) for c, (_, m) in PARCEL_COLUMNS.items()]
     glossary = [(s, c, "Yes = inside city limits, No = outside" if c == "inside_city" else m)
                 for s, c, m in glossary if c not in ("lat", "lon")]
+    if con.execute("SELECT COUNT(*) FROM parcel_checks").fetchone()[0]:
+        glossary += [
+            ("Parcels", "land_use_check", "Land use compared with the county's own roll: confirmed = vacant or farm, "
+             "review = the county lists buildings or another use, not_in_roll = not found. Doesn't affect the score"),
+            ("Parcels", "last_deed_date", "Date of the last recorded deed. Not always a sale"),
+            ("Parcels", "deed_age_band", "Time from last_deed_date to January 1 of the tax year")]
     glossary.insert(0, ("Parcels", "size_band", "gis_acres grouped into four bands"))
     glossary += [("Factor scores", "share_of_max", "points / max_points, so factors with different maximums compare fairly"),
                  ("Funnel", "remaining", "Parcels left after this step"),
