@@ -11,6 +11,9 @@ from the screener's own code.
 | [sample-report.pdf](sample-report.pdf) | The one-page brief a run writes for its best parcel |
 | [sample-top50.csv](sample-top50.csv) | The ranked top 50. A real one also has latitude, longitude and a map link |
 
+**Prefer to click around?** The [demo page](https://stanopia.github.io/us-land-screener/demo/) lets
+you explore this made-up county and change the weights in your browser.
+
 A real run also writes an interactive map. The [Kaufman County picture](../images/kaufman-map.png)
 shows real results without owner details, and the [case study](../case-study.md) explains them.
 
