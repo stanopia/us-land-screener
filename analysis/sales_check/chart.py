@@ -20,7 +20,7 @@ INK, MUTED, GRID, SURFACE = "#191919", "#666666", "#e1e0d9", "#ffffff"
 
 
 def main():
-    results = json.loads((HERE / "results.json").read_text())
+    results = json.loads((HERE / "results.json").read_text(encoding="utf-8"))
     with plt.style.context("default"):
         fig, ax = plt.subplots(figsize=(8.4, 4.6), facecolor=SURFACE)
         ax.set_facecolor(SURFACE)

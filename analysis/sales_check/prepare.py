@@ -69,7 +69,7 @@ SALE_COLS = ["prop_id", "price", "sale_date", "deed", "usable", "multi", "legal_
 
 
 def workspace_config(tax_year: int) -> dict:
-    cfg = copy.deepcopy(yaml.safe_load((REPO / "config.yaml").read_text()))
+    cfg = copy.deepcopy(yaml.safe_load((REPO / "config.yaml").read_text(encoding="utf-8")))
     cfg["parcels"]["source"] = "file"
     fm = cfg["field_map"]["file"]
     fm.update({c: c for c in PARCEL_COLS})
@@ -89,7 +89,7 @@ def main() -> None:
         dest.mkdir(parents=True, exist_ok=True)
         g[[*PARCEL_COLS, "geometry"]].to_file(dest / "parcels.gpkg", driver="GPKG")
         g[SALE_COLS].to_parquet(root / "sales.parquet")
-        (root / "config.yaml").write_text(yaml.safe_dump(workspace_config(c["tax_year"]), sort_keys=False))
+        (root / "config.yaml").write_text(yaml.safe_dump(workspace_config(c["tax_year"]), sort_keys=False), encoding="utf-8")
         print(f"{fips}: {len(g):,} parcels")
         print(f"  next: uv run parcels --root {root} --config {root / 'config.yaml'} run --county {fips}")
 

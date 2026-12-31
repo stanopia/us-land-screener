@@ -211,7 +211,7 @@ def run(fips, c):
 def main():
     with ProcessPoolExecutor() as pool:
         out = list(pool.map(run, COUNTIES, COUNTIES.values()))
-    (HERE / "results.json").write_text(json.dumps(out, indent=1) + "\n")
+    (HERE / "results.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(out, indent=1))
 
 
