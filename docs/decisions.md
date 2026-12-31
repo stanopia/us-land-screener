@@ -396,3 +396,9 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   summary `notes` (so also the `run` printout and PDF footer) and an always-visible dashboard
   warning. A satellite check found 3 of Kaufman's top 10 already built on, all three with the
   `imp_zero_fallback` flag. **Warning only**: no scoring, rank, flag, funnel or CSV change.
+- **D44** (drafted 2026-12-31) **Windows**. Text files name UTF-8, CSVs always use LF line
+  endings (so the same data gives the same bytes on every system), and the packaged default
+  config is found when git writes the symlink as a text file, as it does on Windows by default.
+  `parcels schedule` writes `sh` scripts for macOS and Linux, and on Windows prints the command
+  for Task Scheduler. CI also runs on Windows. Docs must not call Windows confirmed until that
+  job passes and a person has done a real run.

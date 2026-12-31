@@ -269,7 +269,7 @@ def run_filter(cfg: dict, root: Path) -> tuple[list[dict], dict, float]:
     funnel = build_funnel(n_clean, n_use, n_acre, removed, cfg["exclusions"]["order"])
     funnel_path = io.resolve_path(root, cfg["interim"]["funnel"])
     Path(funnel_path).parent.mkdir(parents=True, exist_ok=True)
-    with open(funnel_path, "w") as fh:
+    with open(funnel_path, "w", encoding="utf-8") as fh:
         json.dump(funnel, fh, indent=2)
 
     stats = {

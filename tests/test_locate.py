@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from parcels import __version__, ui_model
+from parcels import __version__, config, ui_model
 from parcels.config import (
     default_config_path,
     default_streamlit_path,
@@ -148,3 +148,22 @@ def test_streamlit_flags_render_settings():
     pairs = list(zip(flags[::2], flags[1::2]))
     assert ("--server.headless", "true") in pairs or ("--browser.gatherUsageStats", "false") in pairs
     assert "--browser.gatherUsageStats" in flags and "false" in flags
+
+
+def test_default_config_works_when_git_wrote_the_symlink_as_text(tmp_path, monkeypatch):
+    # what a default Windows checkout looks like: the link file holds its target's path
+    pkg = tmp_path / "src" / "parcels"
+    pkg.mkdir(parents=True)
+    (tmp_path / "config.yaml").write_text("project: {}\n", encoding="utf-8")
+    (pkg / "default_config.yaml").write_text("../../config.yaml", encoding="utf-8")
+    monkeypatch.setattr(config, "_PKG_DIR", pkg)
+    assert config.default_config_path() == (tmp_path / "config.yaml").resolve()
+    assert config._packaged_default_ok()
+
+
+def test_text_files_are_read_and_written_as_utf8():
+    """Windows' default text encoding isn't UTF-8, so every call must name one."""
+    bare = [f"{p.name}:{i}" for p in (REPO / "src/parcels").glob("*.py")
+            for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+            if (".read_text(" in line or ".write_text(" in line) and "encoding=" not in line]
+    assert bare == []

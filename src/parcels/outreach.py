@@ -119,7 +119,7 @@ def run_export_mailing(cfg: dict, root: Path, top_n: int | None = None) -> tuple
     table = _load_and_build(cfg, root, top_n)
     path = io.resolve_path(root, cfg["outreach"]["csv"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    table.to_csv(path, index=False)
+    table.to_csv(path, index=False, lineterminator="\n")
     return path, len(table)
 
 

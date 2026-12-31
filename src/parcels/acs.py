@@ -39,7 +39,7 @@ def fetch_vintage(cfg: dict, root: Path, vintage: int) -> dict[str, float | None
     """Return {tract_geoid: population} for one ACS 5-year vintage (cached)."""
     cache = _cache_path(cfg, root, vintage)
     if cache.exists():
-        return json.loads(cache.read_text())["pop"]
+        return json.loads(cache.read_text(encoding="utf-8"))["pop"]
 
     fips = str(cfg["project"]["county_fips"])
     prefix = f"1400000US{fips}"  # summary level 140 (tract) within the county
@@ -61,7 +61,7 @@ def fetch_vintage(cfg: dict, root: Path, vintage: int) -> dict[str, float | None
         raise RuntimeError(f"no tracts for county {fips} in {_sf_url(cfg, vintage)}")
 
     cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text(json.dumps({"vintage": vintage, "source": _sf_url(cfg, vintage), "pop": pop}))
+    cache.write_text(json.dumps({"vintage": vintage, "source": _sf_url(cfg, vintage), "pop": pop}), encoding="utf-8")
     return pop
 
 

@@ -36,15 +36,29 @@ def find_config(start: Path | None = None) -> Path:
     raise FileNotFoundError("config.yaml not found in the current directory or any parent")
 
 
+def _follow_link_text(p: Path) -> Path:
+    """`p`, or the file it names when git wrote a symlink out as text. Git on Windows
+    does that by default: the file then holds just '../../config.yaml'."""
+    try:
+        text = p.read_text(encoding="utf-8", errors="ignore").strip()
+    except OSError:
+        return p
+    if text.startswith("..") and "\n" not in text:
+        target = (p.parent / text).resolve()
+        if target.is_file():
+            return target
+    return p
+
+
 def default_config_path() -> Path:
     """The config.yaml shipped inside the package: a symlink to the repo config.yaml
     in a checkout, a real copy inside an installed wheel (uv_build follows the link)."""
-    return _PKG_DIR / "default_config.yaml"
+    return _follow_link_text(_PKG_DIR / "default_config.yaml")
 
 
 def default_streamlit_path() -> Path:
     """The .streamlit/config.toml shipped inside the package (telemetry/email off)."""
-    return _PKG_DIR / "default_streamlit.toml"
+    return _follow_link_text(_PKG_DIR / "default_streamlit.toml")
 
 
 def _packaged_default_ok() -> bool:
@@ -54,7 +68,7 @@ def _packaged_default_ok() -> bool:
     a minimal but valid config is still accepted (we check the content, not its size)."""
     p = default_config_path()
     try:
-        return p.is_file() and not p.read_text(errors="ignore").lstrip().startswith("..")
+        return p.is_file() and not p.read_text(encoding="utf-8", errors="ignore").lstrip().startswith("..")
     except OSError:
         return False
 
@@ -188,7 +202,7 @@ def validate_roads(cfg: dict) -> None:
 @lru_cache(maxsize=1)
 def load_state_abbrs() -> dict[str, str]:
     """state FIPS (2-digit) -> USPS abbreviation, from the packaged us_states.json."""
-    return json.loads((_PKG_DIR / "us_states.json").read_text())
+    return json.loads((_PKG_DIR / "us_states.json").read_text(encoding="utf-8"))
 
 
 def validate_crs(cfg: dict) -> None:
@@ -337,7 +351,7 @@ def _county_name(cfg: dict, fips: str, root: Path | None) -> str:
     if root is not None:
         manifest = Path(root) / "data" / "raw" / fips / "manifest.json"
         try:
-            name = json.loads(manifest.read_text()).get("county_name")
+            name = json.loads(manifest.read_text(encoding="utf-8")).get("county_name")
             if name:
                 return str(name)
         except (OSError, ValueError):

@@ -444,7 +444,7 @@ def _fetch_soils(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, 
     )
     srows = _sda_query(sess, fc["post_url"], survey_sql, fmt, timeout, retries, wait)
     survey = [{"areasymbol": r[0], "areaname": r[1], "saverest": r[2]} for r in srows]
-    (out_dir / fc["out_survey"]).write_text(json.dumps(survey, indent=2))
+    (out_dir / fc["out_survey"]).write_text(json.dumps(survey, indent=2), encoding="utf-8")
 
     return n, str(out_shp)
 
@@ -662,7 +662,7 @@ def run_fetch(
     existing: dict = {}
     if only is not None and manifest_path.exists():
         try:
-            existing = json.loads(manifest_path.read_text())
+            existing = json.loads(manifest_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             existing = {}
 
@@ -712,7 +712,7 @@ def run_fetch(
         "sources": merged,
     }
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_path.write_text(json.dumps(manifest, indent=2))
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
     ok = sum(1 for s in sources if s["status"] == "ok")
     return {

@@ -425,7 +425,7 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
     }
     meta_path = io.resolve_path(root, cfg["interim"]["enrich_meta"])
     meta_path.parent.mkdir(parents=True, exist_ok=True)
-    meta_path.write_text(json.dumps(meta))
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
 
     stats = {
         "n": len(surv),

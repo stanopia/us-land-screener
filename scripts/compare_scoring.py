@@ -176,8 +176,8 @@ def main() -> None:
     r = compare(before, after, ph["shared"], ph["new"])
     out_dir = root / f"out/{fips}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / f"{ph['out']}.json").write_text(json.dumps(r, indent=2))
-    (out_dir / f"{ph['out']}.md").write_text(to_markdown(r, fips, ph["title"]))
+    (out_dir / f"{ph['out']}.json").write_text(json.dumps(r, indent=2), encoding="utf-8")
+    (out_dir / f"{ph['out']}.md").write_text(to_markdown(r, fips, ph["title"]), encoding="utf-8")
     print(to_markdown(r, fips, ph["title"]))
 
 

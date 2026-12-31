@@ -40,5 +40,5 @@ def run_export_public(cfg: dict, root: Path) -> tuple[Path, int]:
     table = build_public(scored, cfg)
     path = io.resolve_path(root, cfg["output"]["public_csv"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    table.to_csv(path, index=False)
+    table.to_csv(path, index=False, lineterminator="\n")
     return path, len(table)

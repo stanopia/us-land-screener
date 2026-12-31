@@ -312,7 +312,7 @@ def freshness_cmd(
     # tax_year (for the parcels vintage cross-check) from a prior run's summary, if any
     tax_year = None
     try:
-        rs = json.loads(io.resolve_path(root, cfg["output"]["run_summary"]).read_text())
+        rs = json.loads(io.resolve_path(root, cfg["output"]["run_summary"]).read_text(encoding="utf-8"))
         tax_year = rs.get("tax_year")
     except (OSError, ValueError, KeyError):
         tax_year = None
@@ -374,6 +374,12 @@ def schedule_cmd(
     cfg, root, fips = _load(county)
     if cadence and cadence not in ("weekly", "daily"):
         typer.echo(f"bad --cadence {cadence!r}; use weekly|daily", err=True)
+        raise typer.Exit(code=2)
+    if sys.platform == "win32":
+        typer.echo(
+            "`parcels schedule` writes a macOS/Linux script, so it isn't available on Windows. "
+            f"In Task Scheduler, run this from {root} instead:\n"
+            f"  {parcels_command(root)} run --county {fips} --refetch", err=True)
         raise typer.Exit(code=2)
     r = schedule_mod.run_schedule(cfg, root, fips, cadence=cadence, cmd=parcels_command(root))
     typer.echo(f"wrote {r['cadence']} auto-refresh schedule for {fips} -> {r['out_dir']}")

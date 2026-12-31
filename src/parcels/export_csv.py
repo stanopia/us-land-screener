@@ -73,5 +73,5 @@ def run_export_csv(cfg: dict, root: Path) -> tuple[Path, int]:
     table = build_top50(scored, cfg)
     path = io.resolve_path(root, cfg["output"]["csv"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    table.to_csv(path, index=False)
+    table.to_csv(path, index=False, lineterminator="\n")
     return path, len(table)
