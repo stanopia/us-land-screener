@@ -63,7 +63,7 @@ fields are filled in for farmland and vacant land, not only that the columns exi
 Don't use an assessed value as a market value without saying so.
 
 **2. Prove it with one downloaded county.** Follow
-[bring your own parcels](docs/guide.md#screen-a-county-outside-texas-bring-your-own-parcels)
+[bring your own parcels](docs/guide.md#screen-a-county-in-any-other-state-bring-your-own-parcels)
 and run a real county from start to finish. This needs no code changes.
 
 **3. Add the download.** Parcel sources are chosen in the `parcels:` section of
@@ -72,12 +72,16 @@ and run a real county from start to finish. This needs no code changes.
 - Add the source under `parcels.sources`, and its column names under `field_map`.
 - Point the state's two-digit FIPS code to it in `parcels.state_sources`. Quote the
   code, as in `"48"`.
-- Set `filters.use_codes` for the state's land-use codes if they differ from Texas.
-- Download code goes in `src/parcels/fetch.py`. The current automatic download expects
-  one zip file per county, so a source that works differently needs a new function.
+- Set `filters.use_codes` in `overrides` if the state's land-use codes differ from Texas.
+- If the state has one statewide ArcGIS layer, copy the Wisconsin, Montana or North
+  Carolina entry under `fetch:` (`kind: arcgis_state`). Its `normalize` steps clean the
+  columns, and `need_values` stops the run when a county publishes no usable values.
+- A source that works another way needs a new function in `src/parcels/fetch.py`.
+- Put state-only settings in the source's `overrides`, so other states don't change.
+- If the state restricts mailings from its owner data, set `outreach_blocked`.
 
 **4. Add tests** with made-up parcels and a fake download.
-`tests/test_byo_county.py` and `tests/test_fetch.py` are good models.
+`tests/test_state_parcels.py` and `tests/test_fetch.py` are good models.
 
 **5. In the pull request**, give the source link, its license or terms, the county
 you ran, the count at each step, and how often each required field is blank.

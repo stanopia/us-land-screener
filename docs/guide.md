@@ -64,8 +64,8 @@ uv run parcels ui             # launch the local dashboard (Streamlit)
 
 ## Dashboard (no terminal needed)
 
-`parcels ui` opens a local **Streamlit** dashboard in your browser: pick a Texas
-county from the dropdown (all 254), click **Run screener** (it fetches the data
+`parcels ui` opens a local **Streamlit** dashboard in your browser: pick a
+county from the dropdown (every county in Texas, Wisconsin, Montana and North Carolina), click **Run screener** (it fetches the data
 first if that county isn't downloaded yet, then runs the pipeline with per-stage
 progress), and read the results — funnel with grade counts, the interactive map,
 a sortable/filterable decision-focused top-50 table whose **`prop_id` links to the
@@ -121,11 +121,42 @@ Only `fetch.py` and `acs.py` use the network. Census population data is cached u
 `data/interim/<fips>/acs_<vintage>.json`; once everything is cached, `run` is fully offline. A full
 `run` from cached raw data finishes in well under a minute.
 
-## Screen a county outside Texas (bring your own parcels)
+## Screen a county in Wisconsin, Montana or North Carolina
 
-Texas is the only state whose parcels download automatically today. Several other
-states publish free parcel data ([state coverage](state-coverage.md)), but the tool cannot download it yet, so
-you supply the parcel file; everything else (roads via national TIGER, NFHL, DEM, TIGER places/tracts,
+```bash
+uv run parcels run --county 37101      # Johnston County, NC
+```
+
+These work like Texas: parcels come from each state's own statewide map (D41), and roads
+come from Census TIGER/Line. One real county per state has been run from start to finish.
+
+| State | County run | Scored | No usable value |
+|---|---|---:|---:|
+| Wisconsin | Iowa (55049) | 4,576 | 4,477 |
+| Montana | Gallatin (30031) | 2,130 | 1,832 |
+| North Carolina | Johnston (37101) | 2,748 | 76 |
+
+Parcels with no usable value stay in the ranking. They carry `value_suspect` and
+`no_comps`, score half points on value, and show no offer.
+
+- **Wisconsin** publishes no market value for any parcel with farm, undeveloped or farm
+  forest land. The tool never uses the assessed value in its place. Kenosha County hides
+  all owner names and some others hide a few, so there government land is found only by
+  its property class.
+- **Montana** values farm, grazing and forest land on what it can produce. `parcels
+  outreach` is turned off, because the data's own description says state law restricts
+  using agency lists of people as mailing lists. Owner street addresses are not downloaded.
+- **North Carolina** publishes no tax year, so the year shown is when the state last
+  refreshed the county. Land-use codes differ by county, so "vacant" means no improvement
+  value. Values can be market, assessed or appraised, depending on the county.
+- **13 North Carolina counties stop with a message**, because they published no usable
+  values on December 31, 2026: Alleghany, Camden, Chowan, Craven, Halifax, Hoke, Martin,
+  Northampton, Perquimans, Sampson, Swain, Union and Yancey.
+
+## Screen a county in any other state (bring your own parcels)
+
+Several other states publish free parcel data ([state coverage](state-coverage.md)), but
+the tool can't download it yet, so you supply the parcel file; everything else (roads via national TIGER, NFHL, DEM, TIGER places/tracts,
 ACS) is fetched automatically, and the working CRS is chosen per county (an NAD83
 UTM zone from the parcels' extent).
 
@@ -138,7 +169,8 @@ parcels profile --county <fips>            # dumps the raw schema + name-match h
 parcels run --county <fips>     # data/ + out/ land in the workspace
 ```
 
-`parcels.source` is `auto` (TX → StratMap, elsewhere → your file). `field_map.file`
+`parcels.source` is `auto` (TX, WI, MT and NC → the state's data, elsewhere → your file).
+To use your own file in one of those four states, set it to `file`. `field_map.file`
 values are a source column, `null` (blank in outputs), or `{value: X}` (a constant).
 Required: `prop_id, owner_name, mkt_value, imp_value, tax_year`. Owner PII in your
 file is never committed (`out/` and `data/` are git-ignored).

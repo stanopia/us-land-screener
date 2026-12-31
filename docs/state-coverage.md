@@ -1,12 +1,12 @@
 # Free parcel data by state
 
 Which states publish free parcel data covering most or all of the state, and what is
-missing. **Only Texas downloads automatically today.** Everything else here is
-research for adding more states, not a list of supported states.
+missing. **Texas, Wisconsin, Montana and North Carolina download automatically today.**
+Everything else here is research for adding more states, not a list of supported states.
 
-Checked on December 31, 2026, from published pages, field lists and metadata. **No
-parcel data was downloaded for this table**, so a listed field may still be empty in
-some counties. "No usable public source found" means this search found none, not that
+Checked on December 31, 2026, from published pages, field lists and metadata. **Outside
+the four automatic states, no parcel data was downloaded**, so a listed field may still
+be empty in some counties. "No usable public source found" means this search found none, not that
 none exists. Corrections are welcome: see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 The screener needs five fields: parcel ID, owner name, market value, improvement
@@ -18,32 +18,38 @@ value and tax year.
   says so instead of assuming that reuse is allowed.
 - **Check mailing-list rules.** Montana's metadata says state law restricts using
   agency lists of people as mailing lists without their permission. We haven't read the
-  law itself. Don't use `parcels outreach` where a rule like this applies.
+  law itself. `parcels outreach` is turned off for Montana. Don't use it anywhere else a
+  rule like this applies.
 - **Check what the value means.** Assessed value is not always market value, and
   farmland may be valued by its use.
 - **Expect town-based data** in Connecticut, Massachusetts and Vermont, which needs a
   town-to-county lookup.
 
-## Most promising (7)
+## Downloads automatically (4)
 
-Texas already downloads automatically. The other six publish most or all of the five
-required fields, but the tool can't download them yet.
+Each was run from start to finish on the real counties named here, not on every county.
+
+| State | Terms | Real county run | Parcels scored | With a usable value | Gaps |
+|---|---|---|---:|---:|---|
+| [Texas](https://www.geographic.texas.gov/stratmap/land-parcels.html) | Not re-checked | Kaufman, Van Zandt | 2,836 (Kaufman) | 96% | Land use is blank in some counties |
+| [North Carolina](https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1) | No license text seen | Johnston | 2,748 | 97% | No tax year. 13 of 100 counties publish no usable values, so the tool stops there. What a value means varies by county |
+| [Montana](https://gisservice.mt.gov/ArcGIS/rest/services/msdi_cadastral_map_v1/MapServer/1) | No named license; informational use. Metadata says state law restricts using agency lists of people as mailing lists | Gallatin | 2,130 | 14% | Farm, grazing and forest land is valued on what it produces. Described as covering most of Montana; metadata warns of known errors |
+| [Wisconsin](https://www.sco.wisc.edu/parcels/data) | Free of charge, no formal license, no warranty | Iowa | 4,576 | 2% | No market value for farmland. Kenosha hides all owners and some counties hide a few. Buffalo and Burnett have unmapped areas |
+
+The [user guide](guide.md#screen-a-county-in-wisconsin-montana-or-north-carolina) lists
+the 13 North Carolina counties and explains how missing values are handled.
+
+## Most promising (4)
+
+These publish most or all of the five required fields, but the tool can't download them
+yet.
 
 | State | Access | Terms | Fields present | Missing | Gaps | How checked |
 |---|---|---|---|---|---|---|
-| [Texas](https://www.geographic.texas.gov/stratmap/land-parcels.html) | Per-county zip, downloaded automatically by the tool | Terms not re-checked | All five | None | Land use blank in some counties | Already built |
-| [Montana](https://gisservice.mt.gov/ArcGIS/rest/services/msdi_cadastral_map_v1/MapServer/1) | ArcGIS query, 2,000 a page; statewide and county files at ftp.geoinfo.msl.mt.gov (link from metadata, not tested) | No named license; informational use. Metadata says Montana law restricts using agency lists of people as mailing lists without permission | PARCELID, OwnerName, TotalValue, TotalBuildingValue, TaxYear; also OwnerState, PropType, TotalAcres | None | Described as covering most of Montana; metadata warns of known errors | Field list read; metadata read |
 | [Florida](https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0) | ArcGIS query, 2,000 a page; or per-county files from https://floridarevenue.com/property/Pages/DataPortal_RequestAssessmentRollGISData.aspx | Dept. of Revenue: no restrictions unless specified in Chapter 119, F.S. | PARCEL_ID, OWN_NAME, JV, ASMNT_YR, LND_VAL; also OWN_STATE, DOR_UC | Improvement value: no direct column seen; deriving it from JV and LND_VAL needs a decision | Confidential records are redacted. Service copyright text names only Alachua County | Field list read |
 | [Connecticut](https://geodata.ct.gov/datasets/45cc26320c634f64a67f1b6c6afbd9d1_0) | Shapefile, GeoJSON or CSV download; ArcGIS service Connecticut_CAMA_and_Parcel_Layer_2025 | CC0 1.0 public domain | Parcel_ID, Owner, Appraised_Land, Appraised_Building, Appraised_Outbuilding, Assessed_Total, Valuation_Year; also Mailing_State, Land_Acres, State_Use | Appraised total: must be summed from its parts | 169 towns have shapes, one unnamed town lacks assessor data; some towns hide all owners. Organized by town, so counties need a lookup | Field list read (service without a year in its name; the 2025 service's fields were not read separately) |
 | [Vermont](https://services1.arcgis.com/BkFxaEFNwHqX3tAw/ArcGIS/rest/services/FS_VCGI_OPENDATA_Cadastral_VTPARCELS_poly_standardized_parcels_SP_v1/FeatureServer/0) | ArcGIS query, 2,000 a page; portal at https://geodata.vermont.gov | No named license; planning use only, no warranty | SPAN, OWNER1, REAL_FLV, IMPRV_LV, GLYEAR; also STGL, ACRESGL, CAT | None | Vintage varies by town. Organized by town | Field list read; metadata read |
 | [Massachusetts](https://www.mass.gov/info-details/massgis-data-property-tax-parcels) | Statewide zips (7 to 8 GB), per-town files, ArcGIS service | No license stated; not a legal boundary record | LOC_ID, OWNER1, TOTAL_VAL, BLDG_VAL, FY; also OWN_STATE, USE_CODE, LOT_SIZE | None | Assessor table joins to shapes by LOC_ID. LOT_SIZE is in square feet or acres. Fiscal year varies by town | Documentation read |
-| [North Carolina](https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1) | ArcGIS query, 5,000 a page; county downloads | No license text seen | parno, ownname, parval, improvval; also mstate, parusecode, gisacres | Tax year: no such column seen | All 100 counties. How well counties fill each field is not confirmed; parvaltype says what the value means | Field list read |
-
-## Needs a value decision (1)
-
-| State | Access | Terms | Fields present | Missing | Gaps | How checked |
-|---|---|---|---|---|---|---|
-| [Wisconsin](https://www.sco.wisc.edu/parcels/data) | Statewide and per-county files; ArcGIS query, 2,000 a page | Free of charge, no formal license, no warranty | PARCELID, OWNERNME1, IMPVALUE, TAXROLLYEAR; also CNTASSDVALUE, PROPCLASS | Market value for farmland: the schema says ESTFMKVALUE is blank for classes 4, 5 and 5M | The V12 final report suggests some counties do report a value for 5 and 5M, so check the data. Kenosha hides all owners and some counties hide a few. Buffalo and Burnett have unmapped areas | Field list read; schema and final report read |
 
 ## Close: one issue to solve (2)
 
