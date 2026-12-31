@@ -40,6 +40,7 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     # notes travel to outputs (this JSON now, the M7 PDF footer later) so uniform
     # flags and the shortened ACS window are explained rather than read as anomalies.
     notes = [
+        (meta.get("parcels") or {}).get("acq_note") or
         "no_acq_date flags every parcel by design: the StratMap source carries a "
         "constant snapshot acquisition date (D13), so the hold component is 0 for all."
     ]
