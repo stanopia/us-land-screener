@@ -239,12 +239,29 @@ def _draw_footer(ax, content, notes) -> None:
     vintage_line += f" ({label} {sv})." if (sv and label) else "."
     small = [vintage_line]
     small += ["Note: " + n for n in notes]
-    wrapped = "\n".join("\n".join(textwrap.wrap(s, width=115)) for s in small)
-    notes_t = ax.text(0.0, _below(per_acre, 0.06), wrapped, fontsize=7.5,
-            color="#444444", va="top", linespacing=1.35, transform=ax.transAxes)
-    disclaimer = "\n".join(textwrap.wrap(content["disclaimer"], width=115))
-    ax.text(0.0, _below(notes_t, 0.06), disclaimer, fontsize=7.5, style="italic",
-            color="#444444", va="top", linespacing=1.35, transform=ax.transAxes)
+    disclaimer = content["disclaimer"]
+
+    def _small_print(size: float):
+        """Draw the notes and disclaimer at `size` points; return both artists."""
+        width = int(115 * 7.5 / size)  # 115 characters fill the line at 7.5 pt
+        wrapped = "\n".join("\n".join(textwrap.wrap(s, width=width)) for s in small)
+        style = dict(fontsize=size, color="#444444", va="top", linespacing=1.35,
+                     transform=ax.transAxes)
+        notes_t = ax.text(0.0, _below(per_acre, 0.06), wrapped, **style)
+        disc_t = ax.text(0.0, _below(notes_t, 0.06),
+                         "\n".join(textwrap.wrap(disclaimer, width=width)),
+                         style="italic", **style)
+        return notes_t, disc_t
+
+    # 7.5 pt normally; step down only when a county has so many notes (D41 + D43) that
+    # the disclaimer would run out of the footer box.
+    bottom = ax.get_window_extent(renderer).y0
+    for size in (7.5, 7.0, 6.5, 6.0):
+        artists = _small_print(size)
+        if artists[1].get_window_extent(renderer).y0 >= bottom or size == 6.0:
+            break
+        for t in artists:
+            t.remove()
 
 
 def _page_grid(fig):

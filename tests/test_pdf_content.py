@@ -14,7 +14,7 @@ import pandas as pd  # noqa: E402
 import pytest
 from shapely.geometry import box  # noqa: E402
 
-from parcels import export_pdf  # noqa: E402
+from parcels import export_pdf, summary  # noqa: E402
 from parcels.config import resolve_county  # noqa: E402
 
 
@@ -93,7 +93,8 @@ def test_render_pdf_ignores_the_machines_matplotlib_style(monkeypatch, tmp_path)
     assert seen["figure.dpi"] == 100
 
 
-def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style):
+@pytest.mark.parametrize("load", ["stress", "north_carolina", "kaufman"])
+def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style, load):
     """Layout regression: the footer must keep the notes block, the italic
     disclaimer, and the footer box from colliding or overflowing even under a
     heavy note load. Phase 2/3 added notes until the fixed-position notes ran into
@@ -102,12 +103,13 @@ def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style):
     import matplotlib.pyplot as plt
 
     content = export_pdf.pdf_content(_scored(False).iloc[0], scoring_cfg)
-    # 6 notes: acq (D13) + growth (D15) + all three env layers missing (D24) +
-    # value (D26) -- a heavier load than Kaufman's 4, to catch a future note
+    # 7 notes: acq (D13) + vacancy (D43) + growth (D15) + all three env layers missing
+    # (D24) + value (D26) -- a heavier load than Kaufman's 5, to catch a future note
     # tipping the block back into the disclaimer.
     notes = [
         "no_acq_date flags every parcel by design: the StratMap source carries a "
         "constant snapshot acquisition date (D13), so the hold component is 0 for all.",
+        summary.vacancy_note(["imp_zero_fallback"] * 2008 + [""] * 828, 2836),
         "tract_growth_pct spans a 3-year ACS window (2021->2024), not the SPEC's "
         "4-year; the growth threshold is unchanged (D15).",
         "wetlands: no data for this county, so it scored half points and each parcel "
@@ -122,6 +124,17 @@ def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style):
         "value (half points, flagged no_comps).",
     ]
 
+    sources = scoring_cfg["parcels"]["sources"]
+    if load == "north_carolina":  # the longest real set of notes
+        nc = sources["north_carolina"]
+        notes = [nc["acq_note"], notes[1], notes[2], notes[-1], f"parcels: {nc['note']}",
+                 f"roads: {scoring_cfg['roads']['sources']['tiger']['note']}",
+                 "working CRS: EPSG:26917 (utm_auto: NAD83 / UTM zone 17N from the parcel "
+                 "extent); acres/distances are computed in this projection (D37)."]
+    elif load == "kaufman":
+        notes = [notes[0], notes[1], notes[2],
+                 "soils: 5 parcels had no data (half points, flagged).", notes[-1]]
+
     fig = plt.figure(figsize=(8.5, 11))
     ax = fig.add_subplot(export_pdf._page_grid(fig)[2, :])
     export_pdf._draw_footer(ax, content, notes)
@@ -135,6 +148,8 @@ def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style):
     axes_bb = ax.get_window_extent(r)
     plt.close(fig)
 
+    if load == "kaufman":
+        assert notes_t.get_fontsize() == 7.5, "Kaufman's small print should not shrink"
     # 1) the notes block ends above where the disclaimer begins (the actual bug)
     assert notes_bb.y0 > disc_bb.y1, "notes block overlaps the disclaimer"
     # 2) the disclaimer stays inside the footer box (not spilled off the bottom)

@@ -495,3 +495,8 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   A scored `tax_year` that differs from the roll year is refused. `roll_check.py` is offline;
   `fetch.fetch_county_roll` downloads. Kaufman only so far. A 2020 growth base (keyless Census
   prototype file) was measured and **not** adopted: A 481->840, 24 of the top 50 kept.
+- **D43** (2026-12-31, coordinator's call, Stan to confirm) parcels that passed the vacant test
+  only through D14's `imp_value == 0` fallback now carry a plain warning: a count in the run
+  summary `notes` (so also the `run` printout and PDF footer) and an always-visible dashboard
+  warning. A satellite check found 3 of Kaufman's top 10 already built on, all three with the
+  `imp_zero_fallback` flag. **Warning only**: no scoring, rank, flag, funnel or CSV change.

@@ -134,6 +134,7 @@ def test_byo_oklahoma_county_end_to_end(tmp_path, scoring_cfg):
     notes = " ".join(s["notes"])
     assert "working CRS: EPSG:26914" in notes and "parcels: parcels are a user-supplied file" in notes
     assert "roads: road network is Census TIGER" in notes
+    assert "vacancy inferred for" in notes  # D43
     assert isinstance(s["staleness"], dict)
 
     export_map.run_export_map(cfg, tmp_path)
