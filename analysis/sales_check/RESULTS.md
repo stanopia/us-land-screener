@@ -16,10 +16,10 @@ Scores are screening leads, not appraisals, and this test supports saying so.
    scores sold for about 1.5 times as much per acre as the bottom third (1.1 to 2.3
    times). The plan said the claim holds only if both counties pass, so it doesn't hold.
 3. **The value factor finds cheap land, not hidden bargains.** Among parcels with the
-   same neighbours' value, one the county valued 10% lower sold for about 6% less in
+   same neighbors' value, one the county valued 10% lower sold for about 6% less in
    Johnston and 10% less in Buncombe. A true bargain would have sold for about the same.
    This used the 92 and 83 sales made after the county set its values. Looking only at
-   parcels valued below their neighbours, the ones the factor rewards, gives no sign of
+   parcels valued below their neighbors, the ones the factor rewards, gives no sign of
    bargains either.
 4. **The full 100-point score had no link with price** in either county (-0.01 in both).
    Part of that is by design: ten points reward cheap land, which cancels what the
@@ -103,7 +103,7 @@ Nothing in the weights yet. Weights fitted to these sales did only slightly bett
 equal weights when judged on sales they had not seen, and the two counties disagree on slope,
 so refitting now would be fitting noise. More useful next steps:
 
-1. Describe the value factor as "valued below its neighbours", not as a bargain.
+1. Describe the value factor as "valued below its neighbors", not as a bargain.
 2. Test more North Carolina counties that publish prices, to get several hundred sales.
 3. Test whether high-scoring land was later split or built on.
 

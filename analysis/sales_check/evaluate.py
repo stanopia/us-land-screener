@@ -87,7 +87,7 @@ def third_ratio(d, col="land"):
 
 
 def value_effect(d):
-    """Percent change in price per 1% change in the parcel's ratio to its neighbours' value."""
+    """Percent change in price per 1% change in the parcel's ratio to its neighbors' value."""
     x = np.column_stack([np.ones(len(d)), np.log(d["value_ratio"]), np.log(d["comp_median_vpa"]),
                          controls(d["acres"], d["year"], rank=False)])
     return float(np.linalg.lstsq(x, np.log(d["ppa"].to_numpy()), rcond=None)[0][1])
@@ -186,7 +186,7 @@ def run(fips, c):
     v = d[(d["sale_date"] >= c["value_since"]) & d["value_ratio"].notna() & ~d["value_suspect"]]
     r["value"] = {"n": len(v), "ratio_effect": interval(value_effect, v)}
     low = v[v["value_ratio"] < 1]
-    r["value"]["below_neighbours"] = {"n": len(low), "ratio_effect": interval(value_effect, low)}
+    r["value"]["below_neighbors"] = {"n": len(low), "ratio_effect": interval(value_effect, low)}
 
     p = d["ppa"]
     checks = {"since 2021": d[d["year"] >= 2021], "middle 90% of prices": d[p.between(*p.quantile([.05, .95]))]}

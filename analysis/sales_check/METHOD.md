@@ -42,8 +42,8 @@ The score mixes two ideas, so they are tested apart.
 - **Land score**: the eight factors that describe the land and its location (slope,
   road, city, growth, shape, wetlands, soils, canopy; 84 points). If the weights are
   sensible, buyers should pay **more** per acre for land that scores higher.
-- **Value factor** (10 points): rewards land the county values below its neighbours.
-  A real bargain should sell for about what its neighbours are worth. If it sells
+- **Value factor** (10 points): rewards land the county values below its neighbors.
+  A real bargain should sell for about what its neighbors are worth. If it sells
   for less, the low county value was simply right.
 - **Owner factor** (6 points): says who may sell, not what land is worth. Not tested.
 
@@ -66,9 +66,9 @@ The score mixes two ideas, so they are tested apart.
 2. **Same test in Buncombe.** The claim holds generally only if both pass.
 3. **Size in dollars.** Price per acre in the top third of land scores against the
    bottom third, adjusted for acreage and year.
-4. **Value factor.** Regress log price per acre on the log of the neighbours' median
+4. **Value factor.** Regress log price per acre on the log of the neighbors' median
    county value and the log of the parcel's ratio to it, with acreage and year. A
-   ratio effect near 0 means low-valued land sells like its neighbours (a bargain).
+   ratio effect near 0 means low-valued land sells like its neighbors (a bargain).
    Near 1 means it sells for proportionally less (no bargain).
 5. **Simple rivals.** The full 100-point score, distance to a city alone, equal
    weights, and the county's own value per acre, all judged the same way.
@@ -76,7 +76,7 @@ The score mixes two ideas, so they are tested apart.
    were not fitted to. Exploratory: these can suggest a proposal, never a change.
 
 Ranges come from resampling 5 km map squares rather than single sales, since
-neighbouring sales are alike (4,000 draws, fixed seed).
+neighboring sales are alike (4,000 draws, fixed seed).
 
 **Repeat checks for the main test:** sales from 2021 on; the priciest and cheapest 5%
 removed; comparing only sales near the same city; multi-parcel deeds

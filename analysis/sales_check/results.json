@@ -106,7 +106,7 @@
     0.439,
     0.719
    ],
-   "below_neighbours": {
+   "below_neighbors": {
     "n": 41,
     "ratio_effect": [
      2.334,
@@ -249,7 +249,7 @@
     0.813,
     1.309
    ],
-   "below_neighbours": {
+   "below_neighbors": {
     "n": 46,
     "ratio_effect": [
      1.453,
