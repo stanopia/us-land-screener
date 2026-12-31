@@ -1,0 +1,101 @@
+"""analysis/: the database and workbook load cleanly and can never hold owner details."""
+
+import json
+import sqlite3
+import sys
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from parcels import config
+
+ANALYSIS = Path(__file__).resolve().parent.parent / "analysis"
+sys.path.insert(0, str(ANALYSIS))
+
+import build_db  # noqa: E402
+import make_sample  # noqa: E402
+
+PII = {"owner_name": "ZZOWNER", "mail_city": "ZZMAILCITY", "mail_state": "ZZSTATE",
+       "mail_addr": "ZZADDR", "mail_line1": "ZZLINE", "mail_line2": "ZZLINE", "mail_zip": "ZZZIP",
+       "situs": "ZZSITUS", "some_new_column": "ZZNEW"}
+FIPS = "99001"
+
+
+@pytest.fixture
+def out(tmp_path):
+    rng = np.random.default_rng(1)
+    spec = {**make_sample.COUNTIES[FIPS], "n": 60}
+    df = make_sample.make_county(FIPS, spec, config.load_config(), rng).assign(**PII)
+    d = tmp_path / FIPS
+    d.mkdir()
+    df.to_csv(d / "parcels_public.csv", index=False)
+    (d / "run_summary.json").write_text(json.dumps({
+        "county": "Sample", "tax_year": 2025, "scored": 60, "sample": True,
+        "funnel": make_sample.make_funnel(60, rng)}))
+    return tmp_path
+
+
+def _build(out, name="parcels_public.csv"):
+    db = out / "land.db"
+    build_db.build([FIPS], out, name, db)
+    return db
+
+
+def test_database_holds_no_owner_details(out):
+    assert b"ZZ" in (out / FIPS / "parcels_public.csv").read_bytes()
+    assert b"ZZ" not in _build(out).read_bytes()
+    assert not set(PII) & set(build_db.PARCEL_COLUMNS)
+
+
+def test_workbook_holds_no_owner_details_and_no_pivots(out):
+    openpyxl = pytest.importorskip("openpyxl")
+    import build_workbook
+
+    xlsx = out / "land.xlsx"
+    build_workbook.build(_build(out), xlsx)
+    with zipfile.ZipFile(xlsx) as z:
+        assert not any(b"ZZ" in z.read(n) for n in z.namelist())
+        assert not any("pivot" in n.lower() for n in z.namelist())
+    wb = openpyxl.load_workbook(xlsx)
+    assert wb["Parcels"].max_row == 61 and wb["Factor scores"].max_row == 601
+
+
+def test_rows_reconcile_and_blanks_stay_null(out):
+    con = sqlite3.connect(_build(out))
+    src = pd.read_csv(out / FIPS / "parcels_public.csv")
+    assert con.execute("SELECT COUNT(*) FROM parcels").fetchone()[0] == 60
+    assert con.execute("SELECT COUNT(*) FROM parcels WHERE soil_rating IS NULL").fetchone()[0] \
+        == src["soil_rating"].isna().sum()
+    assert con.execute("PRAGMA foreign_key_check").fetchall() == []
+    worst = con.execute("SELECT MAX(ABS(p.score - t.s)) FROM parcels p JOIN (SELECT prop_id, SUM(points) s "
+                        "FROM factor_scores GROUP BY prop_id) t USING (prop_id)").fetchone()[0]
+    assert worst <= 0.1
+    con.close()
+
+
+def test_space_only_text_is_null(out):
+    p = out / FIPS / "parcels_public.csv"
+    pd.read_csv(p).assign(stat_land_use=" ").to_csv(p, index=False)
+    con = sqlite3.connect(_build(out))
+    assert con.execute("SELECT COUNT(stat_land_use) FROM parcels").fetchone()[0] == 0
+    con.close()
+
+
+def test_partial_file_warns(out, capsys):
+    p = out / FIPS / "parcels_public.csv"
+    pd.read_csv(p).head(50).to_csv(p.with_name("top50.csv"), index=False)
+    _build(out, "top50.csv")
+    assert "WARNING" in capsys.readouterr().out
+
+
+def test_bad_input_keeps_the_old_database(out):
+    db = _build(out)
+    before = db.read_bytes()
+    p = out / FIPS / "parcels_public.csv"
+    pd.read_csv(p).drop(columns="score").to_csv(p, index=False)
+    with pytest.raises(build_db.BadInput, match="score"):
+        _build(out)
+    assert db.read_bytes() == before
