@@ -1,0 +1,276 @@
+[
+ {
+  "county": "Johnston",
+  "steps": {
+   "scored": 2815,
+   "priced since start date": 352,
+   "market sale": 122,
+   "one parcel on the deed": 114,
+   "price at least $500 an acre": 114
+  },
+  "map_squares": 61,
+  "median_price_per_acre": 11769,
+  "grades": {
+   "B": 79,
+   "C": 21,
+   "A": 14
+  },
+  "main": [
+   0.125,
+   -0.111,
+   0.355
+  ],
+  "top_vs_bottom_third": [
+   1.359,
+   0.849,
+   2.049
+  ],
+  "rivals": {
+   "score": [
+    -0.006,
+    -0.239,
+    0.222
+   ],
+   "near_city": [
+    0.276,
+    0.047,
+    0.488
+   ],
+   "equal": [
+    0.174,
+    -0.049,
+    0.382
+   ],
+   "value_per_acre": [
+    0.75,
+    0.645,
+    0.817
+   ]
+  },
+  "factors": {
+   "s_flat": [
+    -0.291,
+    -0.466,
+    -0.098
+   ],
+   "s_road": [
+    0.083,
+    -0.111,
+    0.277
+   ],
+   "s_city": [
+    0.104,
+    -0.118,
+    0.329
+   ],
+   "s_growth": [
+    0.193,
+    -0.01,
+    0.378
+   ],
+   "s_shape": [
+    0.039,
+    -0.148,
+    0.22
+   ],
+   "s_wetlands": [
+    0.209,
+    0.027,
+    0.369
+   ],
+   "s_soils": [
+    0.219,
+    0.018,
+    0.415
+   ],
+   "s_canopy": [
+    0.063,
+    -0.139,
+    0.257
+   ],
+   "s_value": [
+    -0.507,
+    -0.629,
+    -0.346
+   ]
+  },
+  "held_out_fitted_weights": [
+   0.182,
+   -0.052,
+   0.388
+  ],
+  "value": {
+   "n": 92,
+   "ratio_effect": [
+    0.598,
+    0.439,
+    0.719
+   ],
+   "below_neighbors": {
+    "n": 41,
+    "ratio_effect": [
+     2.334,
+     0.761,
+     4.422
+    ]
+   }
+  },
+  "repeat": {
+   "since 2021": [
+    89,
+    0.112,
+    -0.16,
+    0.383
+   ],
+   "middle 90% of prices": [
+    102,
+    0.096,
+    -0.134,
+    0.322
+   ],
+   "same nearest city": [
+    86,
+    0.133,
+    -0.143,
+    0.37
+   ],
+   "with multi-parcel deeds": [
+    171,
+    0.078,
+    -0.133,
+    0.28
+   ]
+  }
+ },
+ {
+  "county": "Buncombe",
+  "steps": {
+   "scored": 1997,
+   "priced since start date": 278,
+   "market sale": 213,
+   "one parcel on the deed": 155,
+   "price at least $500 an acre": 151
+  },
+  "map_squares": 61,
+  "median_price_per_acre": 8649,
+  "grades": {
+   "C": 122,
+   "B": 28,
+   "A": 1
+  },
+  "main": [
+   0.212,
+   0.033,
+   0.388
+  ],
+  "top_vs_bottom_third": [
+   1.506,
+   1.084,
+   2.296
+  ],
+  "rivals": {
+   "score": [
+    -0.005,
+    -0.199,
+    0.191
+   ],
+   "near_city": [
+    0.118,
+    -0.077,
+    0.315
+   ],
+   "equal": [
+    0.296,
+    0.111,
+    0.465
+   ],
+   "value_per_acre": [
+    0.744,
+    0.639,
+    0.817
+   ]
+  },
+  "factors": {
+   "s_flat": [
+    0.228,
+    0.099,
+    0.364
+   ],
+   "s_road": [
+    0.12,
+    -0.058,
+    0.289
+   ],
+   "s_city": [
+    0.076,
+    -0.127,
+    0.279
+   ],
+   "s_growth": [
+    0.122,
+    -0.057,
+    0.287
+   ],
+   "s_shape": [
+    -0.021,
+    -0.191,
+    0.174
+   ],
+   "s_wetlands": [
+    -0.127,
+    -0.288,
+    0.02
+   ],
+   "s_soils": [
+    0.216,
+    0.051,
+    0.366
+   ],
+   "s_canopy": [
+    0.442,
+    0.263,
+    0.584
+   ],
+   "s_value": [
+    -0.568,
+    -0.685,
+    -0.43
+   ]
+  },
+  "held_out_fitted_weights": [
+   0.384,
+   0.217,
+   0.521
+  ],
+  "value": {
+   "n": 83,
+   "ratio_effect": [
+    1.054,
+    0.813,
+    1.309
+   ],
+   "below_neighbors": {
+    "n": 46,
+    "ratio_effect": [
+     1.453,
+     0.833,
+     2.175
+    ]
+   }
+  },
+  "repeat": {
+   "middle 90% of prices": [
+    135,
+    0.184,
+    -0.011,
+    0.372
+   ],
+   "same nearest city": [
+    138,
+    0.14,
+    -0.066,
+    0.33
+   ]
+  }
+ }
+]

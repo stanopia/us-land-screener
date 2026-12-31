@@ -8,6 +8,10 @@ SQL and Excel analysis of the screener's results. Scores are screening leads,
 not appraisals. Owner names, mailing details and site addresses are never copied
 into the database or workbook.
 
+**[Do higher scores go with higher sale prices?](sales_check/RESULTS.md)** tests the
+scores against 265 real land sales in two North Carolina counties. The link was weak in
+one and not proven in the other.
+
 ## Build the files
 
 From the repository folder:
