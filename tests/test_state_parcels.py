@@ -14,7 +14,7 @@ import pytest
 from shapely.geometry import box, mapping
 
 from parcels import enrich as enrich_mod
-from parcels import export_csv, fetch, filters, outreach, parcel_normalize, scoring, summary
+from parcels import export_csv, fetch, filters, outreach, parcel_normalize, scoring, summary, ui_model
 from parcels.config import resolve_county
 from test_byo_county import _fixtures, _sq
 
@@ -232,3 +232,10 @@ def test_montana_mailing_list_is_blocked(tmp_path, scoring_cfg):
     assert not (tmp_path / "out").exists()
     for fips in ("48257", "55049", "37101"):
         assert outreach.blocked_reason(resolve_county(scoring_cfg, fips, root=None)[0]) is None
+
+
+def test_dashboard_lists_every_county_in_the_new_states(tmp_path, scoring_cfg):
+    names = {o.fips: o.name for o in ui_model.list_counties(scoring_cfg, tmp_path)}
+    assert len(names) == 254 + 72 + 56 + 100
+    assert names["55049"] == "Iowa County, WI" and names["48257"] == "Kaufman County, TX"
+    assert {f[:2] for f in names} == set(scoring_cfg["parcels"]["state_sources"])
