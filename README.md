@@ -178,7 +178,7 @@ anyone can look up on the county's website, so think before sharing it.
 
 <!-- CASE STUDY LINK: add it here once the case study is in the repository. -->
 
-Planned next: automatic parcel downloads for more states and a one-page case study.
+**What's next:** more states and better checks. The [roadmap](ROADMAP.md) has the plan.
 
 ## Contributing
 
