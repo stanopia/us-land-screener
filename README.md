@@ -172,10 +172,13 @@ anyone can look up on the county's website, so think before sharing it.
 - **The details:** every command, setting and data source, in the
   [user guide](docs/guide.md).
 
-<!-- ANALYSIS LINKS: add the SQL analysis, Excel workbook and case study here, each only once it exists. -->
+- **The analysis:** [what the Kaufman results say](analysis/FINDINGS.md), with the
+  [SQL queries](analysis/queries) behind each answer and the scripts that build the
+  database and Excel workbook, in [`analysis/`](analysis/README.md).
 
-Planned next: automatic parcel downloads for more states, a SQL analysis, an Excel
-workbook and a one-page case study.
+<!-- CASE STUDY LINK: add it here once the case study is in the repository. -->
+
+Planned next: automatic parcel downloads for more states and a one-page case study.
 
 ## Contributing
 
