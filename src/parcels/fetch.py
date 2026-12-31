@@ -673,12 +673,10 @@ def run_fetch(
         county_name = _county_name(sess, cfg, fips, timeout)
         if parcels_ok:
             # A county fetched for the first time had no parcel file when its config was
-            # resolved, so its projection and name were unknown. Fill them in for the
-            # rest of this run (TX is pinned and never enters the first branch).
+            # resolved, so its projection was unknown. Fill it in for the rest of this
+            # run (TX is pinned and never enters this branch).
             if isinstance(cfg.get("crs", {}).get("working"), str):
                 cfg["crs"]["working"], cfg["crs"]["working_basis"] = resolve_working_crs(cfg, fips, root)
-            if cfg.get("project", {}).get("county_name") == f"County {fips}":
-                cfg["project"]["county_name"] = county_name
             bbox_wgs, _ = _bbox_from_parcels(cfg, root)
             for name in _FULL_ORDER:
                 step(name, lambda n=name: steps[n](bbox_wgs))
@@ -694,6 +692,9 @@ def run_fetch(
                 step(name, lambda n=name: steps[n](bbox_wgs))
             else:
                 sources.append({"name": name, "status": "FAILED", "detail": f"unknown source '{name}'"})
+
+    if cfg.get("project", {}).get("county_name") == f"County {fips}":
+        cfg["project"]["county_name"] = county_name   # unknown until now; title this run's outputs
 
     if only is not None and existing.get("sources"):
         by_name = {s["name"]: s for s in existing["sources"]}
