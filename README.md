@@ -95,10 +95,14 @@ from a city and 0.1 miles from a major road.
 - 1 was unclear
 
 The tax roll showed no building value for those three, so the screener treated them as vacant.
-That's the biggest weakness we know of, and a better check is on the [roadmap](ROADMAP.md). Until
-then, look at a recent aerial photo before acting on any lead.
+That's the biggest weakness we know of, so there is now a second check.
 
-<!-- RESULTS SLOT 1: built-on parcel check. Replace the paragraph above with its measured result. -->
+`uv run parcels check-built` flags parcels that already look built on, using free building
+outlines and a year of satellite images. On Kaufman's top 50, compared with aerial photos that
+Claude reviewed, it caught 14 of the 15 parcels with buildings or site work. That includes 2 of the
+3 in the top 10. It can miss a single new home. It also raises false alarms, and it flags nearly
+half of all 2,836 parcels. It never changes a score, so look at a recent aerial photo before
+acting on any lead. The [guide](docs/guide.md#already-built-check) has the details.
 
 > **Scores are leads, not appraisals.** A high score means "look at this one first". It says
 > nothing certain about price, title, zoning, utilities or whether the owner would sell.

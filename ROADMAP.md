@@ -5,9 +5,9 @@ are targets, not promises. A state can move if its real data turns out to have g
 
 | When | Planned update |
 |---|---|
-| First release | Four states and a one-page case study |
+| First release | Four states, a one-page case study, and a check for parcels that already look built on |
 | Week of January 11 | Automatic parcel downloads for Vermont |
-| Week of January 18 | A better check for parcels that already have buildings the tax roll misses |
+| Week of January 18 | County tax roll checks for a second Texas county |
 | Week of January 25 | Automatic parcel downloads for Massachusetts |
 | Week of February 1 | Automatic parcel downloads for Connecticut |
 | Week of February 8 | A second case study, in another state |

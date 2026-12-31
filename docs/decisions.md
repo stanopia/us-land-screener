@@ -402,3 +402,8 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   `parcels schedule` writes `sh` scripts for macOS and Linux, and on Windows prints the command
   for Task Scheduler. CI also runs on Windows. Docs must not call Windows confirmed until that
   job passes and a person has done a real run.
+- **D45** (Stan chose to add it before launch, 2026-12-31) `parcels check-built` flags scored
+  parcels that look built on, from Overture building outlines and a year of Sentinel-2 images
+  (ground that never turned green). **Advisory only**: it writes `out/{fips}/built_check.csv`,
+  adds a dashboard column, and never feeds scoring, flags, the funnel or the top 50. The
+  satellite half switches itself off where most land never greens up. No new dependencies.
