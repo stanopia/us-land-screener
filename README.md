@@ -122,8 +122,8 @@ field may still be empty in some counties. The
 You need [uv](https://docs.astral.sh/uv/), which installs the right Python for you.
 
 ```bash
-git clone https://github.com/stanopia/kaufman-screener.git
-cd kaufman-screener
+git clone https://github.com/stanopia/us-land-screener.git
+cd us-land-screener
 uv sync
 uv run parcels ui
 ```
