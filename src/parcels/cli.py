@@ -19,10 +19,12 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated
 
+import requests
 import typer
 
 from parcels import (
     __version__,
+    built_check,
     checkdata,
     export_public,
     filters,
@@ -286,6 +288,38 @@ def check_roll_cmd(
         typer.echo(str(e), err=True)
         raise typer.Exit(code=1)
     for line in roll_check.format_report(table, cfg, fips):
+        typer.echo(line)
+    typer.echo(f"wrote {path} ({len(table)} rows) — no owner names or addresses; scores unchanged")
+
+
+@app.command("check-built")
+def check_built_cmd(
+    county: CountyOpt = None,
+    force: Annotated[
+        bool, typer.Option("--force", help="download the building and satellite layers again")
+    ] = False,
+) -> None:
+    """Flag scored parcels that already look built on: building outlines + recent satellite images.
+
+    Advisory: writes out/<fips>/built_check.csv and changes no score or other output.
+    Works in any county. Downloads about 1 GB the first time (network), and reuses it after that.
+    """
+    cfg, root, fips = _load(county)
+    if "built_check" not in cfg:
+        typer.echo("this config.yaml has no built_check block; copy it from the current default config", err=True)
+        raise typer.Exit(code=2)
+    scored_path = io.resolve_path(root, cfg["interim"]["scored"])
+    if not scored_path.exists():
+        typer.echo(f"no scored data at {scored_path}; run `parcels run --county {fips}` first", err=True)
+        raise typer.Exit(code=2)
+    parcels = io.read_geoparquet(scored_path, columns=["geometry"])
+    try:
+        layers = fetch_mod.fetch_built_layers(cfg, root, parcels, date.today(), force=force)
+    except (requests.RequestException, OSError, ValueError) as e:
+        typer.echo(f"could not download the building or satellite layers: {e}", err=True)
+        raise typer.Exit(code=1)
+    path, table, meta = built_check.run_check(cfg, root, layers)
+    for line in built_check.format_report(table, meta, cfg):
         typer.echo(line)
     typer.echo(f"wrote {path} ({len(table)} rows) — no owner names or addresses; scores unchanged")
 

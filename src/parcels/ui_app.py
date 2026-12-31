@@ -262,7 +262,12 @@ def _show_results(cfg: dict, root: Path) -> None:
         df, grades=grades_sel, acres=acres_sel, flags_any=flags_sel,
         query=query, search_columns=cfg["ui"]["search_columns"],
     )
-    view, missing = ui_model.table_view(filtered, cfg["ui"]["table_columns"])
+    columns = list(cfg["ui"]["table_columns"])
+    if "built_check" in filtered.columns:  # only after `parcels check-built` (D45)
+        columns.insert(columns.index("prop_id") + 1, "built_check")
+        st.caption("**built_check**: `looks_built` means check a photo first; "
+                   "`no_sign` can still miss one small new home.")
+    view, missing = ui_model.table_view(filtered, columns)
     view = ui_model.with_cad_links(
         view, dash.fips, dash.county,
         cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"],

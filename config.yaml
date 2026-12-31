@@ -718,6 +718,36 @@ county_rolls:
       code_columns: {code: [0, 10], state_code: [60, 70]}
       date_format: "%m%d%Y"
 
+# --- already-built check (`parcels check-built`) — D45 ------------------------
+# OPTIONAL and advisory: flags scored parcels that look built on, from two free national
+# sources. Never feeds scoring, the funnel, flags, or any existing output.
+built_check:
+  dir: data/raw/{fips}/built_check        # gitignored
+  out: out/{fips}/built_check.csv
+  workers: 12                             # parallel downloads
+  buildings:                              # Overture Maps (OpenStreetMap + Microsoft outlines)
+    bucket_url: https://overturemaps-us-west-2.s3.amazonaws.com
+    theme: theme=buildings/type=building/ # the newest monthly release is used and recorded
+    index_cache: data/cache/overture      # which file covers what, so later counties skip that step
+    min_area_m2: 20                       # smaller outlines are sheds and mapping noise
+    min_inside_share: 0.5                 # share of the outline that must sit inside the parcel
+  satellite:                              # Sentinel-2 L2A, 10 m, no account needed
+    bucket_url: https://sentinel-cogs.s3.us-west-2.amazonaws.com
+    prefix: sentinel-s2-l2a-cogs
+    bands: {red: B04, green: B03, nir: B08}
+    months: 12                            # look back this far, so every season is covered
+    images: 8                             # one clear image from each of this many equal periods
+    max_cloud_pct: 10
+    min_looks: 5                          # a pixel needs this many usable images
+    min_seen_share: 0.8                   # share of the parcel with enough images, else not_checked
+    bare_ndvi_max: 0.35                   # greenest reading below this = never green
+    min_bare_m2: 500                      # 5 pixels; one small home is below this
+    edge_buffer_m: 15                     # ignore the parcel's edge (roads, mixed pixels)
+    water_looks: 2                        # read as water in this many images = pond, not ground
+    water_types: ["Freshwater Pond", "Lake", "Riverine"]  # mapped water in raw.wetlands
+    water_buffer_m: 10
+    min_typical_ndvi: 0.5                 # county median below this = too dry for the test
+
 # --- owner mailing list (`parcels outreach`) — Phase 4 (D30) ----------------
 # A mail-merge CSV for the top-N ranked owners, built ONLY from the public
 # appraisal roll already in the pipeline (no skip tracing, no third-party lookup).
