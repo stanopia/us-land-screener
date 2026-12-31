@@ -57,8 +57,8 @@ uv run parcels ui
 A dashboard opens in your browser. Pick a county and click **Run screener**. The first run of
 a county downloads 1 to 2 GB and can take 10 to 30 minutes. Later runs reuse those files.
 
-New to this, or don't have git? The [setup guide](docs/setup.md) goes step by step. Tests run on
-Mac and Linux. Windows should work, but a full run there hasn't been confirmed yet.
+New to this, or don't have git? The [setup guide](docs/setup.md) goes step by step. The tests
+pass on Mac, Windows and Linux, but no one has confirmed a full run on a Windows PC yet.
 
 ### What you get
 
