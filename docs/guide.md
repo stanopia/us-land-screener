@@ -2,7 +2,7 @@
 
 Setup, commands and data notes for the land screener. Start with the
 [README](../README.md) for what it does and an example result. Labels such as
-D26 point to numbered design decisions in [CLAUDE.md](../CLAUDE.md).
+D26 point to numbered design decisions in the [decision log](decisions.md).
 
 ## Install as a tool (run from any directory)
 
