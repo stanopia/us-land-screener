@@ -112,6 +112,32 @@ def test_arcgis_fetch_halves_on_500_and_collects_all():
     assert sess.calls[:3] == [8, 4, 2]  # 8 -> 500 -> 4 -> 500 -> 2 (works), then stays 2
 
 
+class _ErrBody200:
+    """ArcGIS failure mode: HTTP 200 whose body is an error object."""
+
+    def __init__(self, code, ok_at_or_below=0):
+        self.code, self.ok, self.sizes = code, ok_at_or_below, []
+
+    def get(self, url, params=None, timeout=None):
+        n = params["resultRecordCount"]
+        self.sizes.append(n)
+        if n <= self.ok:
+            return _Resp(200, {"features": []})
+        return _Resp(200, {"error": {"code": self.code, "message": "Failed to execute query."}})
+
+
+def test_arcgis_fetch_raises_on_200_error_body():
+    # a renamed column once came back this way and was saved as "no wetlands"
+    with pytest.raises(RuntimeError, match="Failed to execute query"):
+        fetch.arcgis_fetch(_ErrBody200(400), "http://x/query", (0, 0, 1, 1), ["A"], chunk=8, timeout=1)
+
+
+def test_arcgis_fetch_halves_on_200_body_with_500_code():
+    sess = _ErrBody200(500, ok_at_or_below=2)
+    assert len(fetch.arcgis_fetch(sess, "http://x/query", (0, 0, 1, 1), ["A"], chunk=8, timeout=1)) == 0
+    assert sess.sizes == [8, 4, 2]
+
+
 def test_arcgis_fetch_empty_result():
     sess = _Session([], fail_above=1000)
     gdf = fetch.arcgis_fetch(sess, "http://x/query", (0, 0, 1, 1), ["SFHA_TF"], chunk=8, timeout=5)

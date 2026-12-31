@@ -453,3 +453,15 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   The link pins the scored roll via `?year={tax_year}` (a third template placeholder, from
   the run's tax_year; esearch otherwise defaults to the roll-ahead year — verified ?year=2025
   shows the 2025 value). `{tax_year}` is "" when a summary lacks it, which esearch tolerates.
+
+### Decisions from the public release (2026-12-31)
+
+- **D39** `parcels export-public` writes `out/{fips}/parcels_public.csv`: every scored
+  parcel, with the top-50 CSV's names, order and rounding, minus `owner_name`,
+  `mail_city`, `mail_state` and `situs` (a site address is often the owner's mailing
+  address). `export_public.PUBLIC_COLUMNS` is an allowlist, and a test fails until a new
+  top-50 column is classed as public or private. No existing output changes.
+- **D40** the PDF is drawn under matplotlib's own default style, not the machine's
+  matplotlibrc (a wider local font pushed the footer out of its box). CI
+  (`.github/workflows/tests.yml`) runs ruff + pytest; the Kaufman regression skips there
+  because its raw data is never committed, so run it locally.

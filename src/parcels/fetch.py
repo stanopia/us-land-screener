@@ -148,6 +148,13 @@ def arcgis_fetch(
             continue
         r.raise_for_status()
         gj = r.json()
+        err = gj.get("error")
+        if err:  # ArcGIS reports failures as HTTP 200 + an error body: never read it as "no features"
+            if err.get("code", 0) >= 500 and cur > 1:
+                cur = max(1, cur // 2)
+                continue
+            raise RuntimeError(f"ArcGIS query failed ({err.get('code')}): {err.get('message')} "
+                               f"{err.get('details') or ''} [{url}]")
         page = gj.get("features", [])
         feats.extend(page)
         exceeded = gj.get("exceededTransferLimit") or gj.get("properties", {}).get(

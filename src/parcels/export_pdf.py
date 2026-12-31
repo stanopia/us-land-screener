@@ -258,6 +258,13 @@ def _page_grid(fig):
 
 
 def render_pdf(parcel, row, roads, flood, places, content, notes, cfg, path: Path) -> None:
+    # Matplotlib's own defaults, not the machine's matplotlibrc: a wider local font
+    # wraps the footer past the bottom of its box.
+    with plt.style.context("default"):
+        _render_page(parcel, row, roads, flood, places, content, notes, cfg, path)
+
+
+def _render_page(parcel, row, roads, flood, places, content, notes, cfg, path: Path) -> None:
     fig = plt.figure(figsize=(8.5, 11))
     gs = _page_grid(fig)
     fig.text(0.07, 0.955, _page_title(cfg),
