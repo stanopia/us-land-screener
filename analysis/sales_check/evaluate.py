@@ -15,7 +15,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-WORK = Path(__file__).resolve().parents[2] / "data" / "sales_check"
+HERE = Path(__file__).resolve().parent
+WORK = HERE.parents[1] / "data" / "sales_check"
 LAND = ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_wetlands", "s_soils", "s_canopy"]
 SEED, DRAWS = 20261231, 4000
 MIN_PRICE_PER_ACRE = 500
@@ -210,7 +211,7 @@ def run(fips, c):
 def main():
     with ProcessPoolExecutor() as pool:
         out = list(pool.map(run, COUNTIES, COUNTIES.values()))
-    (WORK / "results.json").write_text(json.dumps(out, indent=1))
+    (HERE / "results.json").write_text(json.dumps(out, indent=1) + "\n")
     print(json.dumps(out, indent=1))
 
 
