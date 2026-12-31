@@ -183,6 +183,9 @@ The tool flags gaps on each parcel instead of hiding them. The main ones:
   are listed there as vacant or farm land, 56 need a closer look, and 37 aren't in the
   roll. Only Kaufman is set up for this check so far. It compares records, not the
   ground: all three of the built-on parcels above passed it.
+- **Some parcel IDs repeat.** Kaufman's 2,836 scored rows have 2,816 different IDs, because 18 IDs
+  appear on more than one mapped shape. Each shape is scored on its own, so count IDs rather
+  than rows if you need the number of tax accounts.
 - **Farmland often has no market value outside Texas.** Wisconsin publishes none, and
   Montana values farmland on what it produces. Those parcels are still ranked, but
   flagged and shown without an offer. See [Where it works](#where-it-works).
