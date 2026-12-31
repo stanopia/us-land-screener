@@ -23,7 +23,7 @@ from urllib.parse import quote, quote_plus
 
 import pandas as pd
 
-from . import io, staleness
+from . import built_check, io, staleness
 from .config import CONFIG_ENV, ROOT_ENV, Locations, locate  # noqa: F401 (re-exported)
 
 _TX_COUNTIES_PATH = Path(__file__).with_name("tx_counties.json")
@@ -366,6 +366,9 @@ def load_dashboard(cfg: dict, root: Path, today: date | None = None) -> Dashboar
     for col in ("offer_low", "offer_high"):
         if col in top50.columns:  # "n/a" -> NA so the column sorts numerically and renders blank
             top50[col] = pd.to_numeric(top50[col], errors="coerce").astype("Int64")
+
+    if "built_check" in cfg:  # a workspace config copied before D45 has no such block
+        top50 = built_check.add_to_view(top50, io.resolve_path(root, cfg["built_check"]["out"]))
 
     acquired_at, sources = None, None
     if paths["manifest"].exists():
