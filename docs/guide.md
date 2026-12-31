@@ -205,7 +205,9 @@ line. It **installs nothing** — `INSTALL.md` beside the files shows the one
 - **Blank land-use codes.** When a parcel's state land-use code is blank, the
   vacant/ag test falls back to "no improvement value" and flags the row
   `imp_zero_fallback`. In Kaufman this applies to 2,008 of the 2,836 scored parcels
-  and 43 of the top 50, so check that a lead is really vacant before acting on it.
+  and 43 of the top 50, so check that a lead is really vacant before acting on it. A one-time
+  check on December 31, 2026 against the Kaufman Central Appraisal District's 2025 roll
+  confirmed 1,915 of the 2,008; 56 looked developed and 37 were not in the roll.
 - **Blank owner / parcel-id** on a few source rows are carried through as-is
   (visible in map popups); none are in the top 50.
 - **Soils read near-"Very limited" in Blackland-clay counties.** Soils = the worse

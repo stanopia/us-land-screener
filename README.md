@@ -55,9 +55,12 @@ touching code.
 
 The tool flags gaps on each parcel instead of hiding them. The main ones:
 
-- **"Vacant" is often inferred.** 2,008 of Kaufman's 2,836 scored parcels, and 43 of
-  the top 50, have no land-use code. The tool then treats a parcel with no
-  improvement value as vacant. Check satellite imagery before acting on a lead.
+- **"Vacant" is often inferred.** 2,008 of Kaufman's 2,836 scored parcels have no
+  land-use code in the state data, so the tool treats no improvement value as vacant. We
+  checked those against the county appraisal district's 2025 roll: 1,915 (95%) are
+  vacant or farm land with little or no improvement value, 56 look developed, and 37
+  weren't in the roll. The tool doesn't run this check itself, so look at satellite
+  imagery before acting on a lead.
 - **Values are tax appraisals, not sale prices.** Texas doesn't require sale prices to
   be disclosed. A low value can mean a bargain or a real problem with the land.
 - **Offer figures are arithmetic.** The CSV and PDF show 30% to 40% of appraised value
