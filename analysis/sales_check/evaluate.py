@@ -53,8 +53,9 @@ def partial_rank_corr(x, y, acres, years):
     """Rank correlation of x and y once acreage and sale year are accounted for."""
     c = controls(acres, years)
     rx, ry = residual(ranks(x), c), residual(ranks(y), c)
-    d = np.sqrt((rx @ rx) * (ry @ ry))
-    return float(rx @ ry / d) if d > 1e-9 else float("nan")
+    if rx @ rx < 1e-9 * len(rx) ** 3:  # x says nothing beyond acreage and year
+        return float("nan")
+    return float(rx @ ry / np.sqrt((rx @ rx) * (ry @ ry)))
 
 
 def cluster_draws(cells, rng, draws):
