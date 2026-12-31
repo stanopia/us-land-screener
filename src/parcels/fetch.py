@@ -19,22 +19,29 @@ requests.get and never open a socket.
 
 from __future__ import annotations
 
+import io as stdio
 import json
 import math
 import os
+import re
 import shutil
 import time
 import zipfile
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
 from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pyogrio
+import rasterio
 import requests
+from rasterio.windows import from_bounds
 from shapely.geometry import box
 
-from . import acs, io, parcel_normalize, parcel_source
+from . import acs, built_check, io, parcel_normalize, parcel_source
 from . import roads as roads_mod
 from .config import resolve_working_crs
 
@@ -595,6 +602,204 @@ def fetch_county_roll(cfg: dict, root: Path, fips: str, force: bool = False) -> 
     dest = io.resolve_path(root, cr["dir"]) / url.rsplit("/", 1)[-1]
     _download(_session(cfg), url, dest, cfg["fetch"]["timeout_s"], force)
     return dest
+
+
+# --- already-built check layers (D45) ----------------------------------------
+
+
+class _RangeFile(stdio.RawIOBase):
+    """A remote file read in pieces (HTTP Range), so parquet reads only what it needs."""
+
+    def __init__(self, sess, url: str, size: int, timeout: int):
+        self.sess, self.url, self.size, self.timeout, self.pos = sess, url, size, timeout, 0
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def tell(self):
+        return self.pos
+
+    def seek(self, offset, whence=0):
+        self.pos = offset + {0: 0, 1: self.pos, 2: self.size}[whence]
+        return self.pos
+
+    def read(self, n=-1):
+        n = self.size - self.pos if n is None or n < 0 else min(n, self.size - self.pos)
+        if n <= 0:
+            return b""
+        r = self.sess.get(self.url, timeout=self.timeout,
+                          headers={"Range": f"bytes={self.pos}-{self.pos + n - 1}"})
+        r.raise_for_status()
+        if len(r.content) != n:
+            raise ValueError(f"{self.url}: asked for {n} bytes, got {len(r.content)}")
+        self.pos += n
+        return r.content
+
+    def readinto(self, b):
+        data = self.read(len(b))
+        b[:len(data)] = data
+        return len(data)
+
+
+def _s3_list(sess, bucket_url: str, prefix: str, timeout: int, folders: bool) -> list:
+    """Public-bucket listing: folder names, or (key, size) pairs. Follows every page."""
+    params, out = {"list-type": 2, "prefix": prefix}, []
+    if folders:
+        params["delimiter"] = "/"
+    while True:
+        r = _get_retry(sess, bucket_url, params, timeout, 3, 1)
+        r.raise_for_status()
+        if folders:
+            out += re.findall(r"<CommonPrefixes><Prefix>([^<]+)</Prefix>", r.text)
+        else:
+            out += [(k, int(s)) for k, s in
+                    re.findall(r"<Key>([^<]+)</Key>.*?<Size>(\d+)</Size>", r.text, re.S)]
+        nxt = re.search(r"<NextContinuationToken>([^<]+)<", r.text)
+        if not nxt:
+            return out
+        params["continuation-token"] = nxt.group(1)
+
+
+def _box_stats(meta) -> list[tuple]:
+    """(west, south, east, north) of each row group, from the parquet footer."""
+    ix = {meta.schema.column(i).path: i for i in range(meta.num_columns)}
+    out = []
+    for g in range(meta.num_row_groups):
+        st = {k: meta.row_group(g).column(ix[f"bbox.{k}"]).statistics for k in ("xmin", "ymin", "xmax", "ymax")}
+        out.append((st["xmin"].min, st["ymin"].min, st["xmax"].max, st["ymax"].max))
+    return out
+
+
+def _overlaps(a, b) -> bool:
+    return a[0] <= b[2] and a[2] >= b[0] and a[1] <= b[3] and a[3] >= b[1]
+
+
+def _fetch_buildings(sess, cfg, root, bbox_wgs, timeout) -> tuple[gpd.GeoDataFrame, str]:
+    """(building outlines touching the bbox, release name) from the newest Overture release.
+    The first run reads every file's footer (about 0.5 GB) and caches which area each covers."""
+    bc, workers = cfg["built_check"]["buildings"], cfg["built_check"]["workers"]
+    releases = _s3_list(sess, bc["bucket_url"], "release/", timeout, folders=True)
+    if not releases:
+        raise ValueError("no Overture release found")
+    release = max(releases).split("/")[1]
+
+    def footer(f):
+        return pq.ParquetFile(pa.PythonFile(_RangeFile(sess, f"{bc['bucket_url']}/{f[0]}", f[1], timeout), mode="r"))
+
+    index_path = io.resolve_path(root, bc["index_cache"]) / f"{release}.json"
+    if index_path.exists():
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+    else:
+        files = [f for f in _s3_list(sess, bc["bucket_url"], f"release/{release}/{bc['theme']}", timeout, folders=False)
+                 if f[0].endswith(".parquet")]
+
+        def extent(f):
+            b = _box_stats(footer(f).metadata)
+            return [*f, [min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b)]]
+
+        with ThreadPoolExecutor(workers) as pool:
+            index = list(pool.map(extent, files))
+        index_path.parent.mkdir(parents=True, exist_ok=True)
+        index_path.write_text(json.dumps(index), encoding="utf-8")
+    parts = []
+    for key, size, ext in index:
+        if not _overlaps(ext, bbox_wgs):
+            continue
+        f = footer((key, size))
+        groups = [i for i, b in enumerate(_box_stats(f.metadata)) if _overlaps(b, bbox_wgs)]
+        if groups:
+            parts.append(f.read_row_groups(groups, columns=["id", "geometry"]).to_pandas())
+    if not parts:
+        return gpd.GeoDataFrame({"id": []}, geometry=[], crs=4326), release
+    df = pd.concat(parts, ignore_index=True)
+    g = gpd.GeoDataFrame(df[["id"]], geometry=gpd.GeoSeries.from_wkb(df["geometry"]), crs=4326)
+    return g[g.intersects(box(*bbox_wgs))].sort_values("id").reset_index(drop=True), release
+
+
+def _tile_scenes(sess, sc: dict, tile: str, start: date, end: date, workers: int, timeout: int) -> list[dict]:
+    """Every image of a tile in the months touched by the period, with its cloud share."""
+    base = f"{sc['prefix']}/{int(tile[:2])}/{tile[2]}/{tile[3:]}"
+    months = pd.period_range(start, end, freq="M")
+    folders = [p for m in months
+               for p in _s3_list(sess, sc["bucket_url"], f"{base}/{m.year}/{m.month}/", timeout, folders=True)]
+
+    def info(folder):
+        sid = folder.rstrip("/").split("/")[-1]
+        r = _get_retry(sess, f"{sc['bucket_url']}/{folder}{sid}.json", None, timeout, 3, 1)
+        if r.status_code in (403, 404):  # an image still being processed has no record yet
+            return None
+        r.raise_for_status()
+        p = r.json()["properties"]
+        return {"id": sid, "folder": folder, "date": date.fromisoformat(p["datetime"][:10]),
+                "cloud": p.get("eo:cloud_cover"), "nodata": p.get("s2:nodata_pixel_percentage")}
+
+    with ThreadPoolExecutor(workers) as pool:
+        return [s for s in pool.map(info, folders) if s]
+
+
+def _read_band(url: str, bounds) -> tuple:
+    """(pixels, transform, crs) of one remote band, clipped to `bounds` (WGS84)."""
+    env = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "GDAL_HTTP_MAX_RETRY": "3", "GDAL_HTTP_RETRY_DELAY": "1"}
+    with rasterio.Env(**env), rasterio.open(f"/vsicurl/{url}") as r:
+        x0, y0, x1, y1 = io.bounds_to_crs(bounds, 4326, r.crs)
+        b, res = r.bounds, r.res[0]
+        x0, x1 = (max(b.left, x0) // res * res, -(-min(b.right, x1) // res) * res)
+        y0, y1 = (max(b.bottom, y0) // res * res, -(-min(b.top, y1) // res) * res)
+        if x0 >= x1 or y0 >= y1:
+            return None, None, None
+        win = from_bounds(x0, y0, x1, y1, r.transform)
+        return r.read(1, window=win), r.window_transform(win), r.crs
+
+
+def _fetch_tile(sess, cfg, tile: str, bbox_wgs, end: date, dest: Path, timeout: int) -> dict:
+    """Summarize a year of clear images of one tile into a 3-band GeoTIFF."""
+    sc, workers = cfg["built_check"]["satellite"], cfg["built_check"]["workers"]
+    start = (pd.Timestamp(end) - pd.DateOffset(months=sc["months"])).date()
+    scenes = _tile_scenes(sess, sc, tile, start, end, workers, timeout)
+    chosen = built_check.pick_scenes(scenes, start, end, sc["images"], sc["max_cloud_pct"])
+    comp = tr = crs = None
+    used = []
+    with ThreadPoolExecutor(len(sc["bands"])) as pool:
+        for s in chosen:
+            urls = [f"{sc['bucket_url']}/{s['folder']}{sc['bands'][k]}.tif" for k in ("red", "green", "nir")]
+            got = list(pool.map(lambda u: _read_band(u, bbox_wgs), urls))
+            if got[0][0] is None:
+                break  # the tile does not reach this county's parcels
+            comp = comp or built_check.Composite(got[0][0].shape)
+            comp.add(*(g[0] for g in got))
+            tr, crs = got[0][1], got[0][2]
+            used.append(s["date"].isoformat())
+    if comp is None:
+        return {}
+    with rasterio.open(dest, "w", driver="GTiff", count=3, dtype="float32", compress="deflate", crs=crs,
+                       transform=tr, height=comp.looks.shape[0], width=comp.looks.shape[1]) as w:
+        for i, a in enumerate((comp.greenest, comp.wet, comp.looks), 1):
+            w.write(a.astype("float32"), i)
+    return {"dates": used}
+
+
+def fetch_built_layers(cfg: dict, root: Path, parcels: gpd.GeoDataFrame, end: date, force: bool = False) -> Path:
+    """Download the two layers `check-built` needs (D45) and return their folder. Kept until
+    `force`. Sends only the county's extent, never a parcel ID or owner detail."""
+    out = io.resolve_path(root, cfg["built_check"]["dir"])
+    meta_path = out / "meta.json"
+    if meta_path.exists() and not force:
+        return out
+    out.mkdir(parents=True, exist_ok=True)
+    meta_path.unlink(missing_ok=True)  # written last: an interrupted download is never reused
+    sess, timeout = _session(cfg), cfg["fetch"]["timeout_s"]
+    bbox_wgs = tuple(parcels.to_crs(4326).total_bounds)
+    buildings, release = _fetch_buildings(sess, cfg, root, bbox_wgs, timeout)
+    buildings.to_parquet(out / "buildings.parquet")
+    tiles = {t: _fetch_tile(sess, cfg, t, bbox_wgs, end, out / f"{t}.tif", timeout)
+             for t in built_check.tiles_for(parcels)}
+    meta = {"overture_release": release, "buildings": len(buildings), "fetched": end.isoformat(),
+            "tiles": {t: m for t, m in tiles.items() if m}}
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return out
 
 
 # --- orchestration ----------------------------------------------------------

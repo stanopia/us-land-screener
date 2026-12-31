@@ -55,6 +55,7 @@ uv run parcels outreach       # owner mailing-list CSV for the top owners (PII; 
 #   outreach --top N           # export the top N owners instead of the configured default
 uv run parcels export-public  # every scored parcel, without owner names or addresses
 uv run parcels check-roll     # compare scored parcels with the county's own roll (Kaufman only so far)
+uv run parcels check-built    # flag scored parcels that already look built on (any county)
 uv run parcels freshness      # per-source data vintage + download-age warnings (advisory, offline)
 #   freshness --as-of DATE     # assess as of YYYY-MM-DD instead of today
 uv run parcels ui             # launch the local dashboard (Streamlit)
@@ -185,6 +186,7 @@ file is never committed (`out/` and `data/` are git-ignored).
 | `out/<fips>/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
 | `out/<fips>/parcels_public.csv` | *(only after `parcels export-public`)* Every scored parcel without owner names or addresses. Parcel IDs and locations are still in it. |
 | `out/<fips>/parcel_checks.csv` | *(only after `parcels check-roll`)* Land-use check, building value and last deed date from the county roll. No owner names or addresses. |
+| `out/<fips>/built_check.csv` | *(only after `parcels check-built`)* Which scored parcels already look built on, why, and a map link. No owner names or addresses. |
 | `out/<fips>/owner_mailing_list.csv` | *(only after `parcels outreach`)* Mail-merge list of the top owners from the **public appraisal roll** — full mailing address plus `review_reason`/`dup_of_rank` aids. No skip tracing. |
 
 **`out/` and `data/` are git-ignored.** Owner names and mailing addresses appear
@@ -192,6 +194,41 @@ in `top50.csv`, `map.html`, the PDF, and `owner_mailing_list.csv`; those are
 deliverables for local review and are never committed. The mailing list adds the
 full street address (the other outputs carry only owner + city/state), so treat
 that file as the most sensitive and keep it off shared drives.
+
+## Already-built check
+
+`parcels check-built --county 48257` flags parcels that already look built on and writes
+`out/<fips>/built_check.csv`. Once it has run, the dashboard's top-50 table shows the
+result too. It never changes scores, grades, flags or any other output.
+
+It uses two free national sources, with no account or key:
+
+- **Building outlines** from [Overture Maps](https://docs.overturemaps.org/guides/buildings),
+  which combines OpenStreetMap and Microsoft data. Good at older houses and barns, but
+  often years behind on new ones.
+- **Satellite images** from Sentinel-2, using eight clear images from the last 12 months.
+  Ground that never turned green is usually a roof, pavement, gravel or graded dirt.
+
+| Result | Meaning |
+|---|---|
+| `looks_built` | Check a photo before spending time on it. `built_reason` says whether an outline (`building_outline`), the images (`ground_never_green`), or both raised it. |
+| `no_sign` | Neither source found anything. One small new home can still be missed. |
+| `not_checked` | No outline, and no usable satellite images |
+
+**How well it works.** We compared it with aerial photos of Kaufman's top 50. Of the 15
+parcels with buildings or site work, it caught 14. It missed one newly placed home, which is smaller
+than the images can show. It also flagged 3 parcels where the photos showed no clear building.
+Lower down the list it is less precise: in two samples of 12 flagged parcels, only about half
+clearly had something built. The rest were mostly bare soil, new ponds, or outlines with nothing visible.
+The settings were chosen using some of these same parcels and one county, so expect different
+results elsewhere.
+
+In dry country most open land never turns green, so the satellite half switches itself off
+and says so. Run `parcels run` first: the check uses the wetlands layer to ignore ponds.
+The first run downloads about 1 GB. Add `--force` to download newer images later.
+
+Credits: © OpenStreetMap contributors and Microsoft, via the Overture Maps Foundation (ODbL).
+Contains modified Copernicus Sentinel data.
 
 ## County roll checks
 
