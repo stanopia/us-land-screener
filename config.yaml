@@ -106,6 +106,7 @@ interim:
 output:
   dir: out/{fips}
   csv: out/{fips}/top50.csv
+  public_csv: out/{fips}/parcels_public.csv   # every scored parcel, no owner or address fields
   map: out/{fips}/map.html
   pdf: out/{fips}/parcel_01.pdf
   run_summary: out/{fips}/run_summary.json

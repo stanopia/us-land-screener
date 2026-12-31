@@ -24,6 +24,7 @@ import typer
 from parcels import (
     __version__,
     checkdata,
+    export_public,
     filters,
     io,
     outreach,
@@ -243,6 +244,18 @@ def export(county: CountyOpt = None) -> None:
         typer.echo(f"no scored data at {scored_path}; run `parcels score` first", err=True)
         raise typer.Exit(code=2)
     pipeline.export_all(cfg, root, report=_echo)
+
+
+@app.command("export-public")
+def export_public_cmd(county: CountyOpt = None) -> None:
+    """Write every scored parcel, without owner or address fields, to out/<fips>/."""
+    cfg, root, fips = _load(county)
+    scored_path = io.resolve_path(root, cfg["interim"]["scored"])
+    if not scored_path.exists():
+        typer.echo(f"no scored data at {scored_path}; run `parcels run --county {fips}` first", err=True)
+        raise typer.Exit(code=2)
+    path, n = export_public.run_export_public(cfg, root)
+    typer.echo(f"wrote {path} ({n} rows) — no owner names, mailing addresses, or site addresses")
 
 
 @app.command("freshness")

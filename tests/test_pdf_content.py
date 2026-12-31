@@ -11,6 +11,7 @@ matplotlib.use("Agg")  # headless; set before anything below imports pyplot
 
 import geopandas as gpd  # noqa: E402
 import pandas as pd  # noqa: E402
+import pytest
 from shapely.geometry import box  # noqa: E402
 
 from parcels import export_pdf  # noqa: E402
@@ -72,7 +73,27 @@ def test_per_acre_values(scoring_cfg):
     assert c["offer_low_per_acre"] == c["offer_low"] / 30.0
 
 
-def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg):
+@pytest.fixture
+def pdf_style():
+    """The style render_pdf applies, so layout is measured as it is drawn."""
+    import matplotlib.pyplot as plt
+
+    with plt.style.context("default"):
+        yield
+
+
+def test_render_pdf_ignores_the_machines_matplotlib_style(monkeypatch, tmp_path):
+    import matplotlib.pyplot as plt
+
+    seen = {}
+    monkeypatch.setattr(export_pdf, "_render_page", lambda *a: seen.update(plt.rcParams))
+    with plt.rc_context({"font.family": ["serif"], "figure.dpi": 200}):
+        export_pdf.render_pdf(None, None, None, None, None, {}, [], {}, tmp_path / "x.pdf")
+    assert seen["font.family"] == ["sans-serif"]
+    assert seen["figure.dpi"] == 100
+
+
+def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style):
     """Layout regression: the footer must keep the notes block, the italic
     disclaimer, and the footer box from colliding or overflowing even under a
     heavy note load. Phase 2/3 added notes until the fixed-position notes ran into
