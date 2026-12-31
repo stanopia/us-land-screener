@@ -22,8 +22,16 @@ screener cut that to 2,836 and ranked them.
 | Within 30 meters of a public road centerline | 2,911 |
 | Not owned by a government or similar body | **2,836** |
 
-Of those, 481 earned an A, 2,072 a B and 283 a C. Among the top 50, the
+**How good are the leads?** We checked satellite photos of the top 10, with AI help. Six
+were open land with road access, **three had already been built on**, and one was unclear.
+The tax data showed no building value for those three, so the screener treated them as
+vacant. Ten parcels is a small sample, but check a recent photo before acting on any lead.
+
+Of the 2,836, 481 earned an A, 2,072 a B and 283 a C. Among the top 50, the
 median parcel is 22 acres, 0.3 miles from a city and 0.1 miles from a major road.
+
+**See the output first:** a [sample report](docs/sample/README.md) made from invented
+parcels, with nothing to install.
 
 > **Scores are screening leads, not appraisals.** A high score means "look at this
 > one first". It says nothing certain about price, title, zoning, utilities or
@@ -31,7 +39,9 @@ median parcel is 22 acres, 0.3 miles from a city and 0.1 miles from a major road
 
 ## How the score works
 
-Ten factors add up to 100 points. A is 70 or more, B is 50 to under 70, and C is
+Ten factors add up to 100 points. The weights are judgment calls. They haven't been tested
+against real sales, and the [analysis](analysis/FINDINGS.md) shows how much the order
+depends on them. A is 70 or more, B is 50 to under 70, and C is
 below 50.
 
 | Factor | Points | Full points for |
@@ -58,9 +68,9 @@ The tool flags gaps on each parcel instead of hiding them. The main ones:
 - **"Vacant" is often inferred.** 2,008 of Kaufman's 2,836 scored parcels have no
   land-use code in the state data, so the tool treats no improvement value as vacant.
   `parcels check-roll` compares them with the county's own 2025 tax roll: 1,915 (95%)
-  are confirmed as vacant or farm land, 56 need a closer look, and 37 aren't in the
-  roll. Only Kaufman is set up for this check so far. Check satellite imagery before
-  acting on any lead.
+  are listed there as vacant or farm land, 56 need a closer look, and 37 aren't in the
+  roll. Only Kaufman is set up for this check so far. It compares records, not the
+  ground: the three built-on parcels above all passed it.
 - **Farmland often has no market value outside Texas.** Wisconsin publishes none, and
   Montana values farmland on what it produces. Those parcels are still ranked, but
   flagged and shown without an offer. See [Where it works](#where-it-works).
@@ -168,7 +178,7 @@ anyone can look up on the county's website, so think before sharing it.
 - **The tests:** an offline suite in [`tests/`](tests), plus a check that Kaufman's
   top 50 stays identical, byte for byte. That check needs the original Kaufman data,
   which is not in the repository.
-- **The decisions:** what was chosen and why, in [CLAUDE.md](CLAUDE.md).
+- **The decisions:** what was chosen and why, in the [decision log](docs/decisions.md).
 - **The details:** every command, setting and data source, in the
   [user guide](docs/guide.md).
 
@@ -179,6 +189,20 @@ anyone can look up on the county's website, so think before sharing it.
 - **The case study:** [finding land leads in Kaufman County](docs/case-study.md), on one page.
 
 **What's next:** more states and better checks. The [roadmap](ROADMAP.md) has the plan.
+
+## How AI was used
+
+I built this with Claude, Anthropic's AI model. Claude wrote most of the code, tests,
+queries and documentation, and most commits credit it. I set the goal and made the calls
+that shape the results, including:
+
+- approving the ten factor weights and keeping the grade cutoffs when factors were added
+- rating soil by the worse of its septic and foundation limits
+- counting only vegetated wetlands
+- keeping the county roll check as a warning, so it can't change a score
+- keeping owner names and addresses out of the repository
+
+The [decision log](docs/decisions.md) records these choices and when they were made.
 
 ## Contributing
 
