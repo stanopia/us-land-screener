@@ -346,6 +346,9 @@ def outreach_cmd(
         raise typer.Exit(code=2)
     try:
         path, n = outreach.run_export_mailing(cfg, root, top_n=top)
+    except outreach.OutreachBlocked as e:
+        typer.echo(f"no mailing list for {fips}: {e}", err=True)
+        raise typer.Exit(code=2)
     except ValueError as e:
         typer.echo(
             f"scored data for {fips} predates the mailing fields; "

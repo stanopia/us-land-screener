@@ -155,6 +155,42 @@ field_map:
     legal_acres: ASSDACRES
     date_acq: null
     tax_year: {value: 2025}     # the V12 tax roll; keep in sync with fetch.parcels_wi.vintage
+  montana:                      # Montana Cadastral Framework (D39). Street addresses are never downloaded.
+    prop_id: PARCELID           # the state geocode
+    geo_id: AssessmentCode
+    owner_name: OwnerName
+    mail_city: null
+    mail_state: OwnerState      # kept only for the out-of-state owner signal
+    mail_addr: null
+    mail_line1: null
+    mail_line2: null
+    mail_zip: null
+    situs: AddressLine1
+    stat_land_use: PropType     # a plain label, e.g. "Vacant Land", "Improved Property"
+    mkt_value: TotalValue       # farm, grazing and forest land is valued on what it produces, not market
+    land_value: TotalLandValue
+    imp_value: TotalBuildingValue
+    legal_acres: TotalAcres
+    date_acq: null
+    tax_year: TaxYear
+  north_carolina:               # NC OneMap statewide parcels (D39)
+    prop_id: parno              # unique within a county; the national number is blank in some counties
+    geo_id: altparno
+    owner_name: ownname
+    mail_city: mcity
+    mail_state: mstate          # blank in some counties, e.g. Wake
+    mail_addr: mailadd
+    mail_line1: null
+    mail_line2: mailadd
+    mail_zip: mzip
+    situs: siteadd
+    stat_land_use: null         # codes differ by county and many leave them blank -> imp_value == 0 test (D14)
+    mkt_value: parval           # market, assessed or appraised, depending on the county (parvaltype)
+    land_value: landval
+    imp_value: improvval
+    legal_acres: gisacres
+    date_acq: null
+    tax_year: DATA_YEAR         # no tax year is published: the year the state last refreshed the county
   file:                         # bring-your-own template (P5-M2b): fill from `profile`, then run
     prop_id: null               # REQUIRED — map your parcel id column
     geo_id: null
@@ -281,7 +317,7 @@ fetch:
     out_name: wi_parcels
     vintage: 2025               # tax roll year (V12 was released in 2026)
     normalize:
-      drop_ids: {column: PARCELID, values: [ROW, GAP, RAIL, HYDRO, WATER, LAKE]}   # map labels, not parcels
+      drop_ids: {column: PARCELID, values: [ROW, GAP, OVERLAP, RAIL, HYDRO, WATER, LAKE, ALLEY]}   # map labels, not parcels
       numeric: [CNTASSDVALUE, LNDVALUE, IMPVALUE, ESTFMKVALUE, ASSDACRES]
       # improvements are published for classes 1, 2, 3 and 7; total minus land gives the rest
       fill_difference: {IMPVALUE: {minuend: CNTASSDVALUE, subtrahend: LNDVALUE}}
@@ -289,6 +325,36 @@ fetch:
       extract:
         MAIL_ST: {from: PSTLADRESS, regex: '\b([A-Z]{2})[ ,]+\d{5}(?:-?\d{4})?$'}
         MAIL_ZIP: {from: PSTLADRESS, regex: '\b[A-Z]{2}[ ,]+(\d{5}(?:-?\d{4})?)$'}
+  parcels_mt:                   # Montana Cadastral Framework, Montana State Library (D39)
+    kind: arcgis_state
+    query_url: "https://gisservice.mt.gov/ArcGIS/rest/services/msdi_cadastral_map_v1/MapServer/1/query"
+    where: "CountyName = '{county_name}'"   # the layer has Montana's own county numbers, not FIPS
+    id_field: OBJECTID
+    page_size: 2000
+    out_fields: [PARCELID, AssessmentCode, OwnerName, OwnerState, AddressLine1, PropType, TotalValue,
+                 TotalLandValue, TotalBuildingValue, TotalAcres, TaxYear]
+    out_name: mt_parcels
+    vintage: 2026               # TaxYear on every valued parcel; updated monthly
+    normalize:
+      drop_ids: {column: PARCELID, values: []}   # blank ids are map filler
+      numeric: [TotalValue, TotalLandValue, TotalBuildingValue, TotalAcres, TaxYear]
+      need_values: [TotalValue, TotalBuildingValue]
+  parcels_nc:                   # NC OneMap statewide parcels (D39)
+    kind: arcgis_state
+    query_url: "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query"
+    where: "stcntyfips = '{fips}'"
+    id_field: objectid
+    page_size: 2000
+    out_fields: [parno, altparno, ownname, mailadd, mcity, mstate, mzip, siteadd, parval, landval,
+                 improvval, parvaltype, parusecode, parusedesc, gisacres, transfdate]
+    out_name: nc_parcels
+    vintage: 2026               # refreshed county by county through the year
+    normalize:
+      drop_ids: {column: parno, values: []}
+      numeric: [parval, landval, improvval, gisacres]
+      # On 2026-12-31 about a dozen counties (e.g. Union, Hoke, Sampson) had no usable values here
+      need_values: [parval, improvval]
+      year_of: {DATA_YEAR: transfdate}
   nfhl:                         # FEMA NFHL flood hazard zones (layer 28)
     query_url: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query"
     out_fields: [SFHA_TF]
@@ -395,7 +461,7 @@ roads:
 # A commercial auto-fetch adapter (Regrid/ATTOM) drops into this seam later (M3).
 parcels:
   source: auto                  # auto | stratmap | file
-  state_sources: {"48": stratmap, "55": wisconsin}
+  state_sources: {"48": stratmap, "55": wisconsin, "30": montana, "37": north_carolina}
   default_source: file          # outside TX: bring your own parcel file
   # DATA MODEL fields every field_map.<source> must list (order = the read contract).
   fields: [prop_id, geo_id, owner_name, mail_city, mail_state, mail_addr, mail_line1,
@@ -432,6 +498,39 @@ parcels:
           flag_glossary:
             no_acq_date: "On every parcel by design: the Wisconsin source has no acquisition date, so the owner-hold component scores 0 for all."
             value_suspect: "Market value is missing or below the configured floor. Wisconsin publishes none for farmland, so this is common here; the parcel stays in the ranking but its offer shows blank."
+    montana:
+      label: Montana Cadastral Framework
+      fetch: parcels_mt
+      field_map: montana
+      vintage_label: Montana Cadastral Framework
+      # The layer's metadata says state law restricts using agency lists of people as mailing lists.
+      outreach_blocked: "Montana restricts using state owner lists for mailings, so this tool does not build one there."
+      note: "Montana values farm, grazing and forest land on what it can produce, not what it would sell for. Those parcels fall below the value floor, show a blank offer, are flagged value_suspect and no_comps, and score half points on value (D39)."
+      acq_note: "no_acq_date flags every parcel by design: the Montana source has no acquisition date, so the hold component is 0 for all."
+      overrides:
+        filters: {use_codes: ["Vacant Land", "VAC_R - Vacant Land - Rural"]}
+        staleness:
+          sources:
+            parcels: {vintage_key: fetch.parcels_mt.vintage, url_key: null}
+        ui:
+          flag_glossary:
+            no_acq_date: "On every parcel by design: the Montana source has no acquisition date, so the owner-hold component scores 0 for all."
+            value_suspect: "The appraised value is missing or below the configured floor. Montana values farm and grazing land on what it produces, so this is common here; the parcel stays in the ranking but its offer shows blank."
+    north_carolina:
+      label: NC OneMap statewide parcels
+      fetch: parcels_nc
+      field_map: north_carolina
+      vintage_label: NC OneMap
+      note: "North Carolina publishes no tax year, so the year shown is when the state last refreshed this county. Land use isn't comparable between counties, so vacant means no improvement value. Values are market, assessed or appraised depending on the county, and farmland in present-use programs may be valued below market (D39)."
+      acq_note: "no_acq_date flags every parcel by design: acquisition dates are not read from the North Carolina source, so the hold component is 0 for all."
+      overrides:
+        staleness:
+          sources:
+            parcels: {vintage_key: fetch.parcels_nc.vintage, url_key: null}
+        ui:
+          flag_glossary:
+            no_acq_date: "On every parcel by design: acquisition dates are not read from the North Carolina source, so the owner-hold component scores 0 for all."
+            imp_zero_fallback: "On every parcel by design: North Carolina land-use codes differ by county, so the vacant-land test is improvement value == 0."
     file:
       label: user-supplied parcel file (bring your own)
       fetch: null               # never downloaded: drop a file into raw.parcels.dir

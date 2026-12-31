@@ -11,6 +11,8 @@ Pure: a frame in, a frame + audit out. No network, no files. Steps run in this o
   numeric         text -> number; unreadable text becomes null and is counted
   fill_difference a null column = minuend - subtrahend, where both are present
   join            several code columns -> one comma-separated column, blanks skipped
+  need_values     a numeric column with no value above 0 anywhere -> stop with an error
+  year_of         the latest year in an ArcGIS date column -> one constant year column
   extract         a regex group from a text column -> a new column (no match = null)
 """
 
@@ -28,7 +30,8 @@ def _clean_text(s: pd.Series) -> pd.Series:
 def normalize(gdf, spec: dict | None):
     """Return (normalized copy, audit dict). An unknown step or column raises."""
     spec = spec or {}
-    unknown = set(spec) - {"drop_ids", "numeric", "fill_difference", "join", "extract"}
+    unknown = set(spec) - {"drop_ids", "numeric", "fill_difference", "need_values", "year_of",
+                           "join", "extract"}
     if unknown:
         raise ValueError(f"unknown normalize steps: {sorted(unknown)}")
     out = gdf.copy()
@@ -58,6 +61,20 @@ def normalize(gdf, spec: dict | None):
         fill = out[col].isna() & diff.notna()
         out[col] = out[col].where(~fill, diff)
         audit.setdefault("filled_by_difference", {})[col] = int(fill.sum())
+
+    # A county that reports 0 (or nothing) for every parcel hasn't published the column.
+    # Reading those zeros as "no buildings" would let every house through as vacant land.
+    empty = [c for c in spec.get("need_values") or [] if not (out[c] > 0).any()]
+    if empty:
+        raise ValueError(f"this county publishes no usable {' or '.join(empty)}, so vacant land "
+                         "can't be told apart or valued; use your own parcel file instead "
+                         "(parcels.source: file)")
+
+    for col, src in (spec.get("year_of") or {}).items():
+        when = pd.to_datetime(out[src], unit="ms", errors="coerce")
+        if when.isna().all():
+            raise ValueError(f"no readable date in {src}")
+        out[col] = int(when.max().year)
 
     for col, parts in (spec.get("join") or {}).items():
         texts = [_clean_text(out[p]) for p in parts]

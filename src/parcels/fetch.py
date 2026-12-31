@@ -530,7 +530,10 @@ def _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force) -> tuple[int
     out = out_dir / f"{fc['out_name']}_{fips}.gpkg"
     if out.exists() and not force:
         return pyogrio.read_info(out)["features"], f"already downloaded: {out.name}"
-    where = fc["where"].format(county=fips[2:], fips=fips)
+    name = ""
+    if "{county_name}" in fc["where"]:    # a layer keyed by plain county name
+        name = _county_name(sess, cfg, fips, timeout).split(" County, ")[0].replace("'", "''")
+    where = fc["where"].format(county=fips[2:], fips=fips, county_name=name)
     gdf = arcgis_fetch_where(
         sess, fc["query_url"], where, fc["out_fields"], fc["id_field"], fc["page_size"], timeout,
         cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0))

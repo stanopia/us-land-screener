@@ -14,7 +14,7 @@ import pytest
 from shapely.geometry import box, mapping
 
 from parcels import enrich as enrich_mod
-from parcels import export_csv, fetch, filters, parcel_normalize, scoring, summary
+from parcels import export_csv, fetch, filters, outreach, parcel_normalize, scoring, summary
 from parcels.config import resolve_county
 from test_byo_county import _fixtures, _sq
 
@@ -193,3 +193,42 @@ def test_wisconsin_county_end_to_end(tmp_path, scoring_cfg, monkeypatch):
     assert len(layer.wheres) == calls
     fetch.run_fetch(cfg, tmp_path, fips, force=True)
     assert len(layer.wheres) > calls
+
+
+def test_county_without_usable_values_is_refused(scoring_cfg):
+    """All-zero improvements would make every house look vacant; stop instead."""
+    spec = scoring_cfg["fetch"]["parcels_nc"]["normalize"]
+    base = {"parno": ["1", "2"], "parval": [50000.0, 90000.0], "landval": [50000.0, 40000.0],
+            "gisacres": [20.0, 30.0], "transfdate": [1735689600000, 1777507200000]}
+    shapes = [box(i, 0, i + 1, 1) for i in range(2)]
+    good = gpd.GeoDataFrame({**base, "improvval": [0.0, 50000.0]}, geometry=shapes, crs=4326)
+    out, _ = parcel_normalize.normalize(good, spec)
+    assert list(out["DATA_YEAR"]) == [2026, 2026]
+    for improvements in ([0.0, 0.0], [None, None]):
+        with pytest.raises(ValueError, match="no usable improvval"):
+            parcel_normalize.normalize(good.assign(improvval=improvements), spec)
+
+
+def test_montana_is_asked_for_by_county_name(tmp_path, scoring_cfg, monkeypatch):
+    row = {"OBJECTID": 1, "PARCELID": "G1", "AssessmentCode": "1", "OwnerName": "EXAMPLE OWNER",
+           "OwnerState": "WY", "AddressLine1": None, "PropType": "Vacant Land", "TotalValue": 9000,
+           "TotalLandValue": 9000, "TotalBuildingValue": 0, "TotalAcres": 40.0, "TaxYear": 2026}
+    house = {**row, "OBJECTID": 2, "PARCELID": "G2", "PropType": "Improved Property",
+             "TotalValue": 500000, "TotalBuildingValue": 400000}
+    layer = _Layer([(row, box(-111, 45, -110.99, 45.01)), (house, box(-111.1, 45, -111.09, 45.01))])
+    monkeypatch.setattr(fetch, "_county_name", lambda *a, **k: "Lewis and Clark County, MT")
+    cfg, fips = resolve_county(scoring_cfg, "30049", root=tmp_path)
+    n, _ = fetch._fetch_parcels(layer, cfg, tmp_path, fips, 5, False)
+    assert n == 2 and layer.wheres[0] == "CountyName = 'Lewis and Clark'"
+    asked = " ".join(cfg["fetch"]["parcels_mt"]["out_fields"])
+    assert "OwnerAddress" not in asked and "OwnerZip" not in asked
+
+
+def test_montana_mailing_list_is_blocked(tmp_path, scoring_cfg):
+    mt, _ = resolve_county(scoring_cfg, "30031", root=tmp_path)
+    for build in (outreach.run_export_mailing, outreach.mailing_list_bytes):
+        with pytest.raises(outreach.OutreachBlocked, match="Montana"):
+            build(mt, tmp_path)
+    assert not (tmp_path / "out").exists()
+    for fips in ("48257", "55049", "37101"):
+        assert outreach.blocked_reason(resolve_county(scoring_cfg, fips, root=None)[0]) is None
