@@ -21,13 +21,13 @@ def _cfg():
                          "out_dir": "out/{fips}/schedule", "label": "com.parcels.refresh.{fips}"}}
 
 
-def test_wrapper_is_freshness_gated_and_leak_free(tmp_path):
-    log = tmp_path / "out/48467/schedule/refresh.log"
-    text = schedule.wrapper_script("48467", tmp_path, log)
+def test_wrapper_is_freshness_gated_and_leak_free():
+    root = Path("/srv/land")   # outside any home folder; Windows keeps its temp folder inside one
+    text = schedule.wrapper_script("48467", root, root / "out/48467/schedule/refresh.log")
     assert "freshness --county 48467" in text
     assert "run --county 48467 --refetch" in text
     assert "--refetch --allow-rebaseline" not in text   # never auto-opts-in on the run line
-    assert f'cd "{tmp_path}"' in text
+    assert f'cd "{root}"' in text
     assert "exit $code" in text                       # propagates the run's exit code
     assert str(Path.home()) not in text               # no host home leak ($HOME is fine)
 

@@ -434,7 +434,8 @@ def _fetch_soils(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, 
     )
     rrows = _sda_query(sess, fc["post_url"], rating_sql, fmt, timeout, retries, wait)
     cols = ["mukey", "cokey", "compname", "comppct_r", "majcompflag", "mrulename", "interphr", "interphrc"]
-    pd.DataFrame(rrows, columns=cols).to_csv(out_dir / fc["out_ratings"], index=False)
+    pd.DataFrame(rrows, columns=cols).to_csv(out_dir / fc["out_ratings"], index=False,
+                                             lineterminator="\n")
 
     # 3. soil-survey areas + vintage (saverest)
     survey_sql = (

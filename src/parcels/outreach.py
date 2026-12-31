@@ -125,4 +125,4 @@ def run_export_mailing(cfg: dict, root: Path, top_n: int | None = None) -> tuple
 
 def mailing_list_bytes(cfg: dict, root: Path, top_n: int | None = None) -> bytes:
     """The mailing-list CSV as bytes (for the UI download; nothing written to disk)."""
-    return _load_and_build(cfg, root, top_n).to_csv(index=False).encode("utf-8")
+    return _load_and_build(cfg, root, top_n).to_csv(index=False, lineterminator="\n").encode("utf-8")
