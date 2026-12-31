@@ -22,13 +22,22 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import io
+from . import io, parcel_source
 
 # The street-level mailing fields P4-M1 added: confined to this mailing list and
 # asserted OUT of the top-50 CSV / map / PDF / UI table by tests. (owner_name,
 # mail_city, mail_state and situs predate P4-M1 and already appear in those
 # gitignored outputs, so they are deliberately not in this set.)
 MAIL_ONLY_COLUMNS = ("mail_addr", "mail_line1", "mail_line2", "mail_zip")
+
+
+class OutreachBlocked(Exception):
+    """The parcel source's terms restrict using its owner data for mailings (D41)."""
+
+
+def blocked_reason(cfg: dict) -> str | None:
+    """Why this county's source can't be used for a mailing list, or None."""
+    return parcel_source.spec(cfg).get("outreach_blocked") if cfg.get("parcels") else None
 
 
 def _norm(value) -> str:
@@ -98,6 +107,9 @@ def build_mailing_list(scored: pd.DataFrame, cfg: dict, top_n: int | None = None
 
 
 def _load_and_build(cfg: dict, root: Path, top_n: int | None) -> pd.DataFrame:
+    reason = blocked_reason(cfg)
+    if reason:
+        raise OutreachBlocked(reason)
     scored = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["scored"]))
     return build_mailing_list(scored, cfg, top_n=top_n)
 

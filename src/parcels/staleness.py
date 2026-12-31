@@ -188,8 +188,10 @@ def refetch_hint(source: str, fips: str) -> str:
     return f"run `parcels fetch --county {fips} --force --only {source}`"
 
 
-def _vintage_fix(source: str, fips: str) -> str:
+def _vintage_fix(source: str, fips: str, vintage_key: str | None = None) -> str:
     """How to advance a source's data vintage (names the config keys to bump)."""
+    if source == "parcels" and vintage_key not in (None, "fetch.parcels.vintage"):
+        return f"check the state for a newer release, update `{vintage_key}`, then `parcels fetch --county {fips} --force`"
     if source == "parcels":
         return f"update `fetch.parcels.vintage` + `url_template`, then `parcels fetch --county {fips} --force`"
     if source == "canopy":
@@ -240,7 +242,7 @@ def assess(inputs: list[SourceInput], policy: dict, today: date, fips: str,
         status = max((v_status, d_status), key=lambda s: _RANK[s])
         message = ""
         if v_status == "stale":
-            message = f"{inp.source}: vintage {inp.vintage_label} is {v_age} months old (limit {max_v}) — {_vintage_fix(inp.source, fips)}"
+            message = f"{inp.source}: vintage {inp.vintage_label} is {v_age} months old (limit {max_v}) — {_vintage_fix(inp.source, fips, spec.get('vintage_key'))}"
         elif d_status == "stale":
             message = f"{inp.source}: downloaded {d_age} days ago (limit {lim}) — {refetch_hint(inp.source, fips)}"
         elif status == "unknown":

@@ -19,7 +19,7 @@ from typing import Any, Mapping
 
 import yaml
 
-from . import io  # io imports no parcels modules; keep it that way or this cycles
+from . import io, parcel_source  # neither imports config; keep it that way or this cycles
 
 ROOT_ENV = "PARCELS_ROOT"      # writable workspace root (data/ + out/ resolve against it)
 CONFIG_ENV = "PARCELS_CONFIG"  # explicit config.yaml path
@@ -289,6 +289,26 @@ def validate_parcels(cfg: dict) -> None:
             raise ValueError(f"parcels.sources.{name}.fetch {sp['fetch']!r} has no fetch.{sp['fetch']} block")
 
 
+def _deep_merge(base: dict, over: dict) -> dict:
+    """`over` laid onto `base` in place: dicts merge, anything else replaces."""
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            _deep_merge(base[k], v)
+        else:
+            base[k] = copy.deepcopy(v)
+    return base
+
+
+def apply_source_overrides(cfg: dict) -> None:
+    """Lay the active parcel source's `overrides` onto the config (D41), e.g. a state's
+    own land-use codes. A source without overrides (StratMap, file) changes nothing."""
+    if not cfg.get("parcels"):
+        return
+    over = parcel_source.spec(cfg).get("overrides")
+    if over:
+        _deep_merge(cfg, over)
+
+
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
     """Return the parsed configuration as a plain dict (with {fips} placeholders)."""
     cfg_path = Path(path) if path is not None else find_config()
@@ -347,6 +367,7 @@ def resolve_county(
     proj["county_fips_3"] = fips[2:]
     proj["county_name"] = _county_name(cfg, fips, root)
     proj["state_abbr"] = load_state_abbrs().get(fips[:2])   # None if unknown (P5-M2a)
+    apply_source_overrides(out)
     if "crs" in out:  # per-county working CRS (D37); TX hits state_working before any disk read
         out["crs"]["working"], out["crs"]["working_basis"] = resolve_working_crs(out, fips, root)
     return out, fips

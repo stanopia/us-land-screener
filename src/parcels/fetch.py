@@ -6,7 +6,8 @@ records a top-level `acquired_at` plus, per ok source, an `acquired_at` stamp ta
 from the newest file mtime under that source's dir (P4-M2 download-recency input).
 It is the backbone that turns the screener into an any-(TX)-county tool.
 
-Sources (all free/keyless): parcels = TxGIO StratMap per-county zip in TX, else a
+Sources (all free/keyless): parcels = TxGIO StratMap per-county zip in TX, a statewide
+ArcGIS layer filtered to the county where a state publishes one (D41), else a
 user-supplied file already on disk (D38, never downloaded); NFHL = ArcGIS
 REST (bbox envelope, OBJECTID/offset paging that halves on HTTP 500); roads = TxDOT
 ArcGIS in TX, else national Census TIGER/Line per-county zip (D36, chosen by
@@ -33,8 +34,9 @@ import pyogrio
 import requests
 from shapely.geometry import box
 
-from . import acs, io, parcel_source
+from . import acs, io, parcel_normalize, parcel_source
 from . import roads as roads_mod
+from .config import resolve_working_crs
 
 M_PER_MILE = 1609.344
 
@@ -187,6 +189,60 @@ def arcgis_fetch_tiled(
     if id_field in gdf.columns:
         gdf = gdf.drop_duplicates(subset=id_field).sort_values(id_field, kind="stable")
     return gpd.GeoDataFrame(gdf, geometry="geometry", crs="EPSG:4326").reset_index(drop=True)
+
+
+def arcgis_fetch_where(
+    sess, url: str, where: str, out_fields: list[str], id_field: str, chunk: int, timeout: int,
+    retries: int = 0, retry_wait: float = 0,
+) -> gpd.GeoDataFrame:
+    """Fetch every feature matching `where` from an ArcGIS REST layer (EPSG:4326).
+
+    Pages by `id_field` (id > last seen) rather than by offset, so a long download can't
+    skip or repeat rows. ArcGIS reports failures as HTTP 200 with an `error` body; that
+    raises here, and the total is checked against the server's own count, so a partial
+    download can never pass for a whole county."""
+    def ask(params):
+        r = _get_retry(sess, url, params, timeout, retries, retry_wait)
+        if r.status_code == 500:
+            return None
+        r.raise_for_status()
+        body = r.json()
+        if "error" in body:
+            err = body["error"]
+            if err.get("code") == 500:
+                return None
+            raise RuntimeError(f"ArcGIS error {err.get('code')}: {err.get('message')}")
+        return body
+
+    counted = ask({"where": where, "returnCountOnly": "true", "f": "json"})
+    if counted is None or "count" not in counted:
+        raise RuntimeError("ArcGIS layer did not return a feature count")
+    expected = int(counted["count"])
+    if expected == 0:
+        raise RuntimeError(f"no parcels match {where}")
+
+    fields = list(dict.fromkeys([id_field, *out_fields]))
+    parts, got, last, cur = [], 0, None, chunk
+    while got < expected:
+        page_where = where if last is None else f"({where}) AND {id_field} > {last}"
+        body = ask({"where": page_where, "outFields": ",".join(fields), "outSR": "4326",
+                    "orderByFields": f"{id_field} ASC", "resultRecordCount": cur,
+                    "returnGeometry": "true", "f": "geojson"})
+        if body is None:                       # transfer limit: same place, smaller page
+            if cur == 1:
+                raise RuntimeError(f"ArcGIS layer keeps failing after {id_field} {last}")
+            cur = max(1, cur // 2)
+            continue
+        feats = body.get("features", [])
+        if not feats:
+            break
+        page = gpd.GeoDataFrame.from_features(feats, crs="EPSG:4326", columns=["geometry", *fields])
+        parts.append(page)
+        got += len(page)
+        last = int(page[id_field].max())
+    if got != expected:
+        raise RuntimeError(f"incomplete download: got {got} of {expected} parcels")
+    return gpd.GeoDataFrame(pd.concat(parts, ignore_index=True), geometry="geometry", crs="EPSG:4326")
 
 
 def dem_tiles(minx: float, miny: float, maxx: float, maxy: float) -> list[tuple[int, int]]:
@@ -467,11 +523,37 @@ def _user_parcels(cfg, root, sp) -> tuple[int, str]:
     return n, f"user-supplied {ref.path.name} [{ref.layer}] {n} features crs={info.crs}"
 
 
+def _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force) -> tuple[int, str]:
+    """One county out of a statewide ArcGIS parcel layer (D41): download, normalize per
+    `fetch.<key>.normalize`, write a GeoPackage. The normalize audit is the detail text."""
+    out_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
+    out = out_dir / f"{fc['out_name']}_{fips}.gpkg"
+    if out.exists() and not force:
+        return pyogrio.read_info(out)["features"], f"already downloaded: {out.name}"
+    name = ""
+    if "{county_name}" in fc["where"]:    # a layer keyed by plain county name
+        name = _county_name(sess, cfg, fips, timeout).split(" County, ")[0].replace("'", "''")
+    where = fc["where"].format(county=fips[2:], fips=fips, county_name=name)
+    gdf = arcgis_fetch_where(
+        sess, fc["query_url"], where, fc["out_fields"], fc["id_field"], fc["page_size"], timeout,
+        cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0))
+    gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty]
+    gdf, audit = parcel_normalize.normalize(gdf, fc.get("normalize"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp = out_dir / f"_part_{out.stem}.tmp"
+    tmp.unlink(missing_ok=True)
+    pyogrio.write_dataframe(gdf, tmp, driver="GPKG", layer=out.stem)
+    tmp.replace(out)
+    return len(gdf), f"{out.name}: {json.dumps(audit)}"
+
+
 def _fetch_parcels(sess, cfg, root, fips, timeout, force) -> tuple[int, str]:
     sp = parcel_source.spec(cfg)
     if not sp.get("fetch"):            # BYO: nothing to download (D38)
         return _user_parcels(cfg, root, sp)
     fc = cfg["fetch"][sp["fetch"]]
+    if fc.get("kind") == "arcgis_state":
+        return _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force)
     url = fc["url_template"].format(collection_id=fc["collection_id"], fips=fips)
     out_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -503,6 +585,16 @@ def _fetch_parcels(sess, cfg, root, fips, timeout, force) -> tuple[int, str]:
     shutil.rmtree(extract, ignore_errors=True)
     zip_path.unlink(missing_ok=True)
     return len(gdbs) or len(shps), str(out_dir)
+
+
+def fetch_county_roll(cfg: dict, root: Path, fips: str, force: bool = False) -> Path:
+    """Download the county's own roll for `check-roll` (D42). Kept zipped: it holds
+    owner PII, and roll_check reads only the configured columns from inside it."""
+    cr = cfg["county_rolls"]
+    url = cr["counties"][fips]["url"]
+    dest = io.resolve_path(root, cr["dir"]) / url.rsplit("/", 1)[-1]
+    _download(_session(cfg), url, dest, cfg["fetch"]["timeout_s"], force)
+    return dest
 
 
 # --- orchestration ----------------------------------------------------------
@@ -580,6 +672,11 @@ def run_fetch(
         parcels_ok = sources[-1]["status"] == "ok"
         county_name = _county_name(sess, cfg, fips, timeout)
         if parcels_ok:
+            # A county fetched for the first time had no parcel file when its config was
+            # resolved, so its projection was unknown. Fill it in for the rest of this
+            # run (TX is pinned and never enters this branch).
+            if isinstance(cfg.get("crs", {}).get("working"), str):
+                cfg["crs"]["working"], cfg["crs"]["working_basis"] = resolve_working_crs(cfg, fips, root)
             bbox_wgs, _ = _bbox_from_parcels(cfg, root)
             for name in _FULL_ORDER:
                 step(name, lambda n=name: steps[n](bbox_wgs))
@@ -595,6 +692,9 @@ def run_fetch(
                 step(name, lambda n=name: steps[n](bbox_wgs))
             else:
                 sources.append({"name": name, "status": "FAILED", "detail": f"unknown source '{name}'"})
+
+    if cfg.get("project", {}).get("county_name") == f"County {fips}":
+        cfg["project"]["county_name"] = county_name   # unknown until now; title this run's outputs
 
     if only is not None and existing.get("sources"):
         by_name = {s["name"]: s for s in existing["sources"]}

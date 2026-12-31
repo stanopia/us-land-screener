@@ -1,361 +1,194 @@
-# Texas raw-land screener (`parcels`)
+# Raw-land screener
 
-A batch-run land screener. For a Texas county it filters every vacant/ag parcel of
-10–200 acres, applies three hard exclusions, scores survivors 0–100 on **ten
-factors** (slope, road access, city proximity, tract growth, shape, owner signal,
-wetlands, soils, tree canopy, plus a **value** factor — how under-appraised the
-parcel is vs comparable nearby vacant land), grades them A/B/C, and produces a Folium
-map, a top-50 CSV, a one-page PDF on the best parcel (with an illustrative offer at
-30–40% of appraised value), and a funnel summary.
+**Find the parcels worth a closer look, out of every parcel in a county.**
 
-> **Status: any Texas county, ten-factor score (Phase 3).** Built as a Kaufman
-> demo (M0–M8), generalized to any TX county (Phase 1), extended with three
-> environmental factors (Phase 2) and an appraisal-peer value factor (Phase 3):
-> `parcels fetch --county <fips>` downloads every source, and all commands take
-> `--county` (default `48257`, Kaufman). Outputs are namespaced under `out/<fips>/`.
-> See `CLAUDE.md` for conventions and decisions (D1–D28 — the value factor is
-> D25–D28), **Screen any Texas county** below, **Data caveats** for what the outputs
-> flag, and **Manual checks before the demo** for the review steps that are yours.
+Pick a county in Texas, Wisconsin, Montana or North Carolina, or bring parcel data for a
+county elsewhere in the U.S. The tool narrows it to vacant and farm tracts of 10 to 200 acres, removes the ones with obvious problems, and scores the rest from 0
+to 100. You get a map, a ranked list and a one-page brief to start from.
 
-## Install / run
+![Map of Kaufman County, Texas, with 2,836 parcels shaded by grade and the top 50 leads circled](docs/images/kaufman-map.png)
 
-```bash
-uv sync                       # create the venv and install deps (Python 3.12)
-uv run parcels --help         # list the commands
-uv run parcels ui             # local dashboard in your browser (no terminal use after)
-uv run pytest -q              # run the test suite (networking blocked, no side effects)
-PARCELS_REGRESSION=1 uv run pytest -q tests/test_regression.py   # Kaufman byte-identical gate*
-```
+## Example: Kaufman County, Texas
 
-\* The regression test recomputes and overwrites `data/interim/48257/` and
-`out/48257/top50.csv`, so it is opt-in behind `PARCELS_REGRESSION=1`; the default
-`pytest` run leaves your outputs untouched.
+The county, just east of Dallas, has 94,636 parcels on the 2025 tax roll. The
+screener cut that to 2,836 and ranked them.
 
-## Install as a tool (run from any directory)
+| Step | Parcels left |
+|---|---:|
+| All parcels, duplicates removed | 94,636 |
+| Vacant or farm use | 25,476 |
+| 10 to 200 acres | 5,227 |
+| No more than 25% in a FEMA high-risk flood zone | 3,848 |
+| Within 30 meters of a public road centerline | 2,911 |
+| Not owned by a government or similar body | **2,836** |
 
-```bash
-uv tool install --python 3.12 .            # `parcels` on your PATH; update later with `uv tool upgrade parcels`
-# reproducible install pinned to uv.lock (byte-identical outputs are only guaranteed this way):
-uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/parcels-constraints.txt
-uv tool install --python 3.12 -c /tmp/parcels-constraints.txt .
-# pipx alternative (not lock-pinned): pipx install --python python3.12 .
+Of those, 481 earned an A, 2,072 a B and 283 a C. Among the top 50, the
+median parcel is 22 acres, 0.3 miles from a city and 0.1 miles from a major road.
 
-parcels init ~/land-screener               # copy config.yaml + .streamlit/config.toml there to edit
-cd ~/land-screener && parcels run --county 48467    # data/ and out/ are written here
-parcels --root ~/land-screener freshness --county 48467   # or export PARCELS_ROOT=…
-```
+> **Scores are screening leads, not appraisals.** A high score means "look at this
+> one first". It says nothing certain about price, title, zoning, utilities or
+> whether the owner would sell.
 
-**Where config and outputs come from** (global options `--root`/`--config`/`--version` go **before** the command):
+## How the score works
 
-| | precedence |
+Ten factors add up to 100 points. A is 70 or more, B is 50 to under 70, and C is
+below 50.
+
+| Factor | Points | Full points for |
+|---|---:|---|
+| Road access | 16 | A major road within a quarter mile |
+| Distance to a city | 16 | Just outside a city, within 1 mile |
+| Slope | 14 | Average slope of 2% or less |
+| Population growth | 12 | Census tract growth of 25% or more |
+| Value compared with nearby land | 10 | Appraised at half, or less, of similar parcels' median per acre |
+| Wetlands | 8 | No mapped vegetated wetland |
+| Soils | 8 | No septic or foundation limits |
+| Parcel shape | 6 | Compact rather than long and thin |
+| Owner signal | 6 | Owner's mailing address is out of state |
+| Tree canopy | 4 | 40% cover or less |
+
+A parcel that is more than half vegetated wetland can't grade above C. Every weight
+and cutoff is in [`config.yaml`](config.yaml), so you can change them without
+touching code.
+
+## Known data gaps
+
+The tool flags gaps on each parcel instead of hiding them. The main ones:
+
+- **"Vacant" is often inferred.** 2,008 of Kaufman's 2,836 scored parcels have no
+  land-use code in the state data, so the tool treats no improvement value as vacant.
+  `parcels check-roll` compares them with the county's own 2025 tax roll: 1,915 (95%)
+  are confirmed as vacant or farm land, 56 need a closer look, and 37 aren't in the
+  roll. Only Kaufman is set up for this check so far. Check satellite imagery before
+  acting on any lead.
+- **Farmland often has no market value outside Texas.** Wisconsin publishes none, and
+  Montana values farmland on what it produces. Those parcels are still ranked, but
+  flagged and shown without an offer. See [Where it works](#where-it-works).
+- **Values are tax appraisals, not sale prices.** Texas doesn't require sale prices to
+  be disclosed. A low value can mean a bargain or a real problem with the land.
+- **Offer figures are arithmetic.** The CSV and PDF show 30% to 40% of appraised value
+  as an illustration, not a recommended price.
+- **No ownership length in the score.** The Texas data has no real purchase dates. The
+  Kaufman roll check lists the last deed date where there is one, but a deed isn't
+  always a sale.
+- **Growth covers 2021 to 2024**, using Census five-year estimates.
+- **Missing wetland, soil, tree or comparison data earns half points** and a flag, so a
+  gap doesn't read as bad land.
+
+The [user guide](docs/guide.md#data-caveats)
+has the full list.
+
+## Where it works
+
+Parcels download automatically in four states. Each has been run from start to finish
+on at least one real county, not on every county.
+
+| State | Real county run | Parcels scored | With a usable value | Know before you use it |
+|---|---|---:|---:|---|
+| Texas | Kaufman, Van Zandt | 2,836 (Kaufman) | 96% | Coverage and blank fields vary by county |
+| North Carolina | Johnston | 2,748 | 97% | 13 of 100 counties publish no usable values, so the tool stops there with a message. No tax year is published |
+| Montana | Gallatin | 2,130 | 14% | Farm and grazing land is valued on what it produces. The mailing list is turned off |
+| Wisconsin | Iowa | 4,576 | 2% | No market value is published for farmland |
+
+A parcel without a usable value is still ranked, but it is flagged, gets half points
+for value and shows no offer.
+
+In any other state, you supply a parcel file and match its columns. That path is tested
+with made-up data for one Oklahoma county and has not yet been run on a real one.
+
+Roads, flood zones, elevation, Census data, wetlands and soils download
+automatically in any state. Tree canopy covers the lower 48 only.
+
+### Which states could come next
+
+We checked what the other 46 states publish:
+
+| What we found | States |
 |---|---|
-| **config.yaml** | `--config` > `PARCELS_CONFIG` > walk up from cwd > the copy packaged with `parcels` |
-| **workspace root** (`data/`, `out/`) | `--root` > `PARCELS_ROOT` > the found config's directory > cwd |
+| Most or all required fields | Connecticut, Florida, Massachusetts, Vermont |
+| One issue to solve first | Maryland, West Virginia |
+| Some counties only | Arkansas, Idaho, Minnesota, New York, Tennessee |
+| Published, but key fields are missing or unconfirmed | 20 states |
+| No usable public source found | 15 states |
 
-`--root` only chooses where data/outputs land — it never changes where config is
-found. With no config anywhere, `parcels` uses its packaged default and prints a
-one-line notice on stderr; `parcels init <dir>` copies an editable config there.
-The pinned versions in `uv.lock` (geopandas/rasterio/pyogrio/shapely) install from
-binary wheels that bundle GDAL/GEOS — no system libraries needed — but the
-environment is ~600 MB; a bare `uv tool install .` resolves fresh versions, so use
-the `-c` constraints recipe above for a reproducible env. Each workspace keeps its
-own `data/cache/dem`.
+This comes from published pages and field lists, not downloaded data, so a listed
+field may still be empty in some counties. The
+[state coverage table](docs/state-coverage.md) has links, terms and gaps for each state.
 
-Pipeline commands (each takes `--county <fips>`; default `48257`):
+<!-- Move a state to automatic only after a real county has run end to end. -->
 
-```bash
-uv run parcels fetch          # download every raw source for a county (network)
-uv run parcels check-data     # verify raw sources exist, load, and have a CRS
-uv run parcels profile        # parcel count, vintage, per-field null rates
-#   profile --source nfhl|roads   # schema + SFHA_TF / HSYS presence checks
-#   profile --rows N --schema     # partial read; always dump the raw schema
-uv run parcels filter         # clean, use/acreage filter, exclusions, funnel
-uv run parcels enrich         # slope, distances, tract growth, shape, owner
-uv run parcels score          # sub-scores, total, grade, rank, offers, flags
-uv run parcels export         # top-50 CSV, run summary, map, one-page PDF
-uv run parcels run            # all stages in order (fetches first if raw is missing)
-#   run --fresh                # ignore interim cache; recompute every stage
-#   run --refetch              # re-download every raw source, then recompute (P4-M3)
-uv run parcels schedule       # generate a launchd/cron auto-refresh schedule (installs nothing)
-uv run parcels init <dir>     # scaffold a workspace (config.yaml + .streamlit) outside the repo
-uv run parcels outreach       # owner mailing-list CSV for the top owners (PII; public roll only)
-#   outreach --top N           # export the top N owners instead of the configured default
-uv run parcels freshness      # per-source data vintage + download-age warnings (advisory, offline)
-#   freshness --as-of DATE     # assess as of YYYY-MM-DD instead of today
-uv run parcels ui             # launch the local dashboard (Streamlit)
-```
+## Try it
 
-`run` reuses interim parquet when present; `--fresh` forces a full recompute.
-
-## Dashboard (no terminal needed)
-
-`parcels ui` opens a local **Streamlit** dashboard in your browser: pick a Texas
-county from the dropdown (all 254), click **Run screener** (it fetches the data
-first if that county isn't downloaded yet, then runs the pipeline with per-stage
-progress), and read the results — funnel with grade counts, the interactive map,
-a sortable/filterable decision-focused top-50 table whose **`prop_id` links to the
-county appraisal district record** (Kaufman → esearch.kaufman-cad.org; other counties
-fall back to a web search until a template is added under `ui.cad_url_templates`),
-data caveats in a collapsible panel (the same flags the CSV carries; the CSV keeps the
-full column set), and **Download** buttons for the CSV and PDF. It's a thin shell over the same
-pipeline the CLI runs (D19), so Kaufman stays byte-identical and no scoring changes.
-
-**Double-click launch (macOS).** Double-click `Launch Parcels Screener.command`.
-A small **Terminal window opens and stays open — that window is the server**;
-leave it open while you use the app and close it (or press Ctrl-C) to quit. Your
-browser opens automatically at `http://localhost:8501`.
-
-- The launcher lives in the repo, so macOS won't quarantine it. (Only if you ever
-  receive it from a zip/download would Gatekeeper prompt — then right-click →
-  **Open** once. If Finder says it can't be executed, run
-  `chmod +x "Launch Parcels Screener.command"` once.)
-- Only one instance at a time (it uses port 8501 — close the other window first).
-- **Don't click while a run is in progress** — a run is interrupted between stages.
-- The **first run of a new county downloads ~1–2 GB** (DEM tiles) and can take
-  10–30 minutes; already-fetched counties finish in well under a minute.
-- Prefer a real app icon with no terminal window? Make an Automator **Application**
-  ("Run Shell Script": `cd "/path/to/Kaufman Screener" && uv run parcels ui`) and
-  keep it in your Dock. (Not committed — an Automator bundle is an opaque binary.)
-
-## Screen any Texas county
+You need [uv](https://docs.astral.sh/uv/), which installs the right Python for you.
 
 ```bash
-uv run parcels run --county 48467      # Van Zandt: fetch (if needed) -> outputs in out/48467/
+git clone https://github.com/stanopia/kaufman-screener.git
+cd kaufman-screener
+uv sync
+uv run parcels ui
 ```
 
-`fetch` acquires every source for a county into `data/raw/<fips>/`, clipped to the
-parcels' bounding box + 6 mi: parcels from TxGIO StratMap (all 254 counties), FEMA
-NFHL via ArcGIS REST, roads (TxDOT in Texas, national Census TIGER/Line per-county
-elsewhere — chosen by `roads.source`, D36), USGS 3DEP DEM tiles (shared cache, hard-linked
-per county), TIGER places/tracts, and the three Phase 2 environmental layers —
-**wetlands** (USFWS NWI, tiled ArcGIS REST), **tree canopy** (MRLC NLCD via WCS,
-a raster clip), and **soils** (USDA SSURGO via Soil Data Access, POST/SQL). A
-`data/raw/<fips>/manifest.json` records the county name and per-source status; the
-environmental sources are `optional` (a missing one WARNs, never fails a run, and
-its factor scores half points with a flag). `fetch --only wetlands,canopy,soils`
-re-fetches just those. Nothing but `acs.py` and `fetch.py` touches the network.
-
-> **Data varies by county.** StratMap field *names* are consistent statewide, but
-> some counties leave the land-use field (`STAT_LAND_`) blank (e.g. Van Zandt); the
-> use filter then falls back to `imp_value == 0` and flags each row `imp_zero_fallback`.
-> Run `profile --county <fips>` on a new county to see its null rates before trusting
-> the funnel. A few counties may be absent from TxGIO — fall back to the county CAD
-> or a commercial parcel source (Regrid).
-The only network access anywhere is the ACS fetch in `acs.py`, cached under
-`data/interim/acs_<vintage>.json`; once cached, `run` is fully offline. A full
-`run` from cached raw data finishes in well under a minute.
-
-## Screen a county outside Texas (bring your own parcels)
-
-There is no free statewide parcel source outside Texas, so you supply the parcel
-file; everything else (roads via national TIGER, NFHL, DEM, TIGER places/tracts,
-ACS) is fetched automatically, and the working CRS is chosen per county (an NAD83
-UTM zone from the parcels' extent).
+The last command opens a dashboard in your browser. Pick a county and click **Run
+screener**. To skip the dashboard:
 
 ```bash
-parcels init ~/land            # scaffold a workspace (config.yaml)
-# drop your county's parcel file into data/raw/<fips>/parcels/ (.gdb/.shp/.gpkg/.geojson)
-parcels profile --county <fips>            # dumps the raw schema + name-match hints
-# in config.yaml, fill field_map.file from that schema (a constant works, e.g. tax_year: {value: 2024});
-# if the file uses its own land-use codes, edit filters.use_codes too
-parcels run --county <fips>     # data/ + out/ land in the workspace
+uv run parcels run --county 48257
 ```
 
-`parcels.source` is `auto` (TX → StratMap, elsewhere → your file). `field_map.file`
-values are a source column, `null` (blank in outputs), or `{value: X}` (a constant).
-Required: `prop_id, owner_name, mkt_value, imp_value, tax_year`. Owner PII in your
-file is never committed (`out/` and `data/` are git-ignored).
+The number is the county's five-digit FIPS code. The first run of a county downloads
+roughly 1 to 2 GB and can take 10 to 30 minutes. Later runs reuse those files.
+Results go to `out/<fips>/`:
 
-## Outputs (`out/`, git-ignored)
+| File | Contents |
+|---|---|
+| `map.html` | Interactive map of every scored parcel |
+| `top50.csv` | Top 50 with scores, flags and map links |
+| `parcel_01.pdf` | One-page brief on the best parcel |
+| `run_summary.json` | Counts at each step, data dates and notes |
+| `parcel_checks.csv` | County roll check, after `parcels check-roll` (Kaufman only) |
 
-| File | What |
-|------|------|
-| `out/top50.csv` | Ranked top 50 with all sub-scores, offers, flags, lat/lon, and a Google Maps link per parcel. |
-| `out/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the ten sub-scores, toggle layers (flood, city, roads). |
-| `out/parcel_01.pdf` | One-page brief for the best offer-able parcel: locator plot, stats, sub-score bars, illustrative offer with $/acre, vintage, disclaimer. |
-| `out/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
-| `out/owner_mailing_list.csv` | *(only after `parcels outreach`)* Mail-merge list of the top owners from the **public appraisal roll** — full mailing address plus `review_reason`/`dup_of_rank` aids. No skip tracing. |
+For a county in any other state, follow
+[bring your own parcels](docs/guide.md#screen-a-county-in-any-other-state-bring-your-own-parcels).
 
-**`out/` and `data/` are git-ignored.** Owner names and mailing addresses appear
-in `top50.csv`, `map.html`, the PDF, and `owner_mailing_list.csv`; those are
-deliverables for local review and are never committed. The mailing list adds the
-full street address (the other outputs carry only owner + city/state), so treat
-that file as the most sensitive and keep it off shared drives.
+## Privacy
 
-## Data freshness (advisory)
+County tax rolls are public, but this repository contains no owner names or mailing
+addresses. **The files you generate do.** The map, CSV, PDF and dashboard show owner
+names, and the optional mailing list adds full addresses. They are written to `out/`,
+which git ignores. Don't publish them or post screenshots of them.
 
-`parcels freshness` reports, per source, whether the data is old in two senses:
-**download recency** (days since the raw files were fetched — from the fetch
-manifest, else the newest file mtime, labelled approximate) and **data vintage**
-(what the source represents: a config year or the SSURGO survey date). Anything it
-can't date is reported as `unknown`, never silently assumed fresh. It reads only
-local files + config (no network) and exits `0` when every source is within policy,
-`1` when any source is stale/unknown, `2` on a usage error — so it can gate a
-refresh script. The same summary appears in `run_summary.json` (`staleness`), the
-`run`/`export` printout, and the dashboard banner.
+`uv run parcels export-public --county <fips>` writes `parcels_public.csv`, a copy
+without names or addresses. It still contains parcel IDs and exact locations, which
+anyone can look up on the county's website, so think before sharing it.
 
-Thresholds live in `config.yaml` under `staleness:` (per-source
-`max_vintage_age_months` and a `download_max_age_days`) and are **advisory only** —
-changing them never affects scoring, the funnel, or `top50.csv`. They are proposed
-defaults; adjust them to your refresh cadence.
+## Look closer
 
-## Keeping data fresh (refetch + schedule)
+- **The code:** a Python pipeline using GeoPandas, Rasterio and Streamlit, in
+  [`src/parcels/`](src/parcels).
+- **The tests:** an offline suite in [`tests/`](tests), plus a check that Kaufman's
+  top 50 stays identical, byte for byte. That check needs the original Kaufman data,
+  which is not in the repository.
+- **The decisions:** what was chosen and why, in [CLAUDE.md](CLAUDE.md).
+- **The details:** every command, setting and data source, in the
+  [user guide](docs/guide.md).
 
-`parcels run --refetch` re-downloads every raw source and recomputes the whole
-pipeline on it (a plain `run` only fetches what's missing). Refetching the
-byte-identical baseline county (48257) is refused unless you pass
-`--allow-rebaseline`, since it would change the committed fixture.
+- **The analysis:** [what the Kaufman results say](analysis/FINDINGS.md), with the
+  [SQL queries](analysis/queries) behind each answer and the scripts that build the
+  database and Excel workbook, in [`analysis/`](analysis/README.md).
 
-`parcels schedule --county <fips>` writes an auto-refresh schedule into
-`out/<fips>/schedule/` (gitignored): a wrapper that runs `freshness` and, **only
-when it reports stale data**, `run --refetch`, plus a launchd plist and a cron
-line. It **installs nothing** — `INSTALL.md` beside the files shows the one
-`launchctl load` / `crontab` step to enable it yourself. Cadence lives in
-`config.yaml` under `schedule:` (default weekly).
+<!-- CASE STUDY LINK: add it here once the case study is in the repository. -->
 
-## Manual checks before the demo (Stan)
+Planned next: automatic parcel downloads for more states and a one-page case study.
 
-These are **not** automated and are **not** marked passed by the tooling.
+## Contributing
 
-### Top-10 satellite review (criterion 15)
-1. Open `out/top50.csv`. For each of the **top 10** rows, open its `maps_url`
-   (Google Maps) and switch to **satellite** view.
-2. Record whether the parcel is (a) visibly **undeveloped raw land** and (b) has
-   **road access** (fronts or adjoins a public road).
-3. **At least 8 of 10** must be undeveloped raw land with road access.
-4. Write a one-line note explaining **every miss** (e.g. "has a house",
-   "landlocked", "already cleared/graded") **before** the demo is shown.
+Adding a county or state is the most useful way to help. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
-### Map (criterion 10)
-Open `out/map.html` in Chrome with the DevTools console open. Confirm: no console
-errors; the basemap loads (Esri street tiles; switch to Satellite via the
-top-right control); the three-grade legend; clicking a top-50 parcel shows a
-popup with all ten sub-scores; the flood/city/roads toggles work.
+## License and data
 
-### PDF (criterion 11)
-Open `out/parcel_01.pdf`. Confirm it is **one page** and the locator plot, stats
-table, sub-score bars, offer range with $/acre, vintage, and illustrative-offer
-line all fit **legibly**.
-
-## Data caveats (surfaced as flags/notes, never silently defaulted)
-
-- **No acquisition dates.** StratMap's `DATE_ACQ` is a constant snapshot
-  (`20250101`) on every parcel, so the owner-hold sub-score is 0 for all and
-  every row carries `no_acq_date` — uniform by design (D13), not a per-parcel
-  anomaly. A real acquisition-date source would re-enable that component.
-- **3-year growth window.** The keyless ACS Summary File has no 2020 5-year
-  table, so tract growth is measured **2021→2024** (3 years) against the
-  unchanged 25% "full" threshold (D15) — growth is intentionally a bit harder
-  here. Set `CENSUS_API_KEY` and switch to the keyed API for the true 2020 base.
-- **`value_suspect`.** Parcels with null/zero market value, or value/acre below
-  the `$3,000` floor, are flagged and shown `n/a` for offers but stay ranked (D9).
-- **Blank owner / parcel-id** on a few source rows are carried through as-is
-  (visible in map popups); none are in the top 50.
-- **Soils read near-"Very limited" in Blackland-clay counties.** Soils = the worse
-  of the SSURGO septic and dwelling-foundation ratings (D23); in Kaufman ~97% of
-  parcels are "Very limited" (≈0 soil points), so soils mostly rewards the sandy
-  east and acts as a near-uniform drag elsewhere. A sandier county will spread more.
-- **Wetlands counts vegetated types only.** Only NWI Emergent + Forested/Shrub
-  (the §404 constraint) count — open-water ponds/riverine/lakes are excluded (D22);
-  a parcel >50% vegetated wetland is grade-capped at C (`wetland_grade_cap`).
-- **Missing environmental layer → half points.** If a county lacks a fetched
-  wetlands/canopy/soils layer, that factor scores half (not 0) and the row is
-  flagged `no_*_data` (D24) — a data gap must not read as bad land.
-- **Value factor is a noisy lead-finder, not a valuation.** TX is non-disclosure,
-  so there are no free sale comps; the value factor compares a parcel's appraised
-  $/acre to the median of nearby comparable vacant parcels (D25–D28). A low ratio
-  can mean a genuine bargain *or* land the appraiser marked down for real reasons.
-  Fewer than 5 comparables (or an unusable own value) → half points + `no_comps`.
-  On Kaufman the current leaders are appraised *above* their peers, so this factor
-  reshuffles the ranking toward under-appraised land (the A count drops). A paid
-  sales-comp source can be plugged into `valuation.SOURCES` later (D27).
-
-## Data download checklist
-
-> **All six sources are already in `data/raw/`** (fetched 2026-09-17). See
-> `data/raw/PROVENANCE.md` for the exact URL/service, layer, bbox, and record
-> count of each. The table below is the reference for re-fetching. Everything
-> under `data/raw/` is **git-ignored** and never committed.
-
-Three sources were direct downloads; the other three (parcels, NFHL, roads) were
-pulled from REST services (the portals have no stable per-county file link):
-- **parcels** via the TxGIO/TNRIS DataHub API (found the Kaufman resource, then
-  downloaded the zip);
-- **NFHL** and **roads** via their ArcGIS REST services, clipped to the county
-  bbox + ~6 mi and (for roads) a trimmed field list.
-
-Direct links marked **[confirmed]** return 200; portal links marked **[verify]**
-are landing/search pages.
-
-| # | Source | Folder | Link |
-|---|--------|--------|------|
-| 1 | StratMap Land Parcels (Kaufman) | `data/raw/parcels/` | TxGIO data hub — **[verify]** |
-| 2 | FEMA NFHL county file | `data/raw/nfhl/` | FEMA MSC — **[verify]** |
-| 3 | USGS 3DEP 1/3 arc-second DEM tile(s) | `data/raw/dem/` | **[confirmed]** (two tiles) |
-| 4 | TxDOT Roadway Inventory | `data/raw/roads/` | TxDOT Open Data — **[verify]** |
-| 5 | Census TIGER places | `data/raw/tiger_places/` | **[confirmed]** |
-| 6 | Census TIGER tracts (2020) | `data/raw/tiger_tracts/` | **[confirmed]** |
-
-### 1. StratMap Land Parcels — Kaufman — `data/raw/parcels/`  [verify]
-- Portal: <https://data.geographic.texas.gov/> (TxGIO, formerly TNRIS).
-  Search "Land Parcels", select **Kaufman County**, download the shapefile.
-- Unzip so the `.shp` (and its `.dbf/.shx/.prj`) land directly in
-  `data/raw/parcels/`.
-- This is the source of appraisal attributes (owner, values, land-use, acreage).
-  M1 `profile` maps its actual field names to the DATA MODEL names in
-  `config.yaml`.
-
-### 2. FEMA NFHL county file — `data/raw/nfhl/`  [verify]
-- Portal: <https://msc.fema.gov/portal/advanceSearch> → **Search All Products**
-  → State: Texas, County: **Kaufman** → **NFHL Data - County** (effective).
-- Unzip and place the flood-hazard-area layer (`S_Fld_Haz_Ar`, with `SFHA_TF`)
-  into `data/raw/nfhl/`. M1 confirms the `SFHA_TF` field is present.
-
-### 3. USGS 3DEP 1/3 arc-second DEM — `data/raw/dem/`  [confirmed]
-- The county bbox spans two 1°×1° tiles; download **both** GeoTIFFs into
-  `data/raw/dem/`:
-  - <https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n33w097/USGS_13_n33w097.tif>
-  - <https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n33w096/USGS_13_n33w096.tif>
-- Browse/verify at <https://apps.nationalmap.gov/downloader/> (product:
-  "1/3 arc-second DEM"). M1 `check-data` confirms the tiles fully cover the
-  county bbox and reports their native CRS (geographic degrees).
-
-### 4. TxDOT Roadway Inventory — `data/raw/roads/`  [verify]
-- Portal: <https://gis-txdot.opendata.arcgis.com/> → search **"Roadway
-  Inventory"** → download the shapefile into `data/raw/roads/`.
-- M1 reports whether a usable route-prefix field exists to tell IH/US/SH/FM from
-  other public roads. If the TxDOT file is unworkable, OSM is the SPEC's named
-  swap-in (Stan's call).
-
-### 5. Census TIGER places — `data/raw/tiger_places/`  [confirmed]
-- Statewide places (incorporated + CDPs; enrichment excludes CDPs):
-  <https://www2.census.gov/geo/tiger/TIGER2024/PLACE/tl_2024_48_place.zip>
-- Unzip so the `.shp` lands in `data/raw/tiger_places/`.
-
-### 6. Census TIGER tracts (2020) — `data/raw/tiger_tracts/`  [confirmed]
-- Statewide 2020 tracts (tract growth is joined by representative point):
-  <https://www2.census.gov/geo/tiger/TIGER2020/TRACT/tl_2020_48_tract.zip>
-- Unzip so the `.shp` lands in `data/raw/tiger_tracts/`.
-
-> Census TIGER files are statewide; the pipeline clips roads/places to the county
-> bbox plus a buffer, so statewide inputs are fine.
-
-## NEXT STEPS
-
-Done since the demo: any-TX-county + programmatic fetch (Phase 1), a local
-dashboard (UI), environmental factors — wetlands/soils/tree canopy (Phase 2), a
-free appraisal-peer **value** factor (Phase 3), and the **owner mailing-list
-export** (`parcels outreach`, Phase 4 M1). Remaining roadmap:
-
-- **Paid sales comps** — real comparable *sales* (ATTOM / CoreLogic / Regrid) via a
-  drop-in `valuation.SOURCES` adapter, replacing the appraisal-peer proxy where sale
-  data is available (needs an API key + budget).
-- **Phase 4 (operational) is done** — the owner mailing-list export, data-staleness
-  warnings, `run --refetch` + a generated auto-refresh schedule (keyed off `parcels
-  freshness`), and `uv tool`/pipx packaging. Owner outreach beyond the public-roll
-  mailing list (e.g. skip tracing) is intentionally **out of scope**.
-- **Beyond TX (Phase 5, in progress)** — M1 (national TIGER roads), M2a (per-county working
-  CRS + home-state owner signal), M2b (bring-your-own parcels + per-source `field_map`), and a
-  UI slice (de-TX'd title; non-TX counties on disk are named from their fetch manifest) done;
-  a non-TX county runs end-to-end from a supplied parcel file, TX byte-identical. Next: M3 a
-  commercial parcel auto-fetch adapter (Regrid/ATTOM) — paid, needs an API key.
+The code is released under the [MIT License](LICENSE). The license doesn't cover the
+data: it belongs to its publishers and keeps its own terms. Sources are TxGIO StratMap,
+the Wisconsin Statewide Parcel Map, the Montana State Library, NC OneMap,
+FEMA, TxDOT, USGS, the U.S. Census Bureau, the U.S. Fish and Wildlife Service, USDA
+and MRLC. Map backgrounds in `map.html` come from Esri.

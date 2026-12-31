@@ -420,7 +420,8 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
         "roads": {"source": rs["name"], "label": rs["label"], "n_roads": int(len(roads)),
                   "n_major": int(len(major)), "note": rs.get("note")},
         "crs": {"working": working, "basis": cfg["crs"].get("working_basis")},
-        "parcels": {"source": psp["name"], "label": psp["label"], "note": psp.get("note")},
+        "parcels": {"source": psp["name"], "label": psp["label"], "note": psp.get("note"),
+                    "acq_note": psp.get("acq_note")},
     }
     meta_path = io.resolve_path(root, cfg["interim"]["enrich_meta"])
     meta_path.parent.mkdir(parents=True, exist_ok=True)

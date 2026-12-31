@@ -58,10 +58,11 @@ def _mail_bytes(_cfg: dict, _root: Path, key: tuple) -> bytes | None:
     fingerprint (`key` = path + mtime + size) so reruns — every slider tick or
     search keystroke — don't re-read scored.parquet (with geometry) and rebuild it.
     The leading-underscore args are excluded from Streamlit's cache hashing.
-    Returns None when scored data is missing or predates the P4-M1 mail fields."""
+    Returns None when scored data is missing or predates the P4-M1 mail fields, or when
+    the parcel source's terms rule out a mailing list (D41)."""
     try:
         return outreach.mailing_list_bytes(_cfg, _root)
-    except (ValueError, FileNotFoundError):
+    except (ValueError, FileNotFoundError, outreach.OutreachBlocked):
         return None
 
 

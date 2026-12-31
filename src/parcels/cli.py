@@ -29,6 +29,7 @@ from parcels import (
     io,
     outreach,
     pipeline,
+    roll_check,
     scoring,
     staleness,
     ui_model,
@@ -258,6 +259,37 @@ def export_public_cmd(county: CountyOpt = None) -> None:
     typer.echo(f"wrote {path} ({n} rows) — no owner names, mailing addresses, or site addresses")
 
 
+@app.command("check-roll")
+def check_roll_cmd(
+    county: CountyOpt = None,
+    force: Annotated[
+        bool, typer.Option("--force", help="download the county roll again")
+    ] = False,
+) -> None:
+    """Compare scored parcels with the county's own tax roll: land use, buildings, deed date.
+
+    Advisory: writes out/<fips>/parcel_checks.csv and changes no score or other output.
+    Downloads the roll the first time (network).
+    """
+    cfg, root, fips = _load(county)
+    if roll_check.county_spec(cfg, fips) is None:
+        typer.echo(f"no county roll is configured for {fips}; add one under county_rolls.counties", err=True)
+        raise typer.Exit(code=2)
+    scored_path = io.resolve_path(root, cfg["interim"]["scored"])
+    if not scored_path.exists():
+        typer.echo(f"no scored data at {scored_path}; run `parcels run --county {fips}` first", err=True)
+        raise typer.Exit(code=2)
+    zip_path = fetch_mod.fetch_county_roll(cfg, root, fips, force=force)
+    try:
+        path, table = roll_check.run_check(cfg, root, fips, zip_path)
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(code=1)
+    for line in roll_check.format_report(table, cfg, fips):
+        typer.echo(line)
+    typer.echo(f"wrote {path} ({len(table)} rows) — no owner names or addresses; scores unchanged")
+
+
 @app.command("freshness")
 def freshness_cmd(
     county: CountyOpt = None,
@@ -314,6 +346,9 @@ def outreach_cmd(
         raise typer.Exit(code=2)
     try:
         path, n = outreach.run_export_mailing(cfg, root, top_n=top)
+    except outreach.OutreachBlocked as e:
+        typer.echo(f"no mailing list for {fips}: {e}", err=True)
+        raise typer.Exit(code=2)
     except ValueError as e:
         typer.echo(
             f"scored data for {fips} predates the mailing fields; "

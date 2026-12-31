@@ -89,6 +89,7 @@ def use_filter(gdf: gpd.GeoDataFrame, cfg: dict) -> tuple[pd.Series, pd.Series]:
 
     Keep where stat_land_use matches use_codes AND imp_value <= ratio*mkt_value.
     When stat_land_use is blank/null, fall back to requiring imp_value == 0.
+    A null mkt_value fails the ratio unless filters.null_mkt_value_rule says otherwise.
     """
     f = cfg["filters"]
     lu = gdf["stat_land_use"].astype("string").str.strip()
@@ -96,6 +97,10 @@ def use_filter(gdf: gpd.GeoDataFrame, cfg: dict) -> tuple[pd.Series, pd.Series]:
     code_ok = use_code_mask(gdf["stat_land_use"], f["use_codes"], f["use_code_match"])
     imp_ratio_ok = gdf["imp_value"] <= f["imp_to_mkt_ratio_max"] * gdf["mkt_value"]
     keep_present = (~blank) & code_ok & imp_ratio_ok
+    if f.get("null_mkt_value_rule") == "require_zero_improvements":
+        # D41: some states publish no market value for farmland. The ratio can't be
+        # computed there, so keep the parcel only if its improvements are exactly 0.
+        keep_present |= (~blank) & code_ok & gdf["mkt_value"].isna() & (gdf["imp_value"] == 0)
     keep_blank = blank & (gdf["imp_value"] == 0)
     return (keep_present | keep_blank), keep_blank
 

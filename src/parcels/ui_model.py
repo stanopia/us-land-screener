@@ -63,6 +63,13 @@ def load_tx_counties() -> dict[str, str]:
     return json.loads(_TX_COUNTIES_PATH.read_text())
 
 
+@lru_cache(maxsize=1)
+def load_state_counties() -> dict[str, str]:
+    """{fips: '<Name> County, <ST>'} for the other states with automatic parcel
+    downloads (committed table, from the Census 2020 county reference)."""
+    return json.loads(Path(__file__).with_name("state_counties.json").read_text())
+
+
 @dataclass(frozen=True)
 class CountyOption:
     fips: str
@@ -76,7 +83,9 @@ def list_counties(cfg_raw: dict, root: Path) -> list[CountyOption]:
     """Every selectable county, sorted by name. `cfg_raw` is the UNexpanded config
     (paths still hold `{fips}`); existence is checked with a cheap string replace
     so this stays fast enough to run on every Streamlit rerun."""
-    table = load_tx_counties()
+    # TX plus every state the config can download parcels for (D41)
+    auto = (cfg_raw.get("parcels") or {}).get("state_sources") or {}
+    table = load_tx_counties() | {f: n for f, n in load_state_counties().items() if f[:2] in auto}
     fips_set = set(table)
     # include any county already on disk even if (somehow) absent from the table
     for base in ("data/raw", "data/interim", "out"):

@@ -137,6 +137,60 @@ field_map:
     legal_acres: LEGAL_AREA     # LGL_AREA_U == "Acres" on all rows
     date_acq: DATE_ACQ          # int32 YYYYMMDD, but CONSTANT 20250101 — see M1 report (D13)
     tax_year: TAX_YEAR          # 2025 on all rows (dataset vintage)
+  wisconsin:                    # Wisconsin Statewide Parcel Map V12, normalized by fetch.parcels_wi (D41)
+    prop_id: STATEID            # county FIPS + PARCELID; PARCELID alone is only unique within a county
+    geo_id: TAXPARCELID
+    owner_name: OWNERNME1       # "NOT AVAILABLE" where the county withholds names
+    mail_city: null             # the source has one address line; the city can't be split out reliably
+    mail_state: MAIL_ST         # read from the end of PSTLADRESS by fetch.parcels_wi.normalize
+    mail_addr: PSTLADRESS
+    mail_line1: null
+    mail_line2: null
+    mail_zip: MAIL_ZIP          # read from the end of PSTLADRESS
+    situs: SITEADRESS
+    stat_land_use: LAND_CLASS   # PROPCLASS + AUXCLASS joined, e.g. "4,5M" or "4,W6"
+    mkt_value: ESTFMKVALUE      # null on any parcel with class 4, 5 or 5M land, by state rule
+    land_value: LNDVALUE        # farmland is assessed at use value, NOT market value
+    imp_value: IMPVALUE
+    legal_acres: ASSDACRES
+    date_acq: null
+    tax_year: {value: 2025}     # the V12 tax roll; keep in sync with fetch.parcels_wi.vintage
+  montana:                      # Montana Cadastral Framework (D41). Street addresses are never downloaded.
+    prop_id: PARCELID           # the state geocode
+    geo_id: AssessmentCode
+    owner_name: OwnerName
+    mail_city: null
+    mail_state: OwnerState      # kept only for the out-of-state owner signal
+    mail_addr: null
+    mail_line1: null
+    mail_line2: null
+    mail_zip: null
+    situs: AddressLine1
+    stat_land_use: PropType     # a plain label, e.g. "Vacant Land", "Improved Property"
+    mkt_value: TotalValue       # farm, grazing and forest land is valued on what it produces, not market
+    land_value: TotalLandValue
+    imp_value: TotalBuildingValue
+    legal_acres: TotalAcres
+    date_acq: null
+    tax_year: TaxYear
+  north_carolina:               # NC OneMap statewide parcels (D41)
+    prop_id: parno              # unique within a county; the national number is blank in some counties
+    geo_id: altparno
+    owner_name: ownname
+    mail_city: mcity
+    mail_state: mstate          # blank in some counties, e.g. Wake
+    mail_addr: mailadd
+    mail_line1: null
+    mail_line2: mailadd
+    mail_zip: mzip
+    situs: siteadd
+    stat_land_use: null         # codes differ by county and many leave them blank -> imp_value == 0 test (D14)
+    mkt_value: parval           # market, assessed or appraised, depending on the county (parvaltype)
+    land_value: landval
+    imp_value: improvval
+    legal_acres: gisacres
+    date_acq: null
+    tax_year: DATA_YEAR         # no tax year is published: the year the state last refreshed the county
   file:                         # bring-your-own template (P5-M2b): fill from `profile`, then run
     prop_id: null               # REQUIRED — map your parcel id column
     geo_id: null
@@ -251,6 +305,56 @@ fetch:
     collection_id: "0fa04328-872e-481c-b453-126a74777593"
     url_template: "https://data.geographic.texas.gov/{collection_id}/resources/stratmap25-landparcels_{fips}_lp.zip"
     vintage: 2025
+  parcels_wi:                   # Wisconsin Statewide Parcel Map Database, V12 (D41)
+    # Schema: sco.wisc.edu/parcels/data/assets/V12/V12_Wisconsin_Statewide_Parcels_Schema_Documentation.pdf
+    kind: arcgis_state          # one statewide layer; `where` picks the county
+    query_url: "https://services3.arcgis.com/n6uYoouQZW75n5WI/arcgis/rest/services/Wisconsin_Statewide_Parcels_DB/FeatureServer/0/query"
+    where: "PARCELFIPS = '{county}'"
+    id_field: OBJECTID
+    page_size: 2000             # halves when the server refuses a page
+    out_fields: [STATEID, PARCELID, TAXPARCELID, TAXROLLYEAR, OWNERNME1, PSTLADRESS, SITEADRESS,
+                 CNTASSDVALUE, LNDVALUE, IMPVALUE, ESTFMKVALUE, PROPCLASS, AUXCLASS, ASSDACRES]
+    out_name: wi_parcels
+    vintage: 2025               # tax roll year (V12 was released in 2026)
+    normalize:
+      drop_ids: {column: PARCELID, values: [ROW, GAP, OVERLAP, RAIL, HYDRO, WATER, LAKE, ALLEY]}   # map labels, not parcels
+      numeric: [CNTASSDVALUE, LNDVALUE, IMPVALUE, ESTFMKVALUE, ASSDACRES]
+      # improvements are published for classes 1, 2, 3 and 7; total minus land gives the rest
+      fill_difference: {IMPVALUE: {minuend: CNTASSDVALUE, subtrahend: LNDVALUE}}
+      join: {LAND_CLASS: [PROPCLASS, AUXCLASS]}
+      extract:
+        MAIL_ST: {from: PSTLADRESS, regex: '\b([A-Z]{2})[ ,]+\d{5}(?:-?\d{4})?$'}
+        MAIL_ZIP: {from: PSTLADRESS, regex: '\b[A-Z]{2}[ ,]+(\d{5}(?:-?\d{4})?)$'}
+  parcels_mt:                   # Montana Cadastral Framework, Montana State Library (D41)
+    kind: arcgis_state
+    query_url: "https://gisservice.mt.gov/ArcGIS/rest/services/msdi_cadastral_map_v1/MapServer/1/query"
+    where: "CountyName = '{county_name}'"   # the layer has Montana's own county numbers, not FIPS
+    id_field: OBJECTID
+    page_size: 2000
+    out_fields: [PARCELID, AssessmentCode, OwnerName, OwnerState, AddressLine1, PropType, TotalValue,
+                 TotalLandValue, TotalBuildingValue, TotalAcres, TaxYear]
+    out_name: mt_parcels
+    vintage: 2026               # TaxYear on every valued parcel; updated monthly
+    normalize:
+      drop_ids: {column: PARCELID, values: []}   # blank ids are map filler
+      numeric: [TotalValue, TotalLandValue, TotalBuildingValue, TotalAcres, TaxYear]
+      need_values: [TotalValue, TotalBuildingValue]
+  parcels_nc:                   # NC OneMap statewide parcels (D41)
+    kind: arcgis_state
+    query_url: "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query"
+    where: "stcntyfips = '{fips}'"
+    id_field: objectid
+    page_size: 2000
+    out_fields: [parno, altparno, ownname, mailadd, mcity, mstate, mzip, siteadd, parval, landval,
+                 improvval, parvaltype, parusecode, parusedesc, gisacres, transfdate]
+    out_name: nc_parcels
+    vintage: 2026               # refreshed county by county through the year
+    normalize:
+      drop_ids: {column: parno, values: []}
+      numeric: [parval, landval, improvval, gisacres]
+      # On 2026-12-31 about a dozen counties (e.g. Union, Hoke, Sampson) had no usable values here
+      need_values: [parval, improvval]
+      year_of: {DATA_YEAR: transfdate}
   nfhl:                         # FEMA NFHL flood hazard zones (layer 28)
     query_url: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query"
     out_fields: [SFHA_TF]
@@ -357,7 +461,7 @@ roads:
 # A commercial auto-fetch adapter (Regrid/ATTOM) drops into this seam later (M3).
 parcels:
   source: auto                  # auto | stratmap | file
-  state_sources: {"48": stratmap}
+  state_sources: {"48": stratmap, "55": wisconsin, "30": montana, "37": north_carolina}
   default_source: file          # outside TX: bring your own parcel file
   # DATA MODEL fields every field_map.<source> must list (order = the read contract).
   fields: [prop_id, geo_id, owner_name, mail_city, mail_state, mail_addr, mail_line1,
@@ -371,6 +475,62 @@ parcels:
       fetch: parcels            # -> fetch.parcels (per-county zip); its `vintage` labels the PDF
       field_map: stratmap
       vintage_label: StratMap
+    wisconsin:
+      label: Wisconsin Statewide Parcel Map (V12)
+      fetch: parcels_wi
+      field_map: wisconsin
+      vintage_label: Wisconsin statewide parcels V12
+      note: "Wisconsin publishes no market value for parcels with agricultural, undeveloped or agricultural-forest land, so most farmland shows a blank value and offer, is flagged value_suspect and no_comps, and scores half points on value. Land enrolled only in the managed-forest programs is not screened (D41)."
+      acq_note: "no_acq_date flags every parcel by design: the Wisconsin source has no acquisition date, so the hold component is 0 for all."
+      overrides:                # laid onto the config for Wisconsin counties only
+        filters:
+          # 1 residential (vacant only: the improvement test still applies), 4 agricultural,
+          # 5 undeveloped, 5M agricultural forest, 6 productive forest
+          use_codes: ["1", "4", "5", "5M", "6"]
+          null_mkt_value_rule: require_zero_improvements
+        exclusions:
+          gov_owner:
+            exempt_land_use_codes: [X1, X2, X3, X4, W4]   # federal, state, county, other exempt, county forest
+        staleness:
+          sources:              # yearly release whose tax roll is a year behind
+            parcels: {vintage_key: fetch.parcels_wi.vintage, url_key: null, max_vintage_age_months: 30}
+        ui:
+          flag_glossary:
+            no_acq_date: "On every parcel by design: the Wisconsin source has no acquisition date, so the owner-hold component scores 0 for all."
+            value_suspect: "Market value is missing or below the configured floor. Wisconsin publishes none for farmland, so this is common here; the parcel stays in the ranking but its offer shows blank."
+    montana:
+      label: Montana Cadastral Framework
+      fetch: parcels_mt
+      field_map: montana
+      vintage_label: Montana Cadastral Framework
+      # The layer's metadata says state law restricts using agency lists of people as mailing lists.
+      outreach_blocked: "Montana restricts using state owner lists for mailings, so this tool does not build one there."
+      note: "Montana values farm, grazing and forest land on what it can produce, not what it would sell for. Those parcels fall below the value floor, show a blank offer, are flagged value_suspect and no_comps, and score half points on value (D41)."
+      acq_note: "no_acq_date flags every parcel by design: the Montana source has no acquisition date, so the hold component is 0 for all."
+      overrides:
+        filters: {use_codes: ["Vacant Land", "VAC_R - Vacant Land - Rural"]}
+        staleness:
+          sources:
+            parcels: {vintage_key: fetch.parcels_mt.vintage, url_key: null}
+        ui:
+          flag_glossary:
+            no_acq_date: "On every parcel by design: the Montana source has no acquisition date, so the owner-hold component scores 0 for all."
+            value_suspect: "The appraised value is missing or below the configured floor. Montana values farm and grazing land on what it produces, so this is common here; the parcel stays in the ranking but its offer shows blank."
+    north_carolina:
+      label: NC OneMap statewide parcels
+      fetch: parcels_nc
+      field_map: north_carolina
+      vintage_label: NC OneMap
+      note: "North Carolina publishes no tax year, so the year shown is when the state last refreshed this county. Land use isn't comparable between counties, so vacant means no improvement value. Values are market, assessed or appraised depending on the county, and farmland in present-use programs may be valued below market (D41)."
+      acq_note: "no_acq_date flags every parcel by design: acquisition dates are not read from the North Carolina source, so the hold component is 0 for all."
+      overrides:
+        staleness:
+          sources:
+            parcels: {vintage_key: fetch.parcels_nc.vintage, url_key: null}
+        ui:
+          flag_glossary:
+            no_acq_date: "On every parcel by design: acquisition dates are not read from the North Carolina source, so the owner-hold component scores 0 for all."
+            imp_zero_fallback: "On every parcel by design: North Carolina land-use codes differ by county, so the vacant-land test is improvement value == 0."
     file:
       label: user-supplied parcel file (bring your own)
       fetch: null               # never downloaded: drop a file into raw.parcels.dir
@@ -531,6 +691,34 @@ valuation:
     min_peers: 5               # fewer -> no ratio (half points + no_comps flag)
     match_use_family: true     # peer shares a land-use family token (D14; blank matches blank)
     chunk_size: 5000           # subjects per spatial-query batch (bounds memory at metro scale)
+
+# --- county roll checks (`parcels check-roll`) — D42 -------------------------
+# OPTIONAL and advisory: compares scored parcels with the county appraisal district's
+# own roll. Never feeds scoring, the funnel, flags, or any existing output. Only
+# counties listed here can be checked (each district publishes its own file).
+county_rolls:
+  dir: data/raw/{fips}/county_roll        # gitignored; the zip holds owner PII
+  out: out/{fips}/parcel_checks.csv
+  max_imp_to_mkt_ratio: 0.10              # county improvement value above this share of mkt_value -> review
+  counties:
+    "48257":
+      label: Kaufman Central Appraisal District 2025 roll (as of 2026-01-20)
+      url: https://kaufman-cad.org/wp-content/uploads/2026/01/2025-Complete-Roll-as-of-01202026.zip
+      layout: pacs
+      year: 2025                          # must equal the scored tax_year
+  layouts:
+    # True Automation PACS appraisal export, fixed-width text. Positions are
+    # [start, end), 0-based, from the district's published layout (8.0.33).
+    # Only these columns are read: no owner name or address leaves the zip.
+    pacs:
+      encoding: latin-1
+      property_file: APPRAISAL_INFO.TXT
+      property_columns: {prop_id: [0, 12], year: [17, 22], sup_num: [22, 34], deed_date: [2033, 2058],
+                         imp_code: [2731, 2741], land_code: [2741, 2751],
+                         imp_hstd: [1825, 1840], imp_non_hstd: [1840, 1855]}
+      code_file: APPRAISAL_STATE_CODE.TXT  # district code -> state (PTAD) code
+      code_columns: {code: [0, 10], state_code: [60, 70]}
+      date_format: "%m%d%Y"
 
 # --- owner mailing list (`parcels outreach`) — Phase 4 (D30) ----------------
 # A mail-merge CSV for the top-N ranked owners, built ONLY from the public
