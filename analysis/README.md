@@ -1,5 +1,8 @@
 # Land screener analysis
 
+**Start with [FINDINGS.md](FINDINGS.md)**, which answers 12 business questions
+about Kaufman County. The SQL behind each answer is in [`queries/`](queries/).
+
 SQL and Excel analysis of the screener's results. Scores are screening leads,
 not appraisals. Owner names, mailing details and site addresses are never copied
 into the database or workbook.
@@ -9,7 +12,7 @@ into the database or workbook.
 From the repository folder:
 
 ```bash
-uv run python analysis/make_sample.py              # made-up practice data
+uv run python analysis/make_sample.py              # made-up sample data
 uv run python analysis/build_db.py 99001 99003     # out/analysis/land.db
 uv run --with openpyxl python analysis/build_workbook.py   # out/analysis/land.xlsx
 ```
@@ -35,5 +38,18 @@ the previous database and workbook, so save your own pivots under another name.
 A property ID is only unique inside its county, so always join on both
 `county_fips` and `prop_id`. `NULL` means the data is missing, not zero.
 
-The questions are in [QUESTIONS.md](QUESTIONS.md). Finished queries go in
-`analysis/queries/`.
+To run a query: `sqlite3 -header -column out/analysis/land.db < analysis/queries/01_grades_by_county.sql`
+
+## Add the pivot tables
+
+This step needs LibreOffice, because no Python package used here can write real
+pivot tables:
+
+```bash
+soffice --headless --accept="socket,host=localhost,port=2002;urp;" &
+python3 analysis/add_pivots.py out/analysis/land.xlsx out/analysis/land_pivots.xlsx
+```
+
+Use a Python that has LibreOffice's `uno` module. The output has six pivots:
+grades by city (share and count), score by size, factor strength by grade, data
+warnings, and the screening funnel.

@@ -1,0 +1,44 @@
+# What the Kaufman County results say
+
+Source: the screener's run for Kaufman County, Texas (tax year 2025, 2,836 scored
+parcels). Scores are screening leads, not appraisals. This page has totals only,
+with no individual parcels. Each answer comes from the query of the same number in
+[`queries/`](queries/), and the pivots in the workbook repeat the main ones.
+
+## Main points
+
+1. **Screening removes 97% of the county.** Of 94,636 parcels, 2,836 are left to
+   score, and 481 of those (17.0%) earn an A.
+2. **Growth and location separate the grades.** A parcels average 78% of the
+   growth points and 92% of the city-distance points. C parcels average 3% and 19%.
+3. **The top of the list depends on two factors.** Take out either population
+   growth or the value comparison, and only 4 of the top 20 stay in the top 20.
+   Treat the order as a starting point for research, not a verdict.
+4. **Soil barely helps rank land here.** Parcels average 0.2% of the 8 soil points,
+   so almost every parcel loses them. Without the soil factor, the top 20 is the same.
+
+## The 12 questions
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | How many of each grade? | A 481 (17.0%), B 2,072 (73.1%), C 283 (10.0%) |
+| 2 | Where are the top 10? | Near seven different cities, all within 0.75 miles. Scores run from 81.39 to 85.53 |
+| 3 | How many are 20 to 50 acres, outside city limits and within 2 miles of a city? | 463 |
+| 4 | Which screening step removes the most? | The acreage rule removes 79.5% of the parcels that reach it, land use 73.1%, flood 26.4%, road frontage 24.4%, government ownership 2.6% |
+| 5 | Average appraised value per acre by grade? | A $17,780, B $18,245, C $16,150, leaving out 107 parcels with suspicious values |
+| 6 | Most common data warning? | 70.8% of parcels have no state land-use code, so the screener used "no building value" instead |
+| 7 | Best city, with at least 80 parcels nearby? | Seven Points, where 44.5% earn an A, then Forney (43.7%) and Scurry (42.5%). Oak Ridge is lowest at 1.8% |
+| 8 | Do bigger parcels score better? | Barely. Averages run from 61.6 (10 to 25 acres) to 63.2 (100 to 200 acres) |
+| 9 | Which factors cost the most points? | Population growth (8.42 of 12), soils (7.99 of 8), value comparison (7.69 of 10) |
+| 10 | Top 3 near each city? | 76 parcels near 26 cities. Run the query for the list |
+| 11 | What holds back B parcels within 5 points of an A? | 516 parcels qualify. Soil is a weakest factor for 95.0% and the owner signal for 94.6%, then value (36.2%) and growth (28.7%). Ties count under each factor |
+| 12 | How much does the top 20 depend on one factor? | Without value 4 stay, without growth 4, without shape or city distance 13, without soils or wetlands all 20 |
+
+## Limits
+
+- Appraised value is not a sale price. Texas doesn't publish sale prices, so the
+  value comparison is noisy.
+- "Nearest city" is the closest city limit. The parcel may not be in that city, and
+  some of those cities are in neighboring counties.
+- Population growth covers 2021 to 2024 by census tract, so every parcel in a tract
+  gets the same figure.

@@ -24,18 +24,22 @@ PII = {"owner_name": "ZZOWNER", "mail_city": "ZZMAILCITY", "mail_state": "ZZSTAT
 FIPS = "99001"
 
 
-@pytest.fixture
-def out(tmp_path):
+def _write(tmp_path, n):
     rng = np.random.default_rng(1)
-    spec = {**make_sample.COUNTIES[FIPS], "n": 60}
+    spec = {**make_sample.COUNTIES[FIPS], "n": n}
     df = make_sample.make_county(FIPS, spec, config.load_config(), rng).assign(**PII)
     d = tmp_path / FIPS
     d.mkdir()
     df.to_csv(d / "parcels_public.csv", index=False)
     (d / "run_summary.json").write_text(json.dumps({
-        "county": "Sample", "tax_year": 2025, "scored": 60, "sample": True,
-        "funnel": make_sample.make_funnel(60, rng)}))
+        "county": "Sample", "tax_year": 2025, "scored": n, "sample": True,
+        "funnel": make_sample.make_funnel(n, rng)}))
     return tmp_path
+
+
+@pytest.fixture
+def out(tmp_path):
+    return _write(tmp_path, 60)
 
 
 def _build(out, name="parcels_public.csv"):
@@ -99,3 +103,10 @@ def test_bad_input_keeps_the_old_database(out):
     with pytest.raises(build_db.BadInput, match="score"):
         _build(out)
     assert db.read_bytes() == before
+
+
+@pytest.mark.parametrize("sql", sorted((ANALYSIS / "queries").glob("*.sql")), ids=lambda p: p.stem)
+def test_query_returns_rows(tmp_path, sql):
+    con = sqlite3.connect(_build(_write(tmp_path, 500)))  # enough parcels per city for query 7
+    assert con.execute(sql.read_text()).fetchall()
+    con.close()

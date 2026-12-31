@@ -28,7 +28,10 @@ FORMATS = {
 # sheet -> (Excel table name, query, what one row is)
 SHEETS = {
     "Parcels": ("tblParcels",
-                "SELECT c.county_name, p.* FROM parcels p JOIN counties c USING (county_fips) "
+                "SELECT c.county_name, CASE WHEN p.gis_acres < 25 THEN '1. 10 to 25 acres' "
+                "WHEN p.gis_acres < 50 THEN '2. 25 to 50 acres' "
+                "WHEN p.gis_acres < 100 THEN '3. 50 to 100 acres' "
+                "ELSE '4. 100 to 200 acres' END AS size_band, p.* FROM parcels p JOIN counties c USING (county_fips) "
                 "ORDER BY p.county_fips, p.rank", "one parcel"),
     "Factor scores": ("tblFactors",
                       "SELECT c.county_name, s.county_fips, s.prop_id, p.grade, f.factor_label, "
@@ -43,7 +46,7 @@ SHEETS = {
               "JOIN counties c USING (county_fips) ORDER BY x.county_fips, p.rank, x.flag",
               "one parcel and one data warning on it"),
     "Funnel": ("tblFunnel",
-               "SELECT c.county_name, f.* FROM funnel f JOIN counties c USING (county_fips) "
+               "SELECT c.county_name, f.step || '. ' || f.stage_label AS step_label, f.* FROM funnel f JOIN counties c USING (county_fips) "
                "ORDER BY f.county_fips, f.step", "one screening step in one county"),
 }
 
@@ -90,6 +93,7 @@ def build(db: Path, xlsx: Path) -> None:
     glossary = [("Parcels", c, m) for c, (_, m) in PARCEL_COLUMNS.items()]
     glossary = [(s, c, "Yes = inside city limits, No = outside" if c == "inside_city" else m)
                 for s, c, m in glossary if c not in ("lat", "lon")]
+    glossary.insert(0, ("Parcels", "size_band", "gis_acres grouped into four bands"))
     glossary += [("Factor scores", "share_of_max", "points / max_points, so factors with different maximums compare fairly"),
                  ("Funnel", "remaining", "Parcels left after this step"),
                  ("Funnel", "removed", "Parcels this step took out")]
