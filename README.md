@@ -1,17 +1,80 @@
-# Raw-land screener
+# US Land Screener
 
-**Find the parcels worth a closer look, out of every parcel in a county.**
+**A county can have 90,000 parcels. This finds the ones to look at first, and shows its reasons.**
 
-Pick a county in Texas, Wisconsin, Montana or North Carolina, or bring parcel data for a
-county elsewhere in the U.S. The tool narrows it to vacant and farm tracts of 10 to 200 acres, removes the ones with obvious problems, and scores the rest from 0
-to 100. You get a map, a ranked list and a one-page brief to start from.
+[![Tests](https://github.com/stanopia/us-land-screener/actions/workflows/tests.yml/badge.svg)](https://github.com/stanopia/us-land-screener/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
+
+Pick a U.S. county. The screener keeps the vacant and farm tracts of 10 to 200 acres, drops the
+ones that flood, lack a road or belong to a government, and ranks the rest from 0 to 100. It
+runs on your own computer and uses free public data.
+
+**[Try the demo in your browser](https://stanopia.github.io/us-land-screener/demo/)** ·
+[Install it](docs/setup.md) · [See a sample report](docs/sample/README.md) ·
+[Build on it](docs/build-on-it.md)
 
 ![Map of Kaufman County, Texas, with 2,836 parcels shaded by grade and the top 50 leads circled](docs/images/kaufman-map.png)
 
-## Example: Kaufman County, Texas
+*Real results for Kaufman County, Texas: 94,636 parcels in, 2,836 ranked, 50 circled.*
 
-The county, just east of Dallas, has 94,636 parcels on the 2025 tax roll. The
-screener cut that to 2,836 and ranked them.
+## Start here
+
+| If you | Go to |
+|---|---|
+| Buy, sell or research land | The [demo](https://stanopia.github.io/us-land-screener/demo/), then the [one-page case study](docs/case-study.md) |
+| Work with data | [What the results say](analysis/FINDINGS.md), with 15 [SQL queries](analysis/queries) and an Excel workbook builder |
+| Write code | [How to build on it](docs/build-on-it.md) and the [decision log](docs/decisions.md) |
+
+[![The demo page: a map of invented parcels, the reasons behind one parcel's score, and sliders to change the weights](docs/images/demo.png)](https://stanopia.github.io/us-land-screener/demo/)
+
+*The demo uses an invented county. Move the sliders and the ranking changes.*
+
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/), a free tool that installs Python for you.
+
+**Mac or Linux**, in Terminal:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# open a new Terminal window, then:
+git clone https://github.com/stanopia/us-land-screener.git
+cd us-land-screener
+uv run parcels ui
+```
+
+**Windows**, in PowerShell:
+
+```powershell
+winget install --id=astral-sh.uv -e
+# open a new PowerShell window, then:
+git clone https://github.com/stanopia/us-land-screener.git
+cd us-land-screener
+uv run parcels ui
+```
+
+A dashboard opens in your browser. Pick a county and click **Run screener**. The first run of
+a county downloads 1 to 2 GB and can take 10 to 30 minutes. Later runs reuse those files.
+
+New to this, or don't have git? The [setup guide](docs/setup.md) goes step by step. Tests run on
+Mac and Linux. Windows should work, but a full run there hasn't been confirmed yet.
+
+### What you get
+
+| File | What it's for |
+|---|---|
+| `map.html` | An interactive map of every scored parcel |
+| `top50.csv` | The best 50, with scores, warnings and map links |
+| `parcel_01.pdf` | A one-page brief on the best parcel ([sample](docs/sample/sample-report.pdf)) |
+| `run_summary.json` | Counts at each step, data dates and notes |
+
+They're saved in `out/<county code>/`. Everything also works from the
+[command line](docs/guide.md): `uv run parcels run --county 48257`.
+
+## Does it work? One real county
+
+Kaufman County is just east of Dallas. On its 2025 tax roll:
 
 | Step | Parcels left |
 |---|---:|
@@ -22,27 +85,28 @@ screener cut that to 2,836 and ranked them.
 | Within 30 meters of a public road centerline | 2,911 |
 | Not owned by a government or similar body | **2,836** |
 
-**How good are the leads?** We checked satellite photos of the top 10, with AI help. Six
-were open land with road access, **three had already been built on**, and one was unclear.
-The tax data showed no building value for those three, so the screener treated them as
-vacant. Ten parcels is a small sample, but check a recent photo before acting on any lead.
+481 earned an A, 2,072 a B and 283 a C. The median parcel in the top 50 is 22 acres, 0.3 miles
+from a city and 0.1 miles from a major road.
 
-Of the 2,836, 481 earned an A, 2,072 a B and 283 a C. Among the top 50, the
-median parcel is 22 acres, 0.3 miles from a city and 0.1 miles from a major road.
+**Then we checked the top 10 against satellite photos,** with AI help:
 
-**See the output first:** a [sample report](docs/sample/README.md) made from invented
-parcels, with nothing to install.
+- 6 were open land with road access
+- **3 had already been built on**
+- 1 was unclear
 
-> **Scores are screening leads, not appraisals.** A high score means "look at this
-> one first". It says nothing certain about price, title, zoning, utilities or
-> whether the owner would sell.
+The tax roll showed no building value for those three, so the screener treated them as vacant.
+That's the biggest weakness we know of, and a better check is on the [roadmap](ROADMAP.md). Until
+then, look at a recent aerial photo before acting on any lead.
+
+<!-- RESULTS SLOT 1: built-on parcel check. Replace the paragraph above with its measured result. -->
+
+> **Scores are leads, not appraisals.** A high score means "look at this one first". It says
+> nothing certain about price, title, zoning, utilities or whether the owner would sell.
 
 ## How the score works
 
-Ten factors add up to 100 points. The weights are judgment calls. They haven't been tested
-against real sales, and the [analysis](analysis/FINDINGS.md) shows how much the order
-depends on them. A is 70 or more, B is 50 to under 70, and C is
-below 50.
+Ten factors add up to 100 points. A is 70 or more, B is 50 to under 70, and C is below 50. A
+parcel that is more than half vegetated wetland can't grade above C.
 
 | Factor | Points | Full points for |
 |---|---:|---|
@@ -57,36 +121,20 @@ below 50.
 | Owner signal | 6 | Owner's mailing address is out of state |
 | Tree canopy | 4 | 40% cover or less |
 
-A parcel that is more than half vegetated wetland can't grade above C. Every weight
-and cutoff is in [`config.yaml`](config.yaml), so you can change them without
-touching code.
+**The weights are judgment calls, not proven predictors.** They haven't been tested against real
+sales. We did test how much they matter: without the growth factor, or without the value factor,
+only 4 of the top 20 stay in the [top 20](analysis/FINDINGS.md). Use the ranking to decide what
+to research first, not what to buy.
 
-## Known data gaps
+<!-- RESULTS SLOT 2: scores against real sales. Replace the paragraph above with its measured result. -->
 
-The tool flags gaps on each parcel instead of hiding them. The main ones:
+## Make it your own
 
-- **"Vacant" is often inferred.** 2,008 of Kaufman's 2,836 scored parcels have no
-  land-use code in the state data, so the tool treats no improvement value as vacant.
-  `parcels check-roll` compares them with the county's own 2025 tax roll: 1,915 (95%)
-  are listed there as vacant or farm land, 56 need a closer look, and 37 aren't in the
-  roll. Only Kaufman is set up for this check so far. It compares records, not the
-  ground: the three built-on parcels above all passed it.
-- **Farmland often has no market value outside Texas.** Wisconsin publishes none, and
-  Montana values farmland on what it produces. Those parcels are still ranked, but
-  flagged and shown without an offer. See [Where it works](#where-it-works).
-- **Values are tax appraisals, not sale prices.** Texas doesn't require sale prices to
-  be disclosed. A low value can mean a bargain or a real problem with the land.
-- **Offer figures are arithmetic.** The CSV and PDF show 30% to 40% of appraised value
-  as an illustration, not a recommended price.
-- **No ownership length in the score.** The Texas data has no real purchase dates. The
-  Kaufman roll check lists the last deed date where there is one, but a deed isn't
-  always a sale.
-- **Growth covers 2021 to 2024**, using Census five-year estimates.
-- **Missing wetland, soil, tree or comparison data earns half points** and a flag, so a
-  gap doesn't read as bad land.
+Every weight, cutoff and filter is in one file, [`config.yaml`](config.yaml). Change them
+without writing code: look for 40-acre farms, ignore growth, or lean toward flat, open ground.
 
-The [user guide](docs/guide.md#data-caveats)
-has the full list.
+With some Python, you can add a factor, a state or real sale prices.
+[Build on this project](docs/build-on-it.md) shows how, starting with the easiest changes.
 
 ## Where it works
 
@@ -109,56 +157,37 @@ with made-up data for one Oklahoma county and has not yet been run on a real one
 Roads, flood zones, elevation, Census data, wetlands and soils download
 automatically in any state. Tree canopy covers the lower 48 only.
 
-### Which states could come next
-
-We checked what the other 46 states publish:
-
-| What we found | States |
-|---|---|
-| Most or all required fields | Connecticut, Florida, Massachusetts, Vermont |
-| One issue to solve first | Maryland, West Virginia |
-| Some counties only | Arkansas, Idaho, Minnesota, New York, Tennessee |
-| Published, but key fields are missing or unconfirmed | 20 states |
-| No usable public source found | 15 states |
-
-This comes from published pages and field lists, not downloaded data, so a listed
-field may still be empty in some counties. The
-[state coverage table](docs/state-coverage.md) has links, terms and gaps for each state.
+**Next:** Vermont, Massachusetts, Connecticut and Florida are on the [roadmap](ROADMAP.md). The
+[state coverage table](docs/state-coverage.md) shows what every state publishes.
 
 <!-- Move a state to automatic only after a real county has run end to end. -->
 
-## Try it
+## Known data gaps
 
-You need [uv](https://docs.astral.sh/uv/), which installs the right Python for you.
+The tool flags gaps on each parcel instead of hiding them. The main ones:
 
-```bash
-git clone https://github.com/stanopia/us-land-screener.git
-cd us-land-screener
-uv sync
-uv run parcels ui
-```
+- **"Vacant" is often inferred.** 2,008 of Kaufman's 2,836 scored parcels have no
+  land-use code in the state data, so the tool treats no improvement value as vacant.
+  `parcels check-roll` compares them with the county's own 2025 tax roll: 1,915 (95%)
+  are listed there as vacant or farm land, 56 need a closer look, and 37 aren't in the
+  roll. Only Kaufman is set up for this check so far. It compares records, not the
+  ground: all three of the built-on parcels above passed it.
+- **Farmland often has no market value outside Texas.** Wisconsin publishes none, and
+  Montana values farmland on what it produces. Those parcels are still ranked, but
+  flagged and shown without an offer. See [Where it works](#where-it-works).
+- **Values are tax appraisals, not sale prices.** Texas doesn't require sale prices to
+  be disclosed. A low value can mean a bargain or a real problem with the land.
+- **Offer figures are arithmetic.** The CSV and PDF show 30% to 40% of appraised value
+  as an illustration, not a recommended price.
+- **No ownership length in the score.** The Texas data has no real purchase dates. The
+  Kaufman roll check lists the last deed date where there is one, but a deed isn't
+  always a sale.
+- **Growth covers 2021 to 2024**, using Census five-year estimates.
+- **Missing wetland, soil, tree or comparison data earns half points** and a flag, so a
+  gap doesn't read as bad land.
 
-The last command opens a dashboard in your browser. Pick a county and click **Run
-screener**. To skip the dashboard:
-
-```bash
-uv run parcels run --county 48257
-```
-
-The number is the county's five-digit FIPS code. The first run of a county downloads
-roughly 1 to 2 GB and can take 10 to 30 minutes. Later runs reuse those files.
-Results go to `out/<fips>/`:
-
-| File | Contents |
-|---|---|
-| `map.html` | Interactive map of every scored parcel |
-| `top50.csv` | Top 50 with scores, flags and map links |
-| `parcel_01.pdf` | One-page brief on the best parcel |
-| `run_summary.json` | Counts at each step, data dates and notes |
-| `parcel_checks.csv` | County roll check, after `parcels check-roll` (Kaufman only) |
-
-For a county in any other state, follow
-[bring your own parcels](docs/guide.md#screen-a-county-in-any-other-state-bring-your-own-parcels).
+The [user guide](docs/guide.md#data-caveats)
+has the full list.
 
 ## Privacy
 
@@ -170,25 +199,6 @@ which git ignores. Don't publish them or post screenshots of them.
 `uv run parcels export-public --county <fips>` writes `parcels_public.csv`, a copy
 without names or addresses. It still contains parcel IDs and exact locations, which
 anyone can look up on the county's website, so think before sharing it.
-
-## Look closer
-
-- **The code:** a Python pipeline using GeoPandas, Rasterio and Streamlit, in
-  [`src/parcels/`](src/parcels).
-- **The tests:** an offline suite in [`tests/`](tests), plus a check that Kaufman's
-  top 50 stays identical, byte for byte. That check needs the original Kaufman data,
-  which is not in the repository.
-- **The decisions:** what was chosen and why, in the [decision log](docs/decisions.md).
-- **The details:** every command, setting and data source, in the
-  [user guide](docs/guide.md).
-
-- **The analysis:** [what the Kaufman results say](analysis/FINDINGS.md), with the
-  [SQL queries](analysis/queries) behind each answer and the scripts that build the
-  database and Excel workbook, in [`analysis/`](analysis/README.md).
-
-- **The case study:** [finding land leads in Kaufman County](docs/case-study.md), on one page.
-
-**What's next:** more states and better checks. The [roadmap](ROADMAP.md) has the plan.
 
 ## How AI was used
 
@@ -206,8 +216,8 @@ The [decision log](docs/decisions.md) records these choices and when they were m
 
 ## Contributing
 
-Adding a county or state is the most useful way to help. See
-[CONTRIBUTING.md](CONTRIBUTING.md).
+Adding a county or state is the most useful way to help, and so is telling us how a run went on
+Windows. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License and data
 
