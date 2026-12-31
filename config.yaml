@@ -283,13 +283,12 @@ fetch:
   wetlands:                     # USFWS National Wetlands Inventory (layer 0, polygons)
     # Whole-bbox paging on this service hangs/drops, so fetch in tiles and dedupe.
     query_url: "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer/0/query"
-    out_fields: ["Wetlands.OBJECTID", "Wetlands.ATTRIBUTE", "Wetlands.WETLAND_TYPE"]  # joined layer -> prefixed
-    id_field: "Wetlands.OBJECTID"     # dedupe key across overlapping tiles
+    out_fields: [OBJECTID, ATTRIBUTE, WETLAND_TYPE]  # the service dropped its "Wetlands." prefixes in 2026
+    id_field: OBJECTID                # dedupe key across overlapping tiles
     tile_deg: 0.1
-    field_rename:                     # prefixed names collide when truncated to 10 chars in a shapefile
-      "Wetlands.OBJECTID": NWI_OID
-      "Wetlands.ATTRIBUTE": ATTRIBUTE
-      "Wetlands.WETLAND_TYPE": WTYPE
+    field_rename:                     # shapefile names (<= 10 chars) the enrich stage reads
+      OBJECTID: NWI_OID
+      WETLAND_TYPE: WTYPE
     out_name: wetlands
     geometry_type: Polygon
   canopy:                       # NLCD Tree Canopy Cover via MRLC WCS (30 m raster)
