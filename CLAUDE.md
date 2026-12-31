@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Working rules for AI coding assistants, and a short orientation for people. Why things
-are the way they are is in the [decision log](docs/decisions.md) (D1 to D43).
+are the way they are is in the [decision log](docs/decisions.md) (D1 to D44).
 
 ## What this is
 
@@ -52,6 +52,7 @@ the app, user accounts, and machine-learned weights.
 - Python 3.12 with `uv`. Runtime dependencies are listed in `pyproject.toml`.
 - Every threshold, weight, regex, code list and path lives in `config.yaml`, not in code.
 - Sub-score functions are pure: numbers in, a number out.
+- Name `encoding="utf-8"` when reading or writing text, and use LF in CSVs (D44).
 - Only `fetch.py` and `acs.py` use the network. Tests block it. `ui_model.py` never imports
   Streamlit.
 - The working projection is chosen per county, in meters. Texas is EPSG:32138 (D37).
@@ -67,6 +68,12 @@ the app, user accounts, and machine-learned weights.
 - The CSV shows two decimals. The ten sub-scores add up to the total within 0.1.
 - `flags` is a sorted list joined with `;`. Read it as `df['flags']`, because `df.flags` is a
   pandas attribute.
+
+## Sample and demo
+
+`docs/sample/` and `docs/demo/` are built from invented parcels by
+`scripts/build_sample_report.py`. Rebuild them after changing the score or the outputs, and
+never put real parcels in them.
 
 ## Adding a decision
 

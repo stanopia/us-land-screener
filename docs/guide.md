@@ -1,7 +1,8 @@
 # User guide
 
-Setup, commands and data notes for the land screener. Start with the
-[README](../README.md) for what it does and an example result. Labels such as
+Commands, settings and data notes for the land screener. New here? Start with the
+[README](../README.md), then [set it up on Mac, Windows or Linux](setup.md). To adapt it, see
+[build on this project](build-on-it.md). Labels such as
 D26 point to numbered design decisions in the [decision log](decisions.md).
 
 ## Install as a tool (run from any directory)
@@ -75,7 +76,8 @@ data caveats in a collapsible panel (the same flags the CSV carries; the CSV kee
 full column set), and **Download** buttons for the CSV and PDF. It's a thin shell over the same
 pipeline the CLI runs (D19), so Kaufman stays byte-identical and no scoring changes.
 
-**Double-click launch (macOS).** Double-click `Launch Parcels Screener.command`.
+**Double-click launch.** On Windows, double-click `Launch Parcels Screener.bat`. On a Mac,
+double-click `Launch Parcels Screener.command`.
 A small **Terminal window opens and stays open — that window is the server**;
 leave it open while you use the app and close it (or press Ctrl-C) to quit. Your
 browser opens automatically at `http://localhost:8501`.
@@ -238,7 +240,7 @@ pipeline on it (a plain `run` only fetches what's missing). Refetching the
 byte-identical baseline county (48257) is refused unless you pass
 `--allow-rebaseline`, since it would change the committed fixture.
 
-`parcels schedule --county <fips>` writes an auto-refresh schedule into
+On Mac and Linux, `parcels schedule --county <fips>` writes an auto-refresh schedule into
 `out/<fips>/schedule/` (gitignored): a wrapper that runs `freshness` and, **only
 when it reports stale data**, `run --refetch`, plus a launchd plist and a cron
 line. It **installs nothing** — `INSTALL.md` beside the files shows the one

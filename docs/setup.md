@@ -1,0 +1,114 @@
+# Set up on Mac, Windows or Linux
+
+No Python experience needed. You install one free tool, [uv](https://docs.astral.sh/uv/), and
+it handles Python and everything else. Allow about 600 MB for the software and 1 to 2 GB for
+each county's data.
+
+Only want a look? The [demo page](https://stanopia.github.io/us-land-screener/demo/) runs in
+your browser with nothing to install.
+
+| | Works on | Tested automatically |
+|---|---|---|
+| Mac | macOS 14 or newer on Apple silicon, macOS 15 or newer on Intel | Yes |
+| Windows | 64-bit Windows 10 or 11 on Intel or AMD | Not yet. The steps below should work, but nobody has confirmed a full run |
+| Linux | Recent 64-bit versions, such as Ubuntu | Yes |
+
+## Mac
+
+1. **Open Terminal.** Press Command and Space, type `Terminal`, and press Return.
+2. **Install uv.** Paste this and press Return, then close Terminal and open it again:
+
+   ```bash
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+3. **Get the project.** On the GitHub page, choose **Code**, then **Download ZIP**, and
+   double-click the file to unzip it. If you use git:
+
+   ```bash
+   git clone https://github.com/stanopia/us-land-screener.git
+   ```
+
+4. **Go to the folder.** Type `cd` and a space, drag the folder onto the Terminal window, and
+   press Return.
+5. **Start it.** The first start takes a few minutes while it installs:
+
+   ```bash
+   uv run parcels ui
+   ```
+
+Next time, you can double-click `Launch Parcels Screener.command` instead. If macOS blocks it,
+use step 5.
+
+## Windows
+
+1. **Open PowerShell.** Press the Windows key, type `PowerShell`, and press Enter.
+2. **Install uv.** Paste this and press Enter, then close PowerShell and open it again:
+
+   ```powershell
+   winget install --id=astral-sh.uv -e
+   ```
+
+   If `winget` isn't found, use this instead:
+
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
+
+3. **Get the project.** On the GitHub page, choose **Code**, then **Download ZIP**.
+   Right-click the file and choose **Extract All**. If you use git:
+
+   ```powershell
+   git clone https://github.com/stanopia/us-land-screener.git
+   ```
+
+4. **Go to the folder.** Open it in File Explorer until you see `README.md`. Click the address
+   bar, type `powershell`, and press Enter.
+5. **Start it.** The first start takes a few minutes while it installs:
+
+   ```powershell
+   uv run parcels ui
+   ```
+
+Next time, you can double-click `Launch Parcels Screener.bat` instead.
+
+**What's different on Windows**
+
+- `parcels schedule` writes a Mac and Linux script. On Windows it prints the command to put in
+  Task Scheduler instead.
+- Run the tool from the project folder. Installing it as a separate command with
+  `uv tool install` isn't supported on Windows.
+- PCs with an Arm processor aren't supported, because some map libraries have no ready-made
+  version for them.
+- In the [user guide](guide.md), commands that start with `uv run parcels` work as written.
+  Lines that use `~/` or `export` are for Mac and Linux.
+
+## Linux
+
+Follow the Mac steps in a terminal. Start with `uv run parcels ui`, because the double-click
+files are for Mac and Windows.
+
+## Your first county
+
+1. The dashboard opens at `http://localhost:8501`. Keep the terminal window open while you
+   use it.
+2. Pick a county and click **Run screener**. The first run downloads the data and can take
+   10 to 30 minutes. Later runs of the same county usually take under a minute.
+3. Read the map and the top 50. Files are saved in `out/<county code>/`.
+
+The files contain real owners' names. Read [Privacy](../README.md#privacy) before you share any.
+
+## If something goes wrong
+
+| Problem | Try |
+|---|---|
+| `uv` isn't recognized | Close the terminal and open a new one |
+| `No pyproject.toml found`, or `parcels` isn't found | You're in the wrong folder. Repeat step 4 |
+| Port 8501 is in use | Close the other dashboard window, or add `--port 8502` |
+| A download fails | Run it again. It keeps what it already has |
+| A county stops with a message | Some counties publish no usable values. See [Where it works](../README.md#where-it-works) |
+
+Still stuck? [Open an issue](https://github.com/stanopia/us-land-screener/issues) with your
+system, the command and the error text. Leave out owner names.
+
+To remove everything, delete the project folder.
