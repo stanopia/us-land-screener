@@ -14,7 +14,16 @@ import pytest
 from shapely.geometry import box, mapping
 
 from parcels import enrich as enrich_mod
-from parcels import export_csv, fetch, filters, outreach, parcel_normalize, scoring, summary, ui_model
+from parcels import (
+    export_csv,
+    fetch,
+    filters,
+    outreach,
+    parcel_normalize,
+    scoring,
+    summary,
+    ui_model,
+)
 from parcels.config import resolve_county
 from test_byo_county import _fixtures, _sq
 
