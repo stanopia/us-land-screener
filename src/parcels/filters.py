@@ -98,7 +98,7 @@ def use_filter(gdf: gpd.GeoDataFrame, cfg: dict) -> tuple[pd.Series, pd.Series]:
     imp_ratio_ok = gdf["imp_value"] <= f["imp_to_mkt_ratio_max"] * gdf["mkt_value"]
     keep_present = (~blank) & code_ok & imp_ratio_ok
     if f.get("null_mkt_value_rule") == "require_zero_improvements":
-        # D39: some states publish no market value for farmland. The ratio can't be
+        # D41: some states publish no market value for farmland. The ratio can't be
         # computed there, so keep the parcel only if its improvements are exactly 0.
         keep_present |= (~blank) & code_ok & gdf["mkt_value"].isna() & (gdf["imp_value"] == 0)
     keep_blank = blank & (gdf["imp_value"] == 0)

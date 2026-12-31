@@ -7,7 +7,7 @@ from the newest file mtime under that source's dir (P4-M2 download-recency input
 It is the backbone that turns the screener into an any-(TX)-county tool.
 
 Sources (all free/keyless): parcels = TxGIO StratMap per-county zip in TX, a statewide
-ArcGIS layer filtered to the county where a state publishes one (D39), else a
+ArcGIS layer filtered to the county where a state publishes one (D41), else a
 user-supplied file already on disk (D38, never downloaded); NFHL = ArcGIS
 REST (bbox envelope, OBJECTID/offset paging that halves on HTTP 500); roads = TxDOT
 ArcGIS in TX, else national Census TIGER/Line per-county zip (D36, chosen by
@@ -524,7 +524,7 @@ def _user_parcels(cfg, root, sp) -> tuple[int, str]:
 
 
 def _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force) -> tuple[int, str]:
-    """One county out of a statewide ArcGIS parcel layer (D39): download, normalize per
+    """One county out of a statewide ArcGIS parcel layer (D41): download, normalize per
     `fetch.<key>.normalize`, write a GeoPackage. The normalize audit is the detail text."""
     out_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
     out = out_dir / f"{fc['out_name']}_{fips}.gpkg"

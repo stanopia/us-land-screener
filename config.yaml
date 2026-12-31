@@ -137,7 +137,7 @@ field_map:
     legal_acres: LEGAL_AREA     # LGL_AREA_U == "Acres" on all rows
     date_acq: DATE_ACQ          # int32 YYYYMMDD, but CONSTANT 20250101 — see M1 report (D13)
     tax_year: TAX_YEAR          # 2025 on all rows (dataset vintage)
-  wisconsin:                    # Wisconsin Statewide Parcel Map V12, normalized by fetch.parcels_wi (D39)
+  wisconsin:                    # Wisconsin Statewide Parcel Map V12, normalized by fetch.parcels_wi (D41)
     prop_id: STATEID            # county FIPS + PARCELID; PARCELID alone is only unique within a county
     geo_id: TAXPARCELID
     owner_name: OWNERNME1       # "NOT AVAILABLE" where the county withholds names
@@ -155,7 +155,7 @@ field_map:
     legal_acres: ASSDACRES
     date_acq: null
     tax_year: {value: 2025}     # the V12 tax roll; keep in sync with fetch.parcels_wi.vintage
-  montana:                      # Montana Cadastral Framework (D39). Street addresses are never downloaded.
+  montana:                      # Montana Cadastral Framework (D41). Street addresses are never downloaded.
     prop_id: PARCELID           # the state geocode
     geo_id: AssessmentCode
     owner_name: OwnerName
@@ -173,7 +173,7 @@ field_map:
     legal_acres: TotalAcres
     date_acq: null
     tax_year: TaxYear
-  north_carolina:               # NC OneMap statewide parcels (D39)
+  north_carolina:               # NC OneMap statewide parcels (D41)
     prop_id: parno              # unique within a county; the national number is blank in some counties
     geo_id: altparno
     owner_name: ownname
@@ -305,7 +305,7 @@ fetch:
     collection_id: "0fa04328-872e-481c-b453-126a74777593"
     url_template: "https://data.geographic.texas.gov/{collection_id}/resources/stratmap25-landparcels_{fips}_lp.zip"
     vintage: 2025
-  parcels_wi:                   # Wisconsin Statewide Parcel Map Database, V12 (D39)
+  parcels_wi:                   # Wisconsin Statewide Parcel Map Database, V12 (D41)
     # Schema: sco.wisc.edu/parcels/data/assets/V12/V12_Wisconsin_Statewide_Parcels_Schema_Documentation.pdf
     kind: arcgis_state          # one statewide layer; `where` picks the county
     query_url: "https://services3.arcgis.com/n6uYoouQZW75n5WI/arcgis/rest/services/Wisconsin_Statewide_Parcels_DB/FeatureServer/0/query"
@@ -325,7 +325,7 @@ fetch:
       extract:
         MAIL_ST: {from: PSTLADRESS, regex: '\b([A-Z]{2})[ ,]+\d{5}(?:-?\d{4})?$'}
         MAIL_ZIP: {from: PSTLADRESS, regex: '\b[A-Z]{2}[ ,]+(\d{5}(?:-?\d{4})?)$'}
-  parcels_mt:                   # Montana Cadastral Framework, Montana State Library (D39)
+  parcels_mt:                   # Montana Cadastral Framework, Montana State Library (D41)
     kind: arcgis_state
     query_url: "https://gisservice.mt.gov/ArcGIS/rest/services/msdi_cadastral_map_v1/MapServer/1/query"
     where: "CountyName = '{county_name}'"   # the layer has Montana's own county numbers, not FIPS
@@ -339,7 +339,7 @@ fetch:
       drop_ids: {column: PARCELID, values: []}   # blank ids are map filler
       numeric: [TotalValue, TotalLandValue, TotalBuildingValue, TotalAcres, TaxYear]
       need_values: [TotalValue, TotalBuildingValue]
-  parcels_nc:                   # NC OneMap statewide parcels (D39)
+  parcels_nc:                   # NC OneMap statewide parcels (D41)
     kind: arcgis_state
     query_url: "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query"
     where: "stcntyfips = '{fips}'"
@@ -480,7 +480,7 @@ parcels:
       fetch: parcels_wi
       field_map: wisconsin
       vintage_label: Wisconsin statewide parcels V12
-      note: "Wisconsin publishes no market value for parcels with agricultural, undeveloped or agricultural-forest land, so most farmland shows a blank value and offer, is flagged value_suspect and no_comps, and scores half points on value. Land enrolled only in the managed-forest programs is not screened (D39)."
+      note: "Wisconsin publishes no market value for parcels with agricultural, undeveloped or agricultural-forest land, so most farmland shows a blank value and offer, is flagged value_suspect and no_comps, and scores half points on value. Land enrolled only in the managed-forest programs is not screened (D41)."
       acq_note: "no_acq_date flags every parcel by design: the Wisconsin source has no acquisition date, so the hold component is 0 for all."
       overrides:                # laid onto the config for Wisconsin counties only
         filters:
@@ -505,7 +505,7 @@ parcels:
       vintage_label: Montana Cadastral Framework
       # The layer's metadata says state law restricts using agency lists of people as mailing lists.
       outreach_blocked: "Montana restricts using state owner lists for mailings, so this tool does not build one there."
-      note: "Montana values farm, grazing and forest land on what it can produce, not what it would sell for. Those parcels fall below the value floor, show a blank offer, are flagged value_suspect and no_comps, and score half points on value (D39)."
+      note: "Montana values farm, grazing and forest land on what it can produce, not what it would sell for. Those parcels fall below the value floor, show a blank offer, are flagged value_suspect and no_comps, and score half points on value (D41)."
       acq_note: "no_acq_date flags every parcel by design: the Montana source has no acquisition date, so the hold component is 0 for all."
       overrides:
         filters: {use_codes: ["Vacant Land", "VAC_R - Vacant Land - Rural"]}
@@ -521,7 +521,7 @@ parcels:
       fetch: parcels_nc
       field_map: north_carolina
       vintage_label: NC OneMap
-      note: "North Carolina publishes no tax year, so the year shown is when the state last refreshed this county. Land use isn't comparable between counties, so vacant means no improvement value. Values are market, assessed or appraised depending on the county, and farmland in present-use programs may be valued below market (D39)."
+      note: "North Carolina publishes no tax year, so the year shown is when the state last refreshed this county. Land use isn't comparable between counties, so vacant means no improvement value. Values are market, assessed or appraised depending on the county, and farmland in present-use programs may be valued below market (D41)."
       acq_note: "no_acq_date flags every parcel by design: acquisition dates are not read from the North Carolina source, so the hold component is 0 for all."
       overrides:
         staleness:

@@ -1,4 +1,4 @@
-"""Offline tests for statewide parcel downloads (D39): the download itself, the
+"""Offline tests for statewide parcel downloads (D41): the download itself, the
 normalizer and its audit, per-source config overrides, and a whole synthetic Wisconsin
 county. A fake ArcGIS server stands in for the network. All names are made up."""
 

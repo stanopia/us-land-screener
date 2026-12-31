@@ -32,7 +32,7 @@ MAIL_ONLY_COLUMNS = ("mail_addr", "mail_line1", "mail_line2", "mail_zip")
 
 
 class OutreachBlocked(Exception):
-    """The parcel source's terms restrict using its owner data for mailings (D39)."""
+    """The parcel source's terms restrict using its owner data for mailings (D41)."""
 
 
 def blocked_reason(cfg: dict) -> str | None:

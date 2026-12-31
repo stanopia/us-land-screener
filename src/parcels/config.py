@@ -300,7 +300,7 @@ def _deep_merge(base: dict, over: dict) -> dict:
 
 
 def apply_source_overrides(cfg: dict) -> None:
-    """Lay the active parcel source's `overrides` onto the config (D39), e.g. a state's
+    """Lay the active parcel source's `overrides` onto the config (D41), e.g. a state's
     own land-use codes. A source without overrides (StratMap, file) changes nothing."""
     if not cfg.get("parcels"):
         return

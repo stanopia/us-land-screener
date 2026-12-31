@@ -401,6 +401,27 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   until then. Still TX-specific after M2a (deferred to M2b/UI slice): the UI county picker
   (`tx_counties.json`) + `ui.title`, and the StratMap-specific staleness parcels row.
 
+### Decisions from Phase 5 — M3 (statewide parcel downloads, 2026-12-31)
+
+- **D41** three states download parcels automatically through the D38 seam: **Wisconsin** (55),
+  **Montana** (30) and **North Carolina** (37). Each is a statewide ArcGIS layer filtered to one
+  county (`fetch.parcels_wi/_mt/_nc`, `kind: arcgis_state`). `arcgis_fetch_where` pages by object id
+  and raises unless it receives exactly the server's own row count. `parcel_normalize.py` (pure) then
+  applies the steps in `fetch.<key>.normalize` and writes an audit of nulls, drops and unreadable
+  numbers into the manifest. A source's `overrides` block is merged onto the config for that source
+  only; StratMap and `file` have none, so Texas and own-file counties resolve as before.
+  **Value gaps, by state:** Wisconsin publishes no market value for land in classes 4, 5 or 5M.
+  Montana values farm and grazing land on productivity. Both surface as `value_suspect` + `no_comps`
+  with a blank offer; assessed value is never substituted for market value.
+  `filters.null_mkt_value_rule: require_zero_improvements` (Wisconsin only) keeps such a parcel when
+  its improvements are exactly 0. **North Carolina** has no tax year (the refresh year is used and
+  noted) and no comparable land-use codes (improvement value == 0 is the test). `need_values` refuses
+  a county whose value or improvement column is empty or all zero, since every house would otherwise
+  look vacant. **Montana's mailing list is off** (`outreach_blocked`): the layer's metadata says state
+  law restricts using agency lists of people as mailing lists. Owner street addresses are not
+  downloaded there. After a first fetch, `run_fetch` fills in the projection and county name that
+  could not be known beforehand.
+
 ### Decisions from Phase 5 — M2b (BYO parcels, 2026-09-24)
 
 - **D38** the **parcel source is chosen per county** by a `parcels.source` seam (mirrors
