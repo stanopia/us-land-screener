@@ -1,6 +1,6 @@
 # How each query works
 
-Plain explanations, so anyone presenting this work can explain every step.
+What each query does, and the reason behind the choice most likely to raise a question.
 
 **Ideas used throughout**
 - `JOIN` matches rows from two tables. Parcels are matched on both `county_fips` and
@@ -13,7 +13,7 @@ Plain explanations, so anyone presenting this work can explain every step.
 - A window function (`OVER (PARTITION BY ...)`) ranks or totals within a group and
   still keeps every row.
 
-| # | How it works | A question you may be asked |
+| # | How it works | Common question |
 |---|---|---|
 | 1 | Counts parcels by county and grade, then divides by the county's parcel count | Why group by county? So a second county doesn't blend into the first |
 | 2 | Sorts by score and keeps 10 rows | Why not sort by `rank`? It restarts at 1 in each county |

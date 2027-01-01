@@ -1,0 +1,10 @@
+name: Idea or state request
+description: Suggest a state, a data source, a new factor or a clearer explanation
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help you?
+      description: For a state, link the free parcel source if you know one. Please leave out owner names.
+    validations:
+      required: true

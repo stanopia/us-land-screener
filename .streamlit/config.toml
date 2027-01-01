@@ -6,6 +6,10 @@
 [browser]
 gatherUsageStats = false
 
+[client]
+# no Deploy button: results hold owner names, so the app stays on your computer
+toolbarMode = "viewer"
+
 [server]
 showEmailPrompt = false
 fileWatcherType = "none"

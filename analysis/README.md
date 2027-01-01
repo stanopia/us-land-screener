@@ -9,8 +9,8 @@ not appraisals. Owner names, mailing details and site addresses are never copied
 into the database or workbook.
 
 **[Do higher scores go with higher sale prices?](sales_check/RESULTS.md)** tests the
-scores against 265 real land sales in two North Carolina counties. The link was weak in
-one and not proven in the other.
+scores against 265 real land sales in two North Carolina counties. The full
+score had no link with price in either one.
 
 ## Build the files
 
@@ -24,9 +24,9 @@ uv run --with openpyxl python analysis/build_workbook.py   # out/analysis/land.x
 
 For a real county, run the screener, then `uv run parcels export-public --county
 <fips>`, then pass the FIPS code to `build_db.py`. It reads
-`out/<fips>/parcels_public.csv`; use `--csv-name` for another file. The top-50 CSV also loads, but the script warns you, because
-averages over the top 50 say nothing about the whole county. Each build replaces
-the previous database and workbook, so save your own pivots under another name.
+`out/<fips>/parcels_public.csv`; use `--csv-name` for another file. The top-50 CSV also loads, but the script warns
+you, because averages over the top 50 say nothing about the whole county. Each build
+replaces the previous database and workbook, so save your own pivots under another name.
 
 ## Tables
 

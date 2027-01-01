@@ -1,5 +1,5 @@
 # Data and outputs — NEVER commit. Contains owner names, mailing addresses,
-# and large binary files. data/raw is Stan's manual downloads; data/interim and
+# and large binary files. data/raw is downloaded source data; data/interim and
 # out/ are generated.
 data/
 out/

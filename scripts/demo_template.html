@@ -3,8 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Raw-land screener demo (made-up county)</title>
-<meta name="description" content="Try the raw-land screener in your browser, on an invented county.">
+<title>US Land Screener: try the demo</title>
+<meta name="description" content="Rank a made-up county's vacant and farm land, see the reasons behind each score, and change what matters to you.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="US Land Screener: which land is worth a closer look?">
+<meta property="og:description" content="Rank a made-up county's vacant and farm land, see the reasons behind each score, and change what matters to you.">
+<meta property="og:url" content="https://us-land-screener.pages.dev/">
+<meta property="og:image" content="https://us-land-screener.pages.dev/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Map of a made-up county with land parcels shaded by grade">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 :root{--bg:#fbfbf9;--card:#fff;--ink:#16202b;--soft:#55606c;--line:#dfe2e4;--a:#0d3b7a;--b:#3b87e0;--c:#a9cbf0;
 --city:#e6e4de;--hi:#d9541e;--note:#fff4e5;--noteink:#6b3c00;--track:#e9ebed}
@@ -14,6 +23,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:1180px;margin:0 auto;padding:24px 16px 48px}
 h1{font-size:28px;line-height:1.2;margin:0 0 8px}h2{font-size:18px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;gap:16px;margin-bottom:20px;font-size:14px}
 p{margin:0 0 12px;max-width:72ch}.soft{color:var(--soft)}.small{font-size:14px}
 .note{background:var(--note);color:var(--noteink);padding:10px 14px;border-radius:8px;margin:12px 0 20px}
 .grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
@@ -24,7 +34,7 @@ p{margin:0 0 12px;max-width:72ch}.soft{color:var(--soft)}.small{font-size:14px}
 svg{display:block;width:100%;height:auto}
 .p{cursor:pointer;stroke:var(--card);stroke-width:.35}.p.A{fill:var(--a)}.p.B{fill:var(--b)}.p.C{fill:var(--c)}
 .p:hover{stroke:var(--ink);stroke-width:1}.p.on{stroke:var(--hi);stroke-width:2}
-.town{fill:var(--city)}.tl{fill:var(--ink);font-size:11px;font-weight:600;text-anchor:middle;pointer-events:none}
+.town{fill:var(--city)}.tl{fill:var(--ink);font-size:12px;font-weight:700;text-anchor:middle;pointer-events:none;stroke:var(--card);stroke-width:3.5;stroke-linejoin:round;paint-order:stroke}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
 th{color:var(--soft);font-weight:600}.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .scroll{max-height:430px;overflow:auto}
@@ -39,12 +49,14 @@ input[type=range]{width:100%;accent-color:var(--b)}
 button.x{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:4px 32px}a{color:inherit}
 @media(max-width:860px){.grid,.two{grid-template-columns:minmax(0,1fr)}.f{grid-template-columns:112px 1fr 84px}.sl{grid-template-columns:120px 1fr 30px}}
+@media(max-width:520px){.tl{font-size:17px;stroke-width:4.5}th,td{padding:8px 4px;font-size:13px}.top{flex-direction:column;gap:2px}.sl{min-height:32px}.g{display:none}}
 </style>
 </head>
 <body>
 <main>
+<div class="top"><strong>US Land Screener</strong><a href="https://github.com/stanopia/us-land-screener">Code and real county results on GitHub</a></div>
 <h1>Which land is worth a closer look?</h1>
-<p>The screener ranks a county's vacant and farm parcels from 0 to 100. Click a parcel to see why it scored the way it did, then change what matters to you and watch the ranking move.</p>
+<p>The screener ranks a county's vacant and farm parcels from 0 to 100. Pick a parcel to see why it scored the way it did, then change what matters to you and watch the ranking move.</p>
 <p class="note"><strong>This county is made up.</strong> Every parcel, city and value is invented, so you can try the tool without seeing anyone's details. The points come from the screener's real scoring code. Scores are leads to research, not appraisals.</p>
 
 <div class="grid">
@@ -64,7 +76,7 @@ button.x{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--lin
 
 <section class="card" style="margin-top:16px">
   <h2>Top 50</h2>
-  <div class="scroll"><table><thead><tr><th class="n">Rank</th><th>Parcel</th><th>Grade</th><th class="n">Score</th><th class="n">Acres</th><th>Nearest city</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="scroll"><table><thead><tr><th class="n">Rank</th><th>Parcel</th><th class="g">Grade</th><th class="n">Score</th><th class="n">Acres</th><th>Nearest city</th></tr></thead><tbody id="rows"></tbody></table></div>
 </section>
 <p class="small soft" style="margin-top:16px">Before acting on a real lead, check a recent aerial photo, zoning, utilities and title. The screener covers none of the last three. <a href="https://github.com/stanopia/us-land-screener">Code, real results and known limits on GitHub</a>.</p>
 </main>
@@ -80,8 +92,13 @@ function rank(){const t=w.reduce((a,b)=>a+b,0)||1;
   D.parcels.sort((a,b)=>b.s-a.s||a.rank-b.rank).forEach((p,i)=>p.r=i+1);}
 const svg=$("map");svg.setAttribute("viewBox",`0 0 ${D.size} ${D.size}`);
 for(const c of D.cities){const e=document.createElementNS(NS,"circle");e.setAttribute("class","town");e.setAttribute("cx",c.x);e.setAttribute("cy",c.y);e.setAttribute("r",c.r);svg.append(e);}
-for(const p of D.parcels){const e=document.createElementNS(NS,"polygon");e.setAttribute("points",p.xy);e.append(document.createElementNS(NS,"title"));e.onclick=()=>{sel=p.id;draw();};p.el=e;svg.append(e);}
+for(const p of D.parcels){const e=document.createElementNS(NS,"polygon");e.setAttribute("points",p.xy);e.append(document.createElementNS(NS,"title"));p.el=e;const q=p.xy.split(" ").map(a=>a.split(",").map(Number));p.cx=q.reduce((a,b)=>a+b[0],0)/4;p.cy=q.reduce((a,b)=>a+b[1],0)/4;svg.append(e);}
 for(const c of D.cities){const e=document.createElementNS(NS,"text");e.setAttribute("class","tl");e.setAttribute("x",c.x);e.setAttribute("y",c.y+4);e.textContent=c.name;svg.append(e);}
+// Parcels are only a few pixels wide on a phone, so a tap picks the nearest one.
+svg.onclick=e=>{const b=svg.getBoundingClientRect(),k=D.size/b.width,x=(e.clientX-b.left)*k,y=(e.clientY-b.top)*k;
+  let hit=D.parcels.find(p=>p.el===e.target),far=16*k;
+  if(!hit)for(const p of D.parcels){const d=Math.hypot(p.cx-x,p.cy-y);if(show[p.g]&&d<far){far=d;hit=p;}}
+  if(hit){sel=hit.id;draw();}};
 $("sliders").innerHTML=F.map((f,i)=>`<label class="sl"><span>${esc(f.label)}</span><input type="range" min="0" max="30" value="${f.max}" data-i="${i}"><span class="n" id="v${i}">${f.max}</span></label>`).join("");
 $("sliders").oninput=e=>{w[+e.target.dataset.i]=+e.target.value;draw();};
 $("reset").onclick=()=>{w=F.map(f=>f.max);document.querySelectorAll("#sliders input").forEach((s,i)=>s.value=w[i]);draw();};
@@ -95,7 +112,7 @@ function draw(){rank();if(!sel)sel=D.parcels[0].id;const n={A:0,B:0,C:0};
   w.forEach((v,i)=>$("v"+i).textContent=v);
   const k=D.parcels.slice(0,20).filter(p=>base.has(p.id)).length;
   $("kept").textContent=w.every((v,i)=>v===F[i].max)?"":`With your weights, ${k} of the original top 20 are still in the top 20.`;
-  $("rows").innerHTML=D.parcels.slice(0,50).map(p=>`<tr class="${p.id===sel?"on":""}"><td class="n">${p.r}</td><td><button class="rowb" data-id="${esc(p.id)}">${esc(p.id)}</button></td><td>${p.g}</td><td class="n">${p.s.toFixed(1)}</td><td class="n">${p.acres}</td><td>${esc(p.city)}</td></tr>`).join("");
+  $("rows").innerHTML=D.parcels.slice(0,50).map(p=>`<tr class="${p.id===sel?"on":""}"><td class="n">${p.r}</td><td><button class="rowb" data-id="${esc(p.id)}">${esc(p.id)}</button></td><td class="g">${p.g}</td><td class="n">${p.s.toFixed(1)}</td><td class="n">${p.acres}</td><td>${esc(p.city)}</td></tr>`).join("");
   const p=D.parcels.find(q=>q.id===sel);
   $("detail").innerHTML=`<h2>${esc(p.id)}</h2><p><span class="big">${p.s.toFixed(1)}</span> of 100, grade ${p.g}, rank ${p.r} of ${D.parcels.length}</p>
   <dl>${p.facts.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>
