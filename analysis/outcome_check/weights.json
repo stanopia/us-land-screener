@@ -1,6 +1,6 @@
 [
  {
-  "county": "Kaufman",
+  "county": "Kaufman (published)",
   "parcels": 2836,
   "up to 25%": {
    "top50_kept": [
@@ -28,6 +28,99 @@
    ],
    "rank_correlation": 0.785,
    "always_near_top": 0
+  }
+ },
+ {
+  "county": "Kaufman (old map)",
+  "parcels": 2350,
+  "up to 25%": {
+   "top50_kept": [
+    45,
+    39,
+    49
+   ],
+   "rank_correlation": 0.995,
+   "always_near_top": 31
+  },
+  "up to 50%": {
+   "top50_kept": [
+    39,
+    29,
+    47
+   ],
+   "rank_correlation": 0.98,
+   "always_near_top": 19
+  },
+  "any weights": {
+   "top50_kept": [
+    19,
+    7,
+    36
+   ],
+   "rank_correlation": 0.787,
+   "always_near_top": 0
+  }
+ },
+ {
+  "county": "Johnston (old map)",
+  "parcels": 2812,
+  "up to 25%": {
+   "top50_kept": [
+    45,
+    41,
+    48
+   ],
+   "rank_correlation": 0.991,
+   "always_near_top": 36
+  },
+  "up to 50%": {
+   "top50_kept": [
+    39,
+    31,
+    46
+   ],
+   "rank_correlation": 0.965,
+   "always_near_top": 21
+  },
+  "any weights": {
+   "top50_kept": [
+    17,
+    7,
+    33
+   ],
+   "rank_correlation": 0.698,
+   "always_near_top": 0
+  }
+ },
+ {
+  "county": "Buncombe (old map)",
+  "parcels": 1958,
+  "up to 25%": {
+   "top50_kept": [
+    45,
+    41,
+    48
+   ],
+   "rank_correlation": 0.994,
+   "always_near_top": 32
+  },
+  "up to 50%": {
+   "top50_kept": [
+    40,
+    34,
+    46
+   ],
+   "rank_correlation": 0.978,
+   "always_near_top": 23
+  },
+  "any weights": {
+   "top50_kept": [
+    24,
+    14,
+    34
+   ],
+   "rank_correlation": 0.718,
+   "always_near_top": 3
   }
  }
 ]

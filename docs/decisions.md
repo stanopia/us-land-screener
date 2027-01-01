@@ -170,3 +170,9 @@ CSV still has every column.
 - **D49. A failed download stops the run with a short message.** It names the source and the
   site that failed. A missing optional layer gives a warning, and so does a refresh that falls
   back on the copy you already have.
+- **D50. The score is tested on what land became, and the weights stay as they are.** Vacant
+  land on old maps was scored with the data of the time, then checked for new lots today. Higher
+  scores went with more lots in Kaufman and Buncombe counties but not in Johnston, and distance
+  to a city alone did as well or better in all three. The method was fixed before the results.
+  Changing weights to fit three counties would fit their quirks, so nothing changed. See the
+  [full test](../analysis/outcome_check/RESULTS.md).

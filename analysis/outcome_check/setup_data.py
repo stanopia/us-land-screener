@@ -5,6 +5,8 @@ Scores are built only from data dated at or before each county's starting point,
 score can't see what it is being tested on. Weights and thresholds are the published ones.
 
     uv run python analysis/outcome_check/setup_data.py 48257   # or 37101 or 37021; all by default
+
+North Carolina's server can take an hour per county.
 """
 
 from __future__ import annotations

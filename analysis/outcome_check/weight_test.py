@@ -74,11 +74,11 @@ def run(name, d, base):
 def main():
     w = yaml.safe_load((HERE.parents[1] / "config.yaml").read_text(encoding="utf-8"))["scoring"]["weights"]
     base = np.array([w[f[2:]] for f in FACTORS], dtype=float)
-    out = [run("Kaufman", pd.read_csv(sys.argv[1]), base)] if len(sys.argv) > 1 else []
+    out = [run("Kaufman (published)", pd.read_csv(sys.argv[1]), base)] if len(sys.argv) > 1 else []
     for fips, name in COUNTIES.items():
         p = WORK / fips / "data" / "interim" / fips / "scored.parquet"
         if p.exists():
-            out.append(run(name, pd.read_parquet(p), base))
+            out.append(run(f"{name} (old map)", pd.read_parquet(p), base))
     (HERE / "weights.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(out, indent=1))
 
