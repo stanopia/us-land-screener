@@ -45,7 +45,8 @@ class _Resp:
 class _Layer:
     """A small ArcGIS layer: count queries, id paging, and a page-size limit."""
 
-    def __init__(self, rows, max_page=1000, claim=None, error=None):
+    def __init__(self, rows, max_page=1000, claim=None, error=None, hide=0):
+        self.hide = hide      # ids the id list leaves out
         self.rows, self.max_page, self.claim, self.error = rows, max_page, claim, error
         self.wheres = []
 
@@ -55,6 +56,8 @@ class _Layer:
             return _Resp({"error": self.error})
         if params.get("returnCountOnly"):
             return _Resp({"count": len(self.rows) if self.claim is None else self.claim})
+        if params.get("returnIdsOnly"):
+            return _Resp({"objectIds": [p["OBJECTID"] for p, _ in reversed(self.rows)][self.hide:]})
         n = params["resultRecordCount"]
         if n > self.max_page:
             return _Resp({"error": {"code": 500, "message": "too large"}})
@@ -77,6 +80,20 @@ def test_download_pages_by_id_and_shrinks_pages():
     out = _get(layer, chunk=8)
     assert list(out["A"]) == [str(i) for i in range(1, 8)] and out.crs.to_epsg() == 4326
     assert layer.wheres[-1] == "(C = '049') AND OBJECTID > 18"
+
+
+def test_download_can_bound_each_page_by_id():
+    """Florida's largest counties time out when a page has no first and last id (D56)."""
+    def get(layer):
+        return fetch.arcgis_fetch_where(layer, "http://x", "C = 1", ["A"], "OBJECTID", 3, 5, ids_first=True)
+
+    layer = _Layer(_rows(7), max_page=3)
+    assert list(get(layer)["A"]) == [str(i) for i in range(1, 8)]
+    assert layer.wheres[2:] == ["((C = 1) AND OBJECTID > 2) AND OBJECTID <= 9",
+                                "((C = 1) AND OBJECTID > 9) AND OBJECTID <= 18",
+                                "((C = 1) AND OBJECTID > 18) AND OBJECTID <= 21"]
+    with pytest.raises(RuntimeError, match="incomplete id list: got 6 of 7"):
+        get(_Layer(_rows(7), hide=1))
 
 
 @pytest.mark.parametrize("layer, message", [
@@ -246,6 +263,6 @@ def test_montana_mailing_list_is_blocked(tmp_path, scoring_cfg):
 
 def test_dashboard_lists_every_county_in_the_new_states(tmp_path, scoring_cfg):
     names = {o.fips: o.name for o in ui_model.list_counties(scoring_cfg, tmp_path)}
-    assert len(names) == 254 + 72 + 56 + 100 + 14 + 8 + 14
+    assert len(names) == 254 + 72 + 56 + 100 + 14 + 8 + 14 + 67
     assert names["55049"] == "Iowa County, WI" and names["48257"] == "Kaufman County, TX"
     assert {f[:2] for f in names} == set(scoring_cfg["parcels"]["state_sources"])

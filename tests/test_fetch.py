@@ -138,6 +138,27 @@ def test_arcgis_fetch_halves_on_200_body_with_500_code():
     assert sess.sizes == [8, 4, 2]
 
 
+def test_arcgis_fetch_rounds_one_shape_the_server_cannot_send():
+    """FEMA can't send one huge flood shape in Madison County, FL at full detail (D56)."""
+    class Big(_Session):
+        def get(self, url, params=None, timeout=None):
+            off, n = params["resultOffset"], params["resultRecordCount"]
+            self.log.append((off, n, params.get("geometryPrecision")))
+            if off <= 2 < off + n and "geometryPrecision" not in params:
+                return _Resp(500, {})
+            return super().get(url, params, timeout)
+
+    sess = Big([_feat(i) for i in range(9)], fail_above=100)
+    sess.log = []
+    gdf = fetch.arcgis_fetch(sess, "http://x/query", (0, 0, 1, 1), ["SFHA_TF"], chunk=4, timeout=5, precision=6)
+    assert len(gdf) == 9
+    assert sess.log == [(0, 4, None), (0, 2, None), (2, 2, None), (2, 1, None), (2, 1, 6),
+                        (3, 4, None), (7, 4, None)]
+    sess.log = []
+    with pytest.raises(requests.HTTPError):   # without the setting it still stops
+        fetch.arcgis_fetch(sess, "http://x/query", (0, 0, 1, 1), ["SFHA_TF"], chunk=4, timeout=5)
+
+
 def test_arcgis_fetch_empty_result():
     sess = _Session([], fail_above=1000)
     gdf = fetch.arcgis_fetch(sess, "http://x/query", (0, 0, 1, 1), ["SFHA_TF"], chunk=8, timeout=5)

@@ -160,6 +160,7 @@ come from Census TIGER/Line. One real county per state has been run from start t
 | Vermont | Windham (50025) | 800 | 387 |
 | Massachusetts | Franklin (25011) | 1,902 | 1,417 |
 | Connecticut | New London (09011) | 1,405 | 250 |
+| Florida | Madison (12079) | 1,680 | 1,473 |
 
 Parcels with no usable value stay in the ranking. They carry `value_suspect` and
 `no_comps`, score half points on value, and show no offer.
@@ -192,6 +193,11 @@ Parcels with no usable value stay in the ranking. They carry `value_suspect` and
   Sherman and Woodbridge publish no appraised values, so nothing there is screened. Some towns
   hide every owner's name. A few land values in Marlborough and Colebrook look about 100 times
   too high, and the tool shows them as published.
+- **Florida** publishes no building value, so the tool works it out as market value less land
+  value (D56). Farmland is shown at market value, not its lower tax value. In Madison
+  County most land is valued near $2,000 an acre. The tool's floor of $3,000 was set for Texas,
+  so it treats 1,473 of 1,680 values there as unusable. Large counties such as Miami-Dade have
+  more than 500,000 parcels and take much longer to download.
 
 ## Screen a county in any other state (bring your own parcels)
 

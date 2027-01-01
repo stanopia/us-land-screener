@@ -1,4 +1,4 @@
-"""Offline tests for Vermont (D53), Massachusetts (D54) and Connecticut (D55)
+"""Offline tests for Vermont (D53), Massachusetts (D54), Connecticut (D55) and Florida (D56)
 parcel downloads, and the note for land FEMA hasn't mapped (D54). All names and parcels are made up."""
 
 from __future__ import annotations
@@ -199,6 +199,31 @@ def test_vermont_town_that_does_not_split_values(tmp_path, scoring_cfg):
     df = parcel_source.load_parcels(cfg, tmp_path, 26918)
     assert pd.isna(df["imp_value"][2]) and df["mkt_value"][2] == 70000
     assert list(df["prop_id"][filters.use_filter(df, cfg)[0]]) == ["1"]
+
+
+def test_florida_building_value_is_worked_out(tmp_path, scoring_cfg):
+    def row(i, uc, jv, lnd, jvc=0, avc=0, pid=None):
+        return {"OBJECTID": i, "PARCEL_ID": pid or str(i), "STATE_PAR_": None, "ASMNT_YR": 2026.0,
+                "DOR_UC": uc, "JV": jv, "JV_CLASS_U": jvc, "AV_CLASS_U": avc, "LND_VAL": lnd,
+                "OWN_NAME": "EXAMPLE OWNER", "OWN_ADDR1": None, "OWN_ADDR2": None, "OWN_CITY": None,
+                "OWN_STATE": "GA", "OWN_ZIPCD": 31601.0, "PHY_ADDR1": None}
+    rows = [row(1, "055", 133000.0, 13000.0, 133000.0, 13000.0),   # all farmland, no buildings
+            row(2, "055", 71000.0, 11700.0, 58000.0, 8800.0),      # farm + 2,900 of land + 10,100 built
+            row(3, "000", 50000.0, 50000.0), row(4, "001", 250000.0, 50000.0),
+            row(5, "000", 90000.0, 90000.0, pid="P"), row(6, "000", 90000.0, 90000.0, pid="P")]
+    layer = _Layer([(r, box(-83.5 + i / 100, 30.4, -83.495 + i / 100, 30.405)) for i, r in enumerate(rows)])
+    cfg, fips = resolve_county(scoring_cfg, "12079", root=tmp_path)
+    fetch._fetch_parcels(layer, cfg, tmp_path, fips, 5, False)
+    assert layer.wheres[0] == "CO_NO = 50"
+    assert summary.parcel_audit(cfg, tmp_path)["pieces_merged"] == 1   # one record drawn in two pieces
+    df = parcel_source.load_parcels(cfg, tmp_path, 26917).set_index("prop_id")
+    assert df["imp_value"].to_dict() == {"1": 0, "2": 10100, "3": 0, "4": 200000, "P": 0}
+    assert list(df.index[filters.use_filter(df, cfg)[0]]) == ["1", "3", "P"]
+
+
+def test_florida_counties_all_have_a_state_number(scoring_cfg):
+    numbers = scoring_cfg["fetch"]["parcels_fl"]["county_numbers"]
+    assert len(numbers) == 67 and sorted(numbers.values()) == list(range(11, 78))
 
 
 def test_land_without_a_flood_map_is_noted(tmp_path, scoring_cfg):

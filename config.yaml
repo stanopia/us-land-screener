@@ -244,6 +244,24 @@ field_map:
     legal_acres: ACRESGL
     date_acq: null
     tax_year: GLYEAR
+  florida:                      # Florida Dept. of Revenue tax roll, statewide parcels (D56)
+    prop_id: PARCEL_ID
+    geo_id: STATE_PAR_
+    owner_name: OWN_NAME
+    mail_city: OWN_CITY
+    mail_state: OWN_STATE
+    mail_addr: OWN_ADDR1
+    mail_line1: OWN_ADDR2
+    mail_line2: OWN_ADDR1
+    mail_zip: OWN_ZIPCD
+    situs: PHY_ADDR1
+    stat_land_use: DOR_UC       # the state's 3-digit use code
+    mkt_value: JV               # just (market) value, farmland included
+    land_value: LND_VAL         # farmland is at its lower classified-use value here
+    imp_value: IMP_VALUE        # worked out by fetch.parcels_fl.normalize
+    legal_acres: null
+    date_acq: null
+    tax_year: ASMNT_YR
   file:                         # bring-your-own template: fill from `profile`, then run
     prop_id: null               # REQUIRED — map your parcel id column
     geo_id: null
@@ -357,6 +375,7 @@ fetch:
   workers: 4                    # requests at the same time within one source (pages, map tiles, elevation strips)
   resume_days: 7                # finish a stopped download only if it is this recent, else start that source over
   arcgis_chunk: 1000            # ArcGIS REST page size; halves on HTTP 500
+  arcgis_round_decimals: 6      # degrees (about 0.1 m); only for a single shape the server can't send in full
   retries: 3                    # retry a request on a dropped connection / 502-4 (NWI drops)
   retry_wait_s: 5
   county_ref_url: "https://www2.census.gov/geo/docs/reference/codes2020/national_county2020.txt"
@@ -495,6 +514,44 @@ fetch:
       blank_where: {IMP_VALUE: {from: IMPRV_LV, column: SPLIT, regex: '^0(?:\.0)?$'}}
       blank_groups: {by: TOWN, column: IMP_VALUE, what: separate building values, mostly: 0.5}
       need_values: [REAL_FLV, IMP_VALUE]
+  parcels_fl:                   # Florida statewide parcels with the Dept. of Revenue roll (D56)
+    # Fields: geoplan.ufl.edu/agol/archived_content/Parcels/2023_NAL_SDF_NAP_Users_Guide.pdf
+    kind: arcgis_state
+    query_url: "https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0/query"
+    where: "CO_NO = {county_number}"
+    # The layer has the state's own county numbers, alphabetical with Miami-Dade as "Dade". Checked
+    # against the census blocks on each county's own parcels (Holmes by its town names).
+    county_numbers: {"12001": 11, "12003": 12, "12005": 13, "12007": 14, "12009": 15, "12011": 16,
+                     "12013": 17, "12015": 18, "12017": 19, "12019": 20, "12021": 21, "12023": 22,
+                     "12086": 23, "12027": 24, "12029": 25, "12031": 26, "12033": 27, "12035": 28,
+                     "12037": 29, "12039": 30, "12041": 31, "12043": 32, "12045": 33, "12047": 34,
+                     "12049": 35, "12051": 36, "12053": 37, "12055": 38, "12057": 39, "12059": 40,
+                     "12061": 41, "12063": 42, "12065": 43, "12067": 44, "12069": 45, "12071": 46,
+                     "12073": 47, "12075": 48, "12077": 49, "12079": 50, "12081": 51, "12083": 52,
+                     "12085": 53, "12087": 54, "12089": 55, "12091": 56, "12093": 57, "12095": 58,
+                     "12097": 59, "12099": 60, "12101": 61, "12103": 62, "12105": 63, "12107": 64,
+                     "12109": 65, "12111": 66, "12113": 67, "12115": 68, "12117": 69, "12119": 70,
+                     "12121": 71, "12123": 72, "12125": 73, "12127": 74, "12129": 75, "12131": 76,
+                     "12133": 77}
+    ids_first: true             # Miami-Dade, Lee and Palm Beach can time out without it
+    id_field: OBJECTID
+    page_size: 2000
+    out_fields: [PARCEL_ID, STATE_PAR_, ASMNT_YR, DOR_UC, JV, JV_CLASS_U, AV_CLASS_U, LND_VAL, OWN_NAME,
+                 OWN_ADDR1, OWN_ADDR2, OWN_CITY, OWN_STATE, OWN_ZIPCD, PHY_ADDR1]
+    out_name: fl_parcels
+    vintage: 2026               # assessment year
+    normalize:
+      drop_ids: {column: PARCEL_ID, values: []}
+      merge_parts: {row_id: OBJECTID}
+      numeric: [JV, JV_CLASS_U, AV_CLASS_U, LND_VAL, ASMNT_YR]
+      # No building value is published. Just value less the land at just value leaves it. Farmland is
+      # in LND_VAL at its lower use value (AV_CLASS_U), so that part is swapped for JV_CLASS_U:
+      #   improvements = JV - JV_CLASS_U - (LND_VAL - AV_CLASS_U)
+      sum:
+        NOT_LAND: {of: [JV, AV_CLASS_U]}
+        LAND_JV: {of: [LND_VAL, JV_CLASS_U]}
+      difference: {IMP_VALUE: {minuend: NOT_LAND, subtrahend: LAND_JV}}
+      need_values: [JV, IMP_VALUE]
   nfhl:                         # FEMA NFHL flood hazard zones (layer 28)
     query_url: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query"
     out_fields: [SFHA_TF]
@@ -604,7 +661,7 @@ roads:
 parcels:
   source: auto                  # auto | stratmap | file
   state_sources: {"48": stratmap, "55": wisconsin, "30": montana, "37": north_carolina,
-                  "25": massachusetts, "09": connecticut, "50": vermont}
+                  "25": massachusetts, "09": connecticut, "50": vermont, "12": florida}
   default_source: file          # outside TX: bring your own parcel file
   # the standard fields every field_map.<source> must list (order = the read contract).
   fields: [prop_id, geo_id, owner_name, mail_city, mail_state, mail_addr, mail_line1,
@@ -740,6 +797,26 @@ parcels:
           flag_glossary:
             no_acq_date: "On every parcel: the Vermont parcel data has none, so no parcel earns points for long ownership."
             value_suspect: "Listed value is missing or below the configured floor, which was set for Texas. Much rural land in Vermont is listed below it, so this is common here. The parcel stays in the ranking."
+    florida:
+      label: Florida statewide parcels (Dept. of Revenue tax roll)
+      fetch: parcels_fl
+      field_map: florida
+      vintage_label: Florida tax roll
+      note: "Florida publishes no building value, so it is worked out as market value less land value. Farmland is shown at market value, not its lower tax value. Records that are confidential by law are left out of the source."
+      acq_note: "Purchase dates: they are not read from the Florida data, so no parcel earns points for long ownership."
+      overrides:
+        filters:
+          # State use codes: 000, 010 and 040 are vacant residential, commercial and industrial;
+          # 050 to 069 are farm, pasture, timber and grove land; 099 is acreage not zoned for farming
+          use_codes: ["000", "010", "040", "050", "051", "052", "053", "054", "055", "056", "057", "058",
+                      "059", "060", "061", "062", "063", "064", "065", "066", "067", "068", "069", "099"]
+        staleness:
+          sources:
+            parcels: {vintage_key: fetch.parcels_fl.vintage, url_key: null}
+        ui:
+          flag_glossary:
+            no_acq_date: "On every parcel: they are not read from the Florida data, so no parcel earns points for long ownership."
+            value_suspect: "Market value is missing or below the configured floor, which was set for Texas. Much rural land in Florida is valued below it, so this is common here. The parcel stays in the ranking."
     file:
       label: user-supplied parcel file (bring your own)
       fetch: null               # never downloaded: drop a file into raw.parcels.dir

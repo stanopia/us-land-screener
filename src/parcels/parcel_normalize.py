@@ -9,6 +9,7 @@ fetch manifest, so a gap in the source is reported instead of guessed at.
 Pure: a frame in, a frame + audit out. No network, no files. Steps run in this order:
   drop_ids        rows whose id is a map label (ROW, WATER, ...) or blank, not a parcel
   numeric         text -> number; unreadable text becomes null and is counted
+  difference      minuend - subtrahend -> a new column (null if either is null)
   fill_difference a null column = minuend - subtrahend, where both are present
   join            several code columns -> one comma-separated column, blanks skipped
   need_values     a numeric column with no value above 0 anywhere -> stop with an error
@@ -62,7 +63,7 @@ def normalize(gdf, spec: dict | None):
     spec = spec or {}
     unknown = set(spec) - {"drop_ids", "numeric", "fill_difference", "need_values", "year_of",
                            "join", "extract", "classify", "sum", "blank_where", "blank_groups",
-                           "merge_parts"}
+                           "merge_parts", "difference"}
     if unknown:
         raise ValueError(f"unknown normalize steps: {sorted(unknown)}")
     out = gdf.copy()
@@ -121,6 +122,10 @@ def normalize(gdf, spec: dict | None):
             audit.setdefault("optional_part_blank", {})[c] = int((out[c].isna() & total.notna()).sum())
             total = total + out[c].fillna(0)
         out[col] = total
+
+    for col, f in (spec.get("difference") or {}).items():
+        out[col] = out[f["minuend"]] - out[f["subtrahend"]]
+        audit.setdefault("negative_differences", {})[col] = int((out[col] < 0).sum())
 
     for col, b in (spec.get("blank_where") or {}).items():
         hit = out[b["column"]].fillna("").astype(str).str.contains(b["regex"], regex=True)

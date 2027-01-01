@@ -232,3 +232,12 @@ CSV still has every column.
   sorts it into vacant, farm or forest, and other. A parcel drawn in several pieces with one
   identical record is joined into one. Towns without appraised values are named, not
   filled in from assessed values. A few values that look far too high are left as published.
+- **D56. Florida's building value is worked out, because the state doesn't publish one.** It is
+  market value less the land's market value, with farmland moved from its tax value to its market
+  value first. On about 95,000 records from six counties, no parcel without a listed building or
+  other improvement came out above $1, except 88 records in Alachua and Marion counties. Those 88
+  are left out, not wrongly called vacant. The other way, 52 records with a listed building came
+  out at zero, so a few could still look vacant. Two download fixes came with it: pages are
+  asked for by exact ID range, because the largest counties timed out, and a FEMA flood shape too
+  big to send is asked for again with coordinates rounded to about 4 inches.
+  The $3,000 value floor is unchanged, though it rejects 1,473 of Madison County's 1,680 values.

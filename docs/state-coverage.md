@@ -1,11 +1,11 @@
 # Free parcel data by state
 
 Which states publish free parcel data covering most or all of the state, and what is
-missing. **Texas, Wisconsin, Montana, North Carolina, Vermont, Massachusetts and Connecticut download automatically today.**
+missing. **Texas, Wisconsin, Montana, North Carolina, Vermont, Massachusetts, Connecticut and Florida download automatically today.**
 Everything else here is research for adding more states, not a list of supported states.
 
 Checked on December 31, 2026, from published pages, field lists and metadata. **Outside
-the seven automatic states, no parcel data was downloaded**, so a listed field may still
+the eight automatic states, no parcel data was downloaded**, so a listed field may still
 be empty in some counties. "No usable public source found" means this search found none, not that
 none exists. Corrections are welcome: see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -25,7 +25,7 @@ value and tax year.
 - **Expect town-based data** in Connecticut, Massachusetts and Vermont, which needs a
   town-to-county lookup.
 
-## Downloads automatically (7)
+## Downloads automatically (8)
 
 Each was run from start to finish on the real counties named here, not on every county.
 
@@ -38,18 +38,10 @@ Each was run from start to finish on the real counties named here, not on every 
 | [Vermont](https://services1.arcgis.com/BkFxaEFNwHqX3tAw/ArcGIS/rest/services/FS_VCGI_OPENDATA_Cadastral_VTPARCELS_poly_standardized_parcels_SP_v1/FeatureServer/0) | No named license; planning use only, no warranty | Windham | 800 | 52% | Values date from each town's last reappraisal. 387 of the 800 are below the tool's $3,000 an acre floor, which was set for Texas. Some towns publish no separate building values, so their parcels aren't screened |
 | [Massachusetts](https://www.mass.gov/info-details/massgis-data-property-tax-parcels) | No license stated; not a legal boundary record | Franklin | 1,902 | 25% | Land in the Chapter 61, 61A and 61B tax programs has no market value. Tax year varies by town. FEMA has no digital flood map for Franklin County |
 | [Connecticut](https://services3.arcgis.com/3FL1kr7L4LvwA2Kb/arcgis/rest/services/Connecticut_CAMA_and_Parcel_Layer_2025/FeatureServer/0) | CC0 1.0 public domain | New London | 1,405 | 82% | Avon, Bozrah, Redding, Sherman and Woodbridge publish no appraised values, so nothing there is screened. Some towns hide all owners. A few land values in Marlborough and Colebrook look about 100 times too high |
+| [Florida](https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0) | Dept. of Revenue: no restrictions unless specified in Chapter 119, F.S. | Madison | 1,680 | 12% | 1,473 of the 1,680 values are below the tool's $3,000 an acre floor, which was set for Texas; most land there is valued near $2,000. Building value isn't published, so it is worked out from the other values. Confidential records are left out |
 
 The [user guide](guide.md#screen-a-county-in-another-automatic-state) lists
 the 13 North Carolina counties and explains how missing values are handled.
-
-## Most promising (1)
-
-These publish most or all of the five required fields, but the tool can't download them
-yet.
-
-| State | Access | Terms | Fields present | Missing | Gaps | How checked |
-|---|---|---|---|---|---|---|
-| [Florida](https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0) | ArcGIS query, 2,000 a page; or per-county files from https://floridarevenue.com/property/Pages/DataPortal_RequestAssessmentRollGISData.aspx | Dept. of Revenue: no restrictions unless specified in Chapter 119, F.S. | PARCEL_ID, OWN_NAME, JV, ASMNT_YR, LND_VAL; also OWN_STATE, DOR_UC | Improvement value: no direct column seen; deriving it from JV and LND_VAL needs a decision | Confidential records are redacted. Service copyright text names only Alachua County | Field list read |
 
 ## Close: one issue to solve (2)
 

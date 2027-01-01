@@ -215,18 +215,24 @@ def tiles(bbox_wgs, tile_deg: float) -> list[tuple[float, float, float, float]]:
 
 
 def _arcgis_pages(sess, url, base: dict, offset: int, stop_at: int | None, chunk: int, timeout,
-                  retries: int, retry_wait: float) -> tuple[list[dict], bool]:
+                  retries: int, retry_wait: float, precision: int | None = None) -> tuple[list[dict], bool]:
     """(features, more) from `offset` up to `stop_at`, or one page when stop_at is None.
-    Halves the page size on HTTP 500 (large-geometry transfer limit). Raises if a single
-    record 500s. `more` says whether the layer has features past the last one returned."""
+    Halves the page size on HTTP 500 (large-geometry transfer limit). A single record that
+    still 500s is asked for once more with its coordinates rounded to `precision` decimals
+    of a degree, then raises. `more` says whether the layer has features past the last one returned."""
     feats: list[dict] = []
-    cur, more = chunk, True
+    cur, more, rounded = chunk, True, False
     while more and (stop_at is None or offset < stop_at):
         size = cur if stop_at is None else min(cur, stop_at - offset)
         params = dict(base, resultOffset=offset, resultRecordCount=size)
+        if rounded:
+            params["geometryPrecision"] = precision
         r = _get_retry(sess, url, params, timeout, retries, retry_wait)
         if r.status_code == 500 and size > 1:
             cur = max(1, size // 2)  # transfer limit hit — smaller page, same offset
+            continue
+        if r.status_code == 500 and precision and not rounded:
+            rounded = True          # one shape too big to send in full
             continue
         r.raise_for_status()
         gj = r.json()
@@ -234,6 +240,9 @@ def _arcgis_pages(sess, url, base: dict, offset: int, stop_at: int | None, chunk
         if err:  # ArcGIS reports failures as HTTP 200 + an error body: never read it as "no features"
             if err.get("code", 0) >= 500 and size > 1:
                 cur = max(1, size // 2)
+                continue
+            if err.get("code", 0) >= 500 and precision and not rounded:
+                rounded = True
                 continue
             raise RuntimeError(f"ArcGIS query failed ({err.get('code')}): {err.get('message')} "
                                f"{err.get('details') or ''} [{url}]")
@@ -246,12 +255,15 @@ def _arcgis_pages(sess, url, base: dict, offset: int, stop_at: int | None, chunk
         more = bool(page) and (len(page) >= size or bool(exceeded))
         if stop_at is None:
             break
+        if rounded:                 # past the big shape: back to full detail and full pages
+            cur, rounded = chunk, False
     return feats, more
 
 
 def arcgis_fetch(
     sess: requests.Session, url: str, bbox_wgs, out_fields: list[str], chunk: int, timeout,
     retries: int = 0, retry_wait: float = 0, where: str | None = None, workers: int = 1,
+    precision: int | None = None,
 ) -> gpd.GeoDataFrame:
     """Fetch all features intersecting bbox_wgs (and matching `where`) from an ArcGIS REST
     layer as a GeoDataFrame (EPSG:4326), paging by resultOffset.
@@ -272,7 +284,7 @@ def arcgis_fetch(
     }
     if where:
         base["where"] = where
-    feats, more = _arcgis_pages(sess, url, base, 0, None, chunk, timeout, retries, retry_wait)
+    feats, more = _arcgis_pages(sess, url, base, 0, None, chunk, timeout, retries, retry_wait, precision)
     if more and workers > 1:
         r = _get_retry(sess, url, {**base, "returnCountOnly": "true", "f": "json"}, timeout, retries, retry_wait)
         r.raise_for_status()
@@ -282,12 +294,13 @@ def arcgis_fetch(
         starts = range(len(feats), total, chunk)
         with ThreadPoolExecutor(workers) as pool:
             for page, _ in pool.map(lambda o: _arcgis_pages(
-                    sess, url, base, o, min(o + chunk, total), chunk, timeout, retries, retry_wait), starts):
+                    sess, url, base, o, min(o + chunk, total), chunk, timeout, retries, retry_wait, precision), starts):
                 feats.extend(page)
         if len(feats) != total:
             raise RuntimeError(f"incomplete download: got {len(feats)} of {total} features [{url}]")
     while more and workers <= 1:
-        page, more = _arcgis_pages(sess, url, base, len(feats), None, chunk, timeout, retries, retry_wait)
+        page, more = _arcgis_pages(sess, url, base, len(feats), None, chunk, timeout, retries, retry_wait,
+                                   precision)
         feats.extend(page)
     if not feats:
         return gpd.GeoDataFrame({f: [] for f in out_fields}, geometry=[], crs="EPSG:4326")
@@ -335,14 +348,17 @@ def arcgis_fetch_tiled(
 
 def arcgis_fetch_where(
     sess, url: str, where: str, out_fields: list[str], id_field: str, chunk: int, timeout: int,
-    retries: int = 0, retry_wait: float = 0,
+    retries: int = 0, retry_wait: float = 0, ids_first: bool = False,
 ) -> gpd.GeoDataFrame:
     """Fetch every feature matching `where` from an ArcGIS REST layer (EPSG:4326).
 
     Pages by `id_field` (id > last seen) rather than by offset, so a long download can't
     skip or repeat rows. ArcGIS reports failures as HTTP 200 with an `error` body; that
     raises here, and the total is checked against the server's own count, so a partial
-    download can never pass for a whole county."""
+    download can never pass for a whole county.
+
+    `ids_first` asks for the full id list up front and gives each page both a first and a last id.
+    Without them, a layer of millions of rows can time out on its largest counties (D56)."""
     def ask(params):
         r = _get_retry(sess, url, params, timeout, retries, retry_wait)
         if r.status_code == 500:
@@ -362,11 +378,19 @@ def arcgis_fetch_where(
     expected = int(counted["count"])
     if expected == 0:
         raise RuntimeError(f"no parcels match {where}")
+    ids = []
+    if ids_first:
+        listed = ask({"where": where, "returnIdsOnly": "true", "f": "json"})
+        ids = sorted((listed or {}).get("objectIds") or [])
+        if len(ids) != expected:
+            raise RuntimeError(f"incomplete id list: got {len(ids)} of {expected} parcels")
 
     fields = list(dict.fromkeys([id_field, *out_fields]))
-    parts, got, last, cur = [], 0, None, chunk
+    parts, got, last, cur = [], 0, ids[0] - 1 if ids else None, chunk
     while got < expected:
         page_where = where if last is None else f"({where}) AND {id_field} > {last}"
+        if ids:
+            page_where = f"({page_where}) AND {id_field} <= {ids[min(got + cur, expected) - 1]}"
         body = ask({"where": page_where, "outFields": ",".join(fields), "outSR": "4326",
                     "orderByFields": f"{id_field} ASC", "resultRecordCount": cur,
                     "returnGeometry": "true", "f": "geojson"})
@@ -624,7 +648,7 @@ def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple
         )
     else:
         gdf = arcgis_fetch(sess, fc["query_url"], bbox_wgs, fc["out_fields"], chunk, timeout, retries, wait,
-                           fc.get("where"), workers)
+                           fc.get("where"), workers, cfg["fetch"].get("arcgis_round_decimals"))
     rename = fc.get("field_rename", {})
     if rename:
         gdf = gdf.rename(columns=rename)
@@ -815,10 +839,12 @@ def _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force) -> tuple[int
             name = _county_name(sess, cfg, fips, timeout).split(" County, ")[0].replace("'", "''")
         if "{towns}" in fc["where"]:          # a layer keyed by town (D53)
             towns = ", ".join("'" + t.replace("'", "''") + "'" for t in _towns(fips))
-        where = fc["where"].format(county=fips[2:], fips=fips, county_name=name, towns=towns)
+        where = fc["where"].format(county=fips[2:], fips=fips, county_name=name, towns=towns,
+                                   county_number=(fc.get("county_numbers") or {}).get(fips, ""))
         gdf = arcgis_fetch_where(
             sess, fc["query_url"], where, fc["out_fields"], fc["id_field"], fc["page_size"], timeout,
-            cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0))
+            cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0),
+            ids_first=fc.get("ids_first", False))
     gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty]
     gdf, audit = parcel_normalize.normalize(gdf, fc.get("normalize"))
     audit = {**joined, **audit}
