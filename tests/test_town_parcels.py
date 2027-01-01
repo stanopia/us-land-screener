@@ -262,3 +262,11 @@ def test_town_land_is_excluded_only_where_towns_are_the_local_government(scoring
     for fips, want in (("50025", [True, False, True]), ("09011", [True, False, True]), ("48257", [False] * 3)):
         cfg, _ = resolve_county(scoring_cfg, fips, root=None)
         assert list(filters.gov_owner_mask(owners, cfg)) == want
+
+
+def test_value_floor_is_set_by_state(scoring_cfg):
+    """23% of each state's typical vacant land value, as $3,000 is in Kaufman County (D56a)."""
+    want = {"48257": 3000, "55049": 3000, "50025": 500, "25011": 1000, "09011": 1500, "12079": 1400}
+    for fips, floor in want.items():
+        cfg, _ = resolve_county(scoring_cfg, fips, root=None)
+        assert cfg["value"]["floor_per_acre"] == floor

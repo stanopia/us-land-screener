@@ -209,6 +209,14 @@ CSV still has every column.
   asked for by exact ID range, because the largest counties timed out, and a FEMA flood shape too
   big to send is asked for again with coordinates rounded to about 4 inches.
   The $3,000 value floor is unchanged, though it rejects 1,473 of Madison County's 1,680 values.
+- **D56a. Four states get their own value floor, by one rule.** A value below the floor is treated
+  as unusable. In Kaufman County the $3,000 floor is 23% of the typical (median) value of vacant
+  and farm land of 10 to 200 acres, $12,945 an acre. The same 23% of each state's own typical value,
+  rounded to $100, gives Vermont $500, Massachusetts $1,000, Connecticut $1,500 and Florida $1,400.
+  The typical values came from every such parcel in each state's download, about 160,000 in all. The
+  floors reject 3% to 9% of those statewide, against 3% in Kaufman. Average scores fell in all four
+  test counties, because parcels lost the half points given for a missing value. Texas, Wisconsin,
+  Montana and North Carolina keep $3,000. Stan approved this on January 1, 2027.
 - **D57. A first run downloads only the data it uses.** Elevation was most of the download,
   because whole one-degree tiles were saved for every county. Now only the part within a mile
   of the parcels is read, pixel for pixel, and FEMA's low-risk zones are left out because no

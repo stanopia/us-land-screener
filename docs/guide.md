@@ -170,10 +170,10 @@ come from Census TIGER/Line. One real county per state has been run from start t
 | Wisconsin | Iowa (55049) | 4,576 | 4,477 |
 | Montana | Gallatin (30031) | 2,130 | 1,832 |
 | North Carolina | Johnston (37101) | 2,748 | 76 |
-| Vermont | Windham (50025) | 773 | 377 |
-| Massachusetts | Franklin (25011) | 1,902 | 1,417 |
-| Connecticut | New London (09011) | 1,395 | 247 |
-| Florida | Madison (12079) | 1,680 | 1,473 |
+| Vermont | Windham (50025) | 773 | 2 |
+| Massachusetts | Franklin (25011) | 1,902 | 1,072 |
+| Connecticut | New London (09011) | 1,395 | 62 |
+| Florida | Madison (12079) | 1,680 | 32 |
 
 Parcels with no usable value stay in the ranking. They carry `value_suspect` and
 `no_comps`, score half points on value, and show no offer.
@@ -192,9 +192,10 @@ Parcels with no usable value stay in the ranking. They carry `value_suspect` and
   values on December 31, 2026: Alleghany, Camden, Chowan, Craven, Halifax, Hoke, Martin,
   Northampton, Perquimans, Sampson, Swain, Union and Yancey.
 - **Vermont** values are each town's own, set at its last reappraisal, so don't compare them
-  between towns. Many sit below the tool's floor of $3,000 an acre, which was set for Texas,
-  and count as no usable value. Some towns don't list building values separately. The tool can't tell which parcels
+  between towns. Some towns don't list building values separately. The tool can't tell which parcels
   there are vacant, so it leaves them out and the run summary names the towns.
+- **The lowest value the tool trusts differs by state** (D56a): $500 an acre in Vermont, $1,000 in
+  Massachusetts, $1,400 in Florida and $1,500 in Connecticut. Everywhere else it is $3,000.
 - **Town-owned land in Vermont and Connecticut** is left out like city and county land. The
   owner name has to contain TOWN OF, VILLAGE OF or BOROUGH OF.
 - **Massachusetts** downloads one file per town. Land in the state's forest, farm and
@@ -209,9 +210,7 @@ Parcels with no usable value stay in the ranking. They carry `value_suspect` and
   hide every owner's name. A few land values in Marlborough and Colebrook look about 100 times
   too high, and the tool shows them as published.
 - **Florida** publishes no building value, so the tool works it out as market value less land
-  value (D56). Farmland is shown at market value, not its lower tax value. In Madison
-  County most land is valued near $2,000 an acre. The tool's floor of $3,000 was set for Texas,
-  so it treats 1,473 of 1,680 values there as unusable. Large counties such as Miami-Dade have
+  value (D56). Farmland is shown at market value, not its lower tax value. Large counties such as Miami-Dade have
   more than 500,000 parcels and take much longer to download.
 
 ## Screen a county in any other state (bring your own parcels)
@@ -407,7 +406,7 @@ line. It **installs nothing** — `INSTALL.md` beside the files shows the one
   unchanged 25% "full" threshold (D15) — growth is intentionally a bit harder
   here. A true 2020 base needs the keyed Census API, which the tool doesn't use yet.
 - **`value_suspect`.** Parcels with null/zero market value, or value/acre below
-  the `$3,000` floor, are flagged and shown `n/a` for offers but stay ranked (D9).
+  the state's floor (`$3,000` in Texas), are flagged and shown `n/a` for offers but stay ranked (D9).
 - **Blank land-use codes.** When a parcel's state land-use code is blank, the
   vacant/ag test falls back to "no improvement value" and flags the row
   `imp_zero_fallback`. In Kaufman this applies to 2,008 of the 2,836 scored parcels

@@ -751,6 +751,7 @@ parcels:
                       "710", "711", "712", "713", "714", "715", "716", "717", "718", "719", "720", "722",
                       "801", "803", "807"]
           null_mkt_value_rule: require_zero_improvements
+        value: {floor_per_acre: 1000}   # D56a
         staleness:
           sources:
             parcels: {vintage_key: fetch.parcels_ma.vintage, url_key: null}
@@ -779,6 +780,7 @@ parcels:
             tiger:
               label: Census TIGER/Line roads 2021
               note: "from the 2021 Census road map (TIGER/Line), the last one by county in Connecticut. Major means interstates and U.S. and state highways. Roads across the county line are not included."
+        value: {floor_per_acre: 1500}   # D56a
         staleness:
           sources:
             parcels: {vintage_key: fetch.parcels_ct.vintage, url_key: null, max_vintage_age_months: 30}
@@ -796,13 +798,14 @@ parcels:
       overrides:
         filters: {use_codes: [M, W, F]}   # miscellaneous (mostly open land), woodland, farm
         exclusions: {gov_owner: {extra_terms: [TOWN OF, VILLAGE OF, BOROUGH OF]}}   # D53a
+        value: {floor_per_acre: 500}   # D56a
         staleness:
           sources:
             parcels: {vintage_key: fetch.parcels_vt.vintage, url_key: null, max_vintage_age_months: 30}
         ui:
           flag_glossary:
             no_acq_date: "On every parcel: the Vermont parcel data has none, so no parcel earns points for long ownership."
-            value_suspect: "Listed value is missing or below the configured floor, which was set for Texas. Much rural land in Vermont is listed below it, so this is common here. The parcel stays in the ranking."
+            value_suspect: "Listed value is missing or below the configured floor. The parcel stays in the ranking."
     florida:
       label: Florida statewide parcels (Dept. of Revenue tax roll)
       fetch: parcels_fl
@@ -816,13 +819,14 @@ parcels:
           # 050 to 069 are farm, pasture, timber and grove land; 099 is acreage not zoned for farming
           use_codes: ["000", "010", "040", "050", "051", "052", "053", "054", "055", "056", "057", "058",
                       "059", "060", "061", "062", "063", "064", "065", "066", "067", "068", "069", "099"]
+        value: {floor_per_acre: 1400}   # D56a
         staleness:
           sources:
             parcels: {vintage_key: fetch.parcels_fl.vintage, url_key: null}
         ui:
           flag_glossary:
             no_acq_date: "On every parcel: they are not read from the Florida data, so no parcel earns points for long ownership."
-            value_suspect: "Market value is missing or below the configured floor, which was set for Texas. Much rural land in Florida is valued below it, so this is common here. The parcel stays in the ranking."
+            value_suspect: "Market value is missing or below the configured floor. The parcel stays in the ranking."
     file:
       label: user-supplied parcel file (bring your own)
       fetch: null               # never downloaded: drop a file into raw.parcels.dir
@@ -961,6 +965,7 @@ grades:
 
 # --- value + offer ---------------------------------------------------------
 value:
+  # Set for Texas. Some states set their own in their source's overrides (D56a).
   floor_per_acre: 3000          # value_per_acre below this -> value_suspect
   # D9 (resolved 2026-09-17): null or zero mkt_value is treated as value_suspect
   # (kept in the ranking, but shown n/a for both offer columns).

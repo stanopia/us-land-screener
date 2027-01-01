@@ -196,10 +196,10 @@ on at least one real county, not on every county.
 | North Carolina | Johnston | 2,748 | 97% | 13 of 100 counties publish no usable values, so the tool stops there with a message. No tax year is published |
 | Montana | Gallatin | 2,130 | 14% | Farm and grazing land is valued on what it produces. The mailing list is turned off |
 | Wisconsin | Iowa | 4,576 | 2% | No market value is published for farmland |
-| Connecticut | New London | 1,395 | 82% | Five towns publish no appraised values, so nothing there is screened |
-| Vermont | Windham | 773 | 51% | Many values fall below the tool's $3,000 an acre floor. Some towns don't list building values, so they aren't screened |
-| Massachusetts | Franklin | 1,902 | 25% | Farm and forest land in state tax programs has no market value. Some areas have no digital flood map |
-| Florida | Madison | 1,680 | 12% | Rural land there is mostly valued near $2,000 an acre, below the tool's floor. Building value is worked out, not published |
+| Connecticut | New London | 1,395 | 96% | Five towns publish no appraised values, so nothing there is screened |
+| Vermont | Windham | 773 | Over 99% | Some towns don't list building values, so they aren't screened |
+| Massachusetts | Franklin | 1,902 | 44% | Farm and forest land in state tax programs has no market value. Some areas have no digital flood map |
+| Florida | Madison | 1,680 | 98% | Building value is worked out, not published |
 
 A parcel without a usable value is still ranked, but it is flagged, gets half points
 for value and shows no offer.
@@ -237,8 +237,7 @@ The tool flags gaps on each parcel instead of hiding them. The main ones:
   appear on more than one mapped shape. Each shape is scored on its own, so count IDs rather
   than rows if you need the number of tax accounts.
 - **Farmland often has no usable market value outside Texas.** Wisconsin publishes none, Montana and
-  Massachusetts value it on its use, and much of it in Vermont and Florida is valued below the
-  tool's floor. Those parcels are still ranked, but flagged and shown without an offer.
+  Massachusetts value it on its use. Those parcels are still ranked, but flagged and shown without an offer.
 - **Offer figures are arithmetic.** The CSV has 30% and 40% of appraised value as arithmetic,
   not a suggested price. The PDF compares the appraisal with similar land instead.
 - **No ownership length in the score.** The Texas data has no real purchase dates. The
