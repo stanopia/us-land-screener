@@ -1,0 +1,33 @@
+[
+ {
+  "county": "Kaufman",
+  "parcels": 2836,
+  "up to 25%": {
+   "top50_kept": [
+    46,
+    41,
+    49
+   ],
+   "rank_correlation": 0.994,
+   "always_near_top": 34
+  },
+  "up to 50%": {
+   "top50_kept": [
+    41,
+    29,
+    47
+   ],
+   "rank_correlation": 0.975,
+   "always_near_top": 22
+  },
+  "any weights": {
+   "top50_kept": [
+    18,
+    6,
+    38
+   ],
+   "rank_correlation": 0.785,
+   "always_near_top": 0
+  }
+ }
+]

@@ -4,7 +4,7 @@ Everything lands in data/outcome_check/ (gitignored): the parcel files hold owne
 Scores are built only from data dated at or before each county's starting point, so the
 score can't see what it is being tested on. Weights and thresholds are the published ones.
 
-    uv run python analysis/outcome_check/setup_data.py 37101   # or 37021, or both
+    uv run python analysis/outcome_check/setup_data.py 48257   # or 37101 or 37021; all by default
 """
 
 from __future__ import annotations
@@ -16,10 +16,11 @@ import sys
 import zipfile
 from pathlib import Path
 
+import pandas as pd
 import requests
 import yaml
 
-from parcels import config, fetch
+from parcels import config, fetch, io
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "analysis" / "sales_check"))
@@ -32,7 +33,13 @@ ACS_SEQ = {2016: 3, 2019: 2}   # which file of each release holds total populati
 ACS_COLUMN = 129               # its position there, from the Census lookup table
 ACS_SPAN = (2016, 2019)        # a 3-year window like the published one, ended before both starts
 
+TXGIO = "https://data.geographic.texas.gov/{id}/resources/stratmap{yy}-landparcels_{{fips}}_lp.zip"
+TEXAS = {"old": TXGIO.format(id="2679b514-bb7b-409f-97f3-ee3879f34448", yy=19),
+         "now": TXGIO.format(id="1d33dafb-6e9c-40ac-887d-f4577909ed9b", yy=26), "tax_year": 2019}
+STATE_FILES = {"37": ("NorthCarolina", "nc"), "48": ("Texas", "tx")}
+
 COUNTIES = {  # map_year: newest Census road and city maps not newer than the old parcel file
+    "48257": {"map_year": 2019, "canopy_year": 2019},
     "37101": {"map_year": 2022, "canopy_year": 2021},
     "37021": {"map_year": 2019, "canopy_year": 2019},
 }
@@ -41,7 +48,7 @@ COUNTIES = {  # map_year: newest Census road and city maps not newer than the ol
 def old_data_config(fips: str) -> dict:
     """The published config with each dated source moved back to the starting point."""
     c = COUNTIES[fips]
-    cfg = sales_prepare.workspace_config(sales_prepare.COUNTIES[fips]["tax_year"])
+    cfg = sales_prepare.workspace_config(sales_prepare.COUNTIES.get(fips, TEXAS)["tax_year"])
     f, y = cfg["fetch"], c["map_year"]
     base = TIGER.format(y=y)
     f["tiger_roads"].update(url_template=f"{base}/ROADS/tl_{y}_{{fips}}_roads.zip", vintage=y)
@@ -57,49 +64,99 @@ def old_data_config(fips: str) -> dict:
 
 def tract_population(year: int, fips: str) -> dict:
     """{tract: people} from the older Census file layout, which the screener can't read."""
-    url = ACS.format(y=year, st="NorthCarolina")
-    geo = requests.get(f"{url}g{year}5nc.csv", timeout=300)
+    state, st = STATE_FILES[fips[:2]]
+    url = ACS.format(y=year, st=state)
+    geo = requests.get(f"{url}g{year}5{st}.csv", timeout=300)
     geo.raise_for_status()
     want = f"14000US{fips}"
     rows = csv.reader(stdio.StringIO(geo.content.decode("latin-1")))
     tract = {r[4]: r[48].split("US")[1] for r in rows if r[48].startswith(want)}
     seq = f"{ACS_SEQ[year]:04d}"
-    z = requests.get(f"{url}{year}5nc{seq}000.zip", timeout=300)
+    z = requests.get(f"{url}{year}5{st}{seq}000.zip", timeout=300)
     z.raise_for_status()
     with zipfile.ZipFile(stdio.BytesIO(z.content)) as zf:
-        text = zf.read(f"e{year}5nc{seq}000.txt").decode("latin-1")
+        text = zf.read(f"e{year}5{st}{seq}000.txt").decode("latin-1")
     pop = {tract[r[5]]: float(r[ACS_COLUMN]) for r in csv.reader(stdio.StringIO(text)) if r[5] in tract}
     if len(pop) != len(tract) or not pop:
         raise ValueError(f"{year}: {len(pop)} of {len(tract)} tracts have a population")
     return pop
 
 
+def texas_parcels(sess, base, fips, which, folder):
+    """One year of the state's parcel map for a county."""
+    import geopandas as gpd
+
+    z = folder / f"{which}.zip"
+    fetch._download(sess, TEXAS[which].format(fips=fips), z, base["fetch"]["timeout_s"], False)
+    fetch._unzip(z, folder / which)
+    return gpd.read_file(next((folder / which).rglob("*.gdb")))
+
+
+def texas_old(g):
+    """Common columns. The 2019 file reuses some IDs (such as 0), so repeats get a suffix."""
+    pid = g["PROP_ID"].astype(str)
+    nth = pid.groupby(pid).cumcount()
+    return g.assign(
+        prop_id=pid.where(nth == 0, pid + "-" + nth.astype(str)), owner_name=g["OWNER_NAME"],
+        mail_state=g["MAIL_STAT"].str.strip(), mkt_value=g["MKT_VALUE"], land_value=g["LAND_VALUE"],
+        imp_value=g["IMP_VALUE"], legal_acres=g["LEGAL_AREA"])
+
+
+def texas_roads(sess, cfg, root, fips, bbox) -> None:
+    """Today's state highways (the published source, and highways rarely move) with the 2019
+    Census streets, so a street built for a later subdivision can't count as road frontage."""
+    import geopandas as gpd
+
+    folder = io.resolve_path(root, cfg["raw"]["roads"]["dir"])
+    fetch._fetch_roads(sess, cfg, root, fips, bbox, cfg["fetch"]["timeout_s"], True)
+    shp = folder / "roads.shp"
+    rd = gpd.read_file(shp)
+    rd = rd[rd["HSYS"].isin(cfg["roads"]["sources"]["txdot"]["major_values"])]
+    fetch._fetch_tiger(sess, cfg, root, fips, "tiger_roads", bbox, cfg["fetch"]["timeout_s"], True,
+                       raw_key="roads")
+    st = gpd.read_file(shp).to_crs(rd.crs)
+    st = st[st["MTFCC"].isin(cfg["roads"]["sources"]["tiger"]["frontage_values"])]
+    st = st.assign(HSYS="STREET", HWY=None)
+    both = pd.concat([rd[["HSYS", "HWY", "geometry"]], st[["HSYS", "HWY", "geometry"]]], ignore_index=True)
+    both.to_file(shp)
+    print(f"{fips}: {len(rd):,} highway and {len(st):,} 2019 street segments", flush=True)
+
+
 def prepare(fips: str) -> None:
     base = config.load_config(REPO / "config.yaml")
     sess = fetch._session(base)
-    root, s = WORK / fips, sales_prepare.COUNTIES[fips]
-    cfg = old_data_config(fips)
+    root = WORK / fips
     interim = root / "data" / "interim" / fips
     dest = root / "data" / "raw" / fips / "parcels"
     for d in (interim, dest):
         d.mkdir(parents=True, exist_ok=True)
-    (root / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    (root / "config.yaml").write_text(yaml.safe_dump(old_data_config(fips), sort_keys=False), encoding="utf-8")
     for y in ACS_SPAN:
         pop = tract_population(y, fips)
         (interim / f"acs_{y}.json").write_text(json.dumps({"vintage": y, "pop": pop}), encoding="utf-8")
         print(f"{fips}: {y} population for {len(pop)} tracts, {sum(pop.values()):,.0f} people", flush=True)
 
-    g = fetch.arcgis_fetch_where(sess, s["url"], "1=1", s["fields"], "FID", 2000, 120, 3, 3)
-    g = sales_prepare.SHAPE[fips](g)
+    texas = fips.startswith("48")
+    if texas:
+        g = texas_old(texas_parcels(sess, base, fips, "old", root / "download"))
+    else:
+        s = sales_prepare.COUNTIES[fips]
+        g = fetch.arcgis_fetch_where(sess, s["url"], "1=1", s["fields"], "FID", 2000, 120, 3, 3)
+        g = sales_prepare.SHAPE[fips](g)
     g = g[g["prop_id"].ne("") & g.geometry.notna()]
     g[[*sales_prepare.PARCEL_COLS, "geometry"]].to_file(dest / "parcels.gpkg", driver="GPKG")
     print(f"{fips}: {len(g):,} old parcels", flush=True)
 
-    nc = base["fetch"]["parcels_nc"]
-    now = fetch.arcgis_fetch_where(
-        sess, nc["query_url"], f"stcntyfips = '{fips}'",
-        ["parno", "improvval", "landval", "gisacres", "structyear", "transfdate"],
-        nc["id_field"], nc["page_size"], 120, 5, 5)
+    if texas:
+        cfg = config.resolve_county(config.load_config(root / "config.yaml"), fips, root)
+        texas_roads(sess, cfg, root, fips, fetch._bbox_from_parcels(cfg, root)[0])
+        now = texas_parcels(sess, base, fips, "now", root / "download")
+        now = now[["PROP_ID", "IMP_VALUE", "geometry"]].rename(columns={"IMP_VALUE": "improvval"})
+    else:
+        nc = base["fetch"]["parcels_nc"]
+        now = fetch.arcgis_fetch_where(
+            sess, nc["query_url"], f"stcntyfips = '{fips}'", ["parno", "improvval", "transfdate"],
+            nc["id_field"], nc["page_size"], 120, 5, 5)
     now.to_parquet(root / "now.parquet")
     print(f"{fips}: {len(now):,} current parcels\n"
           f"  next: uv run parcels --root {root} --config {root / 'config.yaml'} run --county {fips}")

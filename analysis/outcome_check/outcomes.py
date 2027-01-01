@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE.parent / "sales_check"))
 from evaluate import LAND, cluster_draws, ranks, with_cells  # noqa: E402
 
 WORK = HERE.parents[1] / "data" / "outcome_check"
-COUNTIES = {"37101": "Johnston", "37021": "Buncombe"}
+COUNTIES = {"48257": "Kaufman", "37101": "Johnston", "37021": "Buncombe"}
 FACTORS = [*LAND, "s_owner", "s_value"]
 SEED, DRAWS, WEIGHT_DRAWS = 20270101, 2000, 10000
 LOT_ACRES, MIN_LOTS, MANY_LOTS, MIN_BUILDING = 5, 5, 10, 100_000
