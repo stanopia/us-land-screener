@@ -3,22 +3,45 @@
 Source: the screener's run for Kaufman County, Texas (tax year 2025, 2,836 scored
 parcels). Scores are screening leads, not appraisals. This page has totals only,
 with no individual parcels. Each answer comes from the query of the same number in
-[`queries/`](queries/), and the pivots in the workbook repeat the main ones.
+[`queries/`](queries/), and the pivots in the workbook repeat the main ones. To try the
+workbook, download the [sample version](README.md#download-the-sample-workbook), which
+holds made-up parcels.
 
 ## Main points
 
 1. **Screening removes 97% of the county.** Of 94,636 parcels, 2,836 are left to
    score, and 481 of those (17.0%) earn an A.
+
+   ![Bar chart of parcel records left after each filter, from 94,636 down to 2,836](../docs/images/kaufman-funnel.png)
+
 2. **Growth and location separate the grades.** A parcels average 78% of the
    growth points and 92% of the city-distance points. C parcels average 3% and 19%.
+   Grades are built from these factors, so this shows what drives them, not whether they
+   are right.
+
+   ![Dot plot of the share of each factor's points earned by A and C parcels. The widest gaps are population growth, 78% against 3%, and distance to a city, 92% against 19%](images/factor-points-by-grade.png)
+
 3. **The top of the list depends on two factors.** Take out either population
    growth or the value comparison, and only 4 of the top 20 stay in the top 20.
    A steadier shortlist is the 23 parcels that stay in the top 200 whichever single
    factor is removed. Four of them never leave the top 50.
+
+   ![Bar chart of how many top 20 parcels stay when one factor is taken out: 4 without value or growth, 13 without city distance or shape, and 15 to 20 without the others](images/top-20-without-a-factor.png)
+
 4. **Soil barely helps rank land here.** Parcels average 0.2% of the 8 soil points,
    so almost every parcel loses them. Without the soil factor, the top 20 is the same.
 5. **The missing land-use codes were mostly harmless.** The state data has no code for
    2,008 parcels. The county's own roll confirms 95.4% of those as vacant or farm land.
+
+## Does the score hold up outside its own data?
+
+Two checks looked beyond the screener's own numbers, and neither was a clear pass.
+
+- **Sale prices:** in a [test on 265 land sales](sales_check/RESULTS.md) in two North
+  Carolina counties, the full score had no link with price per acre. Texas doesn't publish
+  sale prices, so the test can't be run in Kaufman.
+- **Satellite photos:** of Kaufman's top 10, 6 were open land with road access, 3 had
+  been built on and 1 was unclear ([case study](../docs/case-study.md)).
 
 ## The 15 questions
 

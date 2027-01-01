@@ -73,7 +73,7 @@ def number_format(doc, code):
     return key if key != -1 else doc.NumberFormats.addNew(code, loc)
 
 
-def add_pivot(doc, pos, spec):
+def add_pivot(doc, pos, spec, sample):
     name, source, title, note, row, col, values, chart = spec
     doc.Sheets.insertNewByName(name, pos)
     sh = doc.Sheets.getByName(name)
@@ -110,6 +110,9 @@ def add_pivot(doc, pos, spec):
     for r, text in enumerate((title, note)):
         sh.getCellByPosition(0, r).String = text
     sh.getCellByPosition(0, 0).CharHeight, sh.getCellByPosition(0, 0).CharWeight = 14, 150
+    if sample:  # repeat the warning, because a pivot can be copied or screenshotted on its own
+        cell = sh.getCellByPosition(0, 2)
+        cell.String, cell.CharWeight, cell.CharColor = sample, 150, 0x9C0006
     sh.Columns.getByIndex(0).Width = 6500
     for c in range(1, out.EndColumn + 1):
         sh.Columns.getByIndex(c).Width = 3300
@@ -175,9 +178,10 @@ def main(src: Path, dst: Path) -> None:
         head = used_range(doc.Sheets.getByName("Parcels"))
         head = doc.Sheets.getByName("Parcels").getCellRangeByPosition(0, 0, head.EndColumn, 0).DataArray[0]
         pivots = [p for p in PIVOTS if p[1] != "Parcels" or p[4] in head]  # the checks are optional
-        for i, spec in enumerate(pivots):
-            add_pivot(doc, 1 + i, spec)
         about = doc.Sheets.getByName("About")
+        warning = about.getCellByPosition(0, 1).String  # build_workbook.py writes it on made-up data only
+        for i, spec in enumerate(pivots):
+            add_pivot(doc, 1 + i, spec, warning if warning.startswith("MADE-UP") else "")
         r = used_range(about).EndRow + 2
         for i, text in enumerate(["Pivot sheets"] + [f"{p[0]}: {p[2]}" for p in pivots]):
             cell = about.getCellByPosition(0, r + i)
