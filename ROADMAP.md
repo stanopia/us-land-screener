@@ -1,11 +1,12 @@
 # Roadmap
 
-After the first release, one useful update a week through February 2027, then about one every two weeks. Dates
-are targets, not promises. A state can move if its real data turns out to have gaps.
+The first release came out on December 31, 2026. Next comes one useful update a week through
+February 2027, then about one every two weeks. Dates are targets, not promises. A state can
+move if its real data turns out to have gaps.
 
 | When | Planned update |
 |---|---|
-| First release | Four states, a one-page case study, and a check for parcels that already look built on |
+| Done | First release: four states, a one-page case study, and a check for parcels that already look built on |
 | Week of January 11 | Automatic parcel downloads for Vermont |
 | Week of January 18 | County tax roll checks for a second Texas county |
 | Week of January 25 | Automatic parcel downloads for Massachusetts |

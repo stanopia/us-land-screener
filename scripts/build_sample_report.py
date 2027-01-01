@@ -33,7 +33,7 @@ from parcels import config, export_csv, export_pdf, filters, summary  # noqa: E4
 FACTOR_LABELS = {
     "flat": "Flat land", "road": "Road access", "city": "Close to a city",
     "growth": "Population growth", "shape": "Compact shape", "owner": "Out-of-state owner",
-    "wetlands": "Little wetland", "soils": "Buildable soil", "canopy": "Little clearing",
+    "wetlands": "Little wetland", "soils": "Buildable soil", "canopy": "Few trees to clear",
     "value": "Low value for area",
 }
 WARNINGS = {

@@ -146,7 +146,7 @@ def fetch_cmd(
     """Download raw sources for a county into data/raw/<fips>/. (network)
 
     With --only, fetch just those sources (parcels must already exist) and merge
-    them into the manifest — e.g. `--only wetlands` to add a Phase 2 layer.
+    them into the manifest — e.g. `--only wetlands` to add the wetlands layer.
     """
     cfg, root, fips = _load(county)
     only_list: list[str] | None = None
@@ -170,7 +170,7 @@ def fetch_cmd(
 
 @app.command("check-data")
 def check_data(county: CountyOpt = None) -> None:
-    """Verify every configured raw source exists, loads, and has a CRS. (M1)"""
+    """Verify every configured raw source exists, loads, and has a CRS."""
     cfg, root, _ = _load(county)
     results = checkdata.check_all(cfg, root)
     typer.echo(checkdata.format_report(results, root, cfg_path=_locate().config))
@@ -190,7 +190,7 @@ def profile(
         bool, typer.Option("--schema", help="always print the raw schema dump")
     ] = False,
 ) -> None:
-    """Report parcel count, dataset vintage, and per-field null rates. (M1)"""
+    """Report parcel count, dataset vintage, and per-field null rates."""
     cfg, root, _ = _load(county)
     code, text = profile_mod.run_profile(cfg, root, source=source, rows=rows, schema=schema)
     typer.echo(text)
@@ -199,7 +199,7 @@ def profile(
 
 @app.command("filter")
 def filter_cmd(county: CountyOpt = None) -> None:
-    """Clean, use/acreage filter, hard exclusions, and funnel. (M2)"""
+    """Clean, use/acreage filter, hard exclusions, and funnel."""
     cfg, root, _ = _load(county)
     funnel, stats, dt = filters.run_filter(cfg, root)
     typer.echo(
@@ -215,7 +215,7 @@ def filter_cmd(county: CountyOpt = None) -> None:
 
 @app.command("enrich")
 def enrich(county: CountyOpt = None) -> None:
-    """Slope, distances, tract growth, shape, owner signal (survivors). (M3)"""
+    """Slope, distances, tract growth, shape, owner signal (survivors)."""
     cfg, root, _ = _load(county)
     stats, dt = enrich_mod.run_enrich(cfg, root)
     typer.echo(
@@ -227,7 +227,7 @@ def enrich(county: CountyOpt = None) -> None:
 
 @app.command("score")
 def score(county: CountyOpt = None) -> None:
-    """Six sub-scores, total, grade, rank, offers, and flags. (M4)"""
+    """Ten sub-scores, total, grade, rank, offers, and flags."""
     cfg, root, _ = _load(county)
     stats, dt = scoring.run_score(cfg, root)
     g = stats["grades"]
@@ -240,7 +240,7 @@ def score(county: CountyOpt = None) -> None:
 
 @app.command("export")
 def export(county: CountyOpt = None) -> None:
-    """Write the top-50 CSV, Folium map, one-page PDF, and run summary. (M5-M7)"""
+    """Write the top-50 CSV, Folium map, one-page PDF, and run summary."""
     cfg, root, _ = _load(county)
     scored_path = io.resolve_path(root, cfg["interim"]["scored"])
     if not scored_path.exists():
@@ -368,7 +368,7 @@ def outreach_cmd(
         int | None, typer.Option("--top", min=1, help="how many ranked owners (default: config outreach.top_n)")
     ] = None,
 ) -> None:
-    """Write the top-N owner mailing list from the public roll to out/<fips>/. (P4-M1)
+    """Write the top-N owner mailing list from the public roll to out/<fips>/.
 
     Contains owner PII (names + mailing addresses); it is written under out/ (which
     is gitignored) and must never be committed. No skip tracing — public roll only.
@@ -400,7 +400,7 @@ def schedule_cmd(
         str | None, typer.Option("--cadence", help="weekly | daily (default: config schedule.cadence)")
     ] = None,
 ) -> None:
-    """Generate an auto-refresh schedule (wrapper + launchd plist + cron line). (P4-M3)
+    """Generate an auto-refresh schedule (wrapper + launchd plist + cron line).
 
     GENERATE-ONLY: writes the artifacts under out/<fips>/schedule/ and prints install
     instructions — it never installs a launchd/cron job itself.
@@ -434,7 +434,7 @@ def init_cmd(
 ) -> None:
     """Scaffold a workspace outside the repo: copy the packaged config.yaml and
     .streamlit/config.toml there so `parcels run` uses them and writes data/ + out/
-    beside them. Existing files are kept unless --force. (P4-M4)"""
+    beside them. Existing files are kept unless --force."""
     target = (directory or _opts.root or Path.cwd()).resolve()
     for path, status in scaffold_workspace(target, force=force):
         note = "  (use --force to overwrite)" if status == "kept" else ""
@@ -450,14 +450,14 @@ def run(
         bool, typer.Option("--fresh", help="ignore interim cache and recompute every stage")
     ] = False,
     refetch: Annotated[
-        bool, typer.Option("--refetch", help="re-download every raw source, then recompute (P4-M3)")
+        bool, typer.Option("--refetch", help="re-download every raw source, then recompute")
     ] = False,
     allow_rebaseline: Annotated[
         bool, typer.Option("--allow-rebaseline",
                            help="permit --refetch on the byte-identical baseline county")
     ] = False,
 ) -> None:
-    """Execute every stage in order, reusing interim parquet unless --fresh. (M5)
+    """Execute every stage in order, reusing interim parquet unless --fresh.
 
     --refetch forces a fresh download of all raw sources and a full recompute.
     """
@@ -510,7 +510,7 @@ def ui(
         bool, typer.Option("--headless", help="don't auto-open a browser tab")
     ] = False,
 ) -> None:
-    """Launch the local Streamlit dashboard (D19). No pipeline logic here — it just
+    """Launch the local Streamlit dashboard. No pipeline logic here — it just
     starts the app, which drives pipeline.run_pipeline like `run` does."""
     cfg, root, _ = _load(county)
     loc = _locate()

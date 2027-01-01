@@ -49,10 +49,10 @@ uv run parcels score          # sub-scores, total, grade, rank, offers, flags
 uv run parcels export         # top-50 CSV, run summary, map, one-page PDF
 uv run parcels run            # all stages in order (fetches first if raw is missing)
 #   run --fresh                # ignore interim cache; recompute every stage
-#   run --refetch              # re-download every raw source, then recompute (P4-M3)
+#   run --refetch              # re-download every raw source, then recompute
 uv run parcels schedule       # generate a launchd/cron auto-refresh schedule (installs nothing)
 uv run parcels init <dir>     # scaffold a workspace (config.yaml + .streamlit) outside the repo
-uv run parcels outreach       # owner mailing-list CSV for the top owners (PII; public roll only)
+uv run parcels outreach       # owner mailing-list CSV for the top owners (names and addresses, so keep it private)
 #   outreach --top N           # export the top N owners instead of the configured default
 uv run parcels export-public  # every scored parcel, without owner names or addresses
 uv run parcels check-roll     # compare scored parcels with the county's own roll (Kaufman only so far)
@@ -74,8 +74,8 @@ a sortable/filterable decision-focused top-50 table whose **`prop_id` links to t
 county appraisal district record** (Kaufman → esearch.kaufman-cad.org; other counties
 fall back to a web search until a template is added under `ui.cad_url_templates`),
 data caveats in a collapsible panel (the same flags the CSV carries; the CSV keeps the
-full column set), and **Download** buttons for the CSV and PDF. It's a thin shell over the same
-pipeline the CLI runs (D19), so Kaufman stays byte-identical and no scoring changes.
+full column set), and **Download** buttons for the CSV and PDF. It runs the same
+pipeline as the command line, so the results are the same (D19).
 
 **Double-click launch.** On Windows, double-click `Launch Parcels Screener.bat`. On a Mac,
 double-click `Launch Parcels Screener.command`.
@@ -92,7 +92,7 @@ browser opens automatically at `http://localhost:8501`.
 - The **first run of a new county downloads ~1–2 GB** (DEM tiles) and can take
   10–30 minutes; already-fetched counties finish in well under a minute.
 - Prefer a real app icon with no terminal window? Make an Automator **Application**
-  ("Run Shell Script": `cd "/path/to/Kaufman Screener" && uv run parcels ui`) and
+  ("Run Shell Script": `cd "/path/to/us-land-screener" && uv run parcels ui`) and
   keep it in your Dock. (Not committed — an Automator bundle is an opaque binary.)
 
 ## Screen any Texas county
@@ -105,7 +105,7 @@ uv run parcels run --county 48467      # Van Zandt: fetch (if needed) -> outputs
 parcels' bounding box + 6 mi: parcels from TxGIO StratMap (all 254 counties), FEMA
 NFHL via ArcGIS REST, roads (TxDOT in Texas, national Census TIGER/Line per-county
 elsewhere — chosen by `roads.source`, D36), USGS 3DEP DEM tiles (shared cache, hard-linked
-per county), TIGER places/tracts, and the three Phase 2 environmental layers —
+per county), TIGER places/tracts, and three environmental layers —
 **wetlands** (USFWS NWI, tiled ArcGIS REST), **tree canopy** (MRLC NLCD via WCS,
 a raster clip), and **soils** (USDA SSURGO via Soil Data Access, POST/SQL). A
 `data/raw/<fips>/manifest.json` records the county name and per-source status; the
@@ -175,8 +175,8 @@ parcels run --county <fips>     # data/ + out/ land in the workspace
 `parcels.source` is `auto` (TX, WI, MT and NC → the state's data, elsewhere → your file).
 To use your own file in one of those four states, set it to `file`. `field_map.file`
 values are a source column, `null` (blank in outputs), or `{value: X}` (a constant).
-Required: `prop_id, owner_name, mkt_value, imp_value, tax_year`. Owner PII in your
-file is never committed (`out/` and `data/` are git-ignored).
+Required: `prop_id, owner_name, mkt_value, imp_value, tax_year`. Owner details in
+your file stay on your computer: git ignores `out/` and `data/`.
 
 ## Outputs (`out/<fips>/`, git-ignored)
 
@@ -267,8 +267,8 @@ refresh script. The same summary appears in `run_summary.json` (`staleness`), th
 
 Thresholds live in `config.yaml` under `staleness:` (per-source
 `max_vintage_age_months` and a `download_max_age_days`) and are **advisory only** —
-changing them never affects scoring, the funnel, or `top50.csv`. They are proposed
-defaults; adjust them to your refresh cadence.
+changing them never affects scoring, the funnel, or `top50.csv`. Adjust them
+to how often you refresh.
 
 ## Keeping data fresh (refetch + schedule)
 
