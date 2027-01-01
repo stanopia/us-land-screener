@@ -99,7 +99,8 @@ def test_texas_parcels_say_what_to_do_when_the_file_is_missing_or_empty(texas):
         fetch._fetch_parcels(_Session(_File(_zip("readme.txt"))), cfg, root, "48257", 5, False)
 
 
-def test_elevation_tiles_are_shared_between_counties(texas, scoring_cfg):
+def test_elevation_tiles_are_shared_between_counties(texas, scoring_cfg, monkeypatch):
+    monkeypatch.setattr(fetch, "_clip_dem_tile", lambda *a: False)  # the fallback to whole tiles
     cfg, root = texas
     sess = _Session(_File(b"elevation"))
     bbox = (-96.5, 32.4, -96.1, 32.8)

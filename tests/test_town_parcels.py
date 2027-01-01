@@ -226,6 +226,22 @@ def test_florida_counties_all_have_a_state_number(scoring_cfg):
     assert len(numbers) == 67 and sorted(numbers.values()) == list(range(11, 78))
 
 
+def test_mapped_area_needs_more_than_flood_zones(tmp_path):
+    # `fetch` keeps only the high-risk zones (D57). Alone, they must not make dry land look unmapped.
+    cfg = {"raw": {"nfhl": {"dir": "nfhl", "coverage_file": "mapped_area.parquet"}}}
+    zones = gpd.GeoDataFrame({"SFHA_TF": ["T"]}, geometry=[_sq(0)], crs=26986)
+    assert filters.mapped_area(cfg, tmp_path, zones, zones["SFHA_TF"] == "T") is None
+    every_zone = gpd.GeoDataFrame({"SFHA_TF": ["T", "F"]}, geometry=[_sq(0), _sq(1)], crs=26986)
+    assert len(filters.mapped_area(cfg, tmp_path, every_zone, every_zone["SFHA_TF"] == "T")) == 2
+    (tmp_path / "nfhl").mkdir()
+    gpd.GeoDataFrame({"STUDY_ID": ["X"]}, geometry=[_sq(0).buffer(50)], crs=26986).to_crs(4326).to_parquet(
+        tmp_path / "nfhl" / "mapped_area.parquet")
+    saved = filters.mapped_area(cfg, tmp_path, zones, zones["SFHA_TF"] == "T")
+    assert saved.crs == zones.crs
+    parcels = gpd.GeoDataFrame(geometry=[_sq(0), _sq(1)], crs=26986)
+    assert filters.flood_coverage(parcels, saved) == {"n": 2, "unmapped": 1}
+
+
 def test_land_without_a_flood_map_is_noted(tmp_path, scoring_cfg):
     parcels = gpd.GeoDataFrame(geometry=[_sq(0), _sq(1), _sq(2)], crs=26986)
     zones = gpd.GeoDataFrame({"SFHA_TF": ["F"]}, geometry=[_sq(0).buffer(50)], crs=26986)

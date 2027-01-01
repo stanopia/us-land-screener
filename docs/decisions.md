@@ -176,44 +176,6 @@ CSV still has every column.
   to a city alone did as well or better in all three. The method was fixed before the results.
   Changing weights to fit three counties would fit their quirks, so nothing changed. See the
   [full test](../analysis/outcome_check/RESULTS.md).
-
-- **D61. Four more failures give a short message instead of a crash:** a damaged parcel file, an
-  empty one, a county where no parcel passes the filters, and steps run out of order. Results
-  are unchanged.
-- **D62. A made-up county tests the whole tool, and coverage has a floor.** Its expected scores
-  are worked out by hand, so the test doesn't only repeat what the tool says. The Linux check
-  fails below 90% coverage. That is a safety net, not a target. Coverage tools are added only for
-  that run, so the project has no new dependency.
-
-- **D59. Sharing results without owner names takes one step.** `parcels share`, or **Make a copy
-  to share** in the dashboard, makes a ZIP of the map, top 50 and PDF. The owner columns are
-  removed before those files are drawn, so a name can't slip in. Parcel IDs and locations stay,
-  because the results are useless without them. The everyday files still show owners, since they
-  are for your own use. Every result also says what wasn't checked: sale prices, zoning, title,
-  utilities, legal road access and whether the owner would sell. Scores, ranks and the CSV are
-  unchanged.
-- **D60. An automated check does a whole first use on Windows.** It downloads the ZIP, starts the
-  launcher, lets it install everything, and runs Kaufman County in the dashboard with Microsoft
-  Edge. It runs when its own files change or when someone starts it, not on every change, because
-  it downloads 1 to 2 GB from public sites. It uses Windows Server and can't see the warning
-  Windows shows about downloaded files, so it doesn't replace a person trying it on their own PC.
-
-- **D57. A first run downloads only the data it uses.** Elevation was most of the download,
-  because whole one-degree tiles were saved for every county. Now only the part within a mile
-  of the parcels is read, pixel for pixel, and FEMA's low-risk zones are left out because no
-  step used them. Full tiles you already have are still used. If the partial read fails, the
-  whole tile is downloaded. In Kaufman and Gallatin, MT, every value of every scored parcel is
-  the same as before.
-- **D58. Sources download at the same time, and a stopped run carries on.** After the parcels,
-  each source comes from its own site, with at most 4 requests at once to each. A source
-  moves into `data/raw/` only when it is complete. Before, a run stopped halfway through the
-  elevation or soil download looked finished, and the next run scored with the gap. When a
-  missing source arrives later, every step is worked out again, so scores never keep the
-  half points they had without it.
-
-
-## More automatic states (January 1, 2027)
-
 - **D53. Vermont parcels download automatically, by town.** The state lists parcels by town, so
   a committed table says which towns make up each county. The value used is the town's full
   listed value. Some towns report zero for both land and buildings. That means "not split",
@@ -225,7 +187,8 @@ CSV still has every column.
   their values are added up. Land in the Chapter 61 programs is assessed on its use, so its
   value is left blank instead of passing for a market value. The first real run also showed
   that FEMA has no digital flood map for Franklin County, which had read as "no flood risk".
-  Every run now warns when 5% or more of the parcels have no flood map.
+  Every run now warns when 5% or more of the parcels have no flood map, going by FEMA's own
+  outline of the area it has mapped.
 - **D55. Connecticut is screened by its eight old counties.** The Census switched to planning
   regions in 2022, so population is matched by tract number, and roads come from 2021, the last
   year published by county. Towns word land use their own way, so a short list of word rules
@@ -241,9 +204,39 @@ CSV still has every column.
   asked for by exact ID range, because the largest counties timed out, and a FEMA flood shape too
   big to send is asked for again with coordinates rounded to about 4 inches.
   The $3,000 value floor is unchanged, though it rejects 1,473 of Madison County's 1,680 values.
-
+- **D57. A first run downloads only the data it uses.** Elevation was most of the download,
+  because whole one-degree tiles were saved for every county. Now only the part within a mile
+  of the parcels is read, pixel for pixel, and FEMA's low-risk zones are left out because no
+  step used them. Full tiles you already have are still used. If the partial read fails, the
+  whole tile is downloaded. In Kaufman and Gallatin, MT, every value of every scored parcel is
+  the same as before.
+- **D58. Sources download at the same time, and a stopped run carries on.** After the parcels,
+  each source comes from its own site, with at most 4 requests at once to each. A source
+  moves into `data/raw/` only when it is complete. Before, a run stopped halfway through the
+  elevation or soil download looked finished, and the next run scored with the gap. When a
+  missing source arrives later, every step is worked out again, so scores never keep the
+  half points they had without it.
+- **D59. Sharing results without owner names takes one step.** `parcels share`, or **Make a copy
+  to share** in the dashboard, makes a ZIP of the map, top 50 and PDF. The owner columns are
+  removed before those files are drawn, so a name can't slip in. Parcel IDs and locations stay,
+  because the results are useless without them. The everyday files still show owners, since they
+  are for your own use. Every result also says what wasn't checked: sale prices, zoning, title,
+  utilities, legal road access and whether the owner would sell. Scores, ranks and the CSV are
+  unchanged.
+- **D60. An automated check does a whole first use on Windows.** It downloads the ZIP, starts the
+  launcher, lets it install everything, and runs Kaufman County in the dashboard with Microsoft
+  Edge. It runs when its own files change or when someone starts it, not on every change, because
+  it downloads hundreds of megabytes from public sites. It uses Windows Server and can't see the warning
+  Windows shows about downloaded files, so it doesn't replace a person trying it on their own PC.
+- **D61. Four more failures give a short message instead of a crash:** a damaged parcel file, an
+  empty one, a county where no parcel passes the filters, and steps run out of order. Results
+  are unchanged.
+- **D62. A made-up county tests the whole tool, and coverage has a floor.** Its expected scores
+  are worked out by hand, so the test doesn't only repeat what the tool says. The Linux check
+  fails below 90% coverage. That is a safety net, not a target. Coverage tools are added only for
+  that run, so the project has no new dependency.
 - **D63. The public demo is a light page plus a video, not a hosted dashboard.** The page opens at
-  once, never sleeps and holds only invented parcels. The dashboard is built for one person on
+  once, never sleeps and holds no owner details. The dashboard is built for one person on
   their own computer, and its files hold owner names. `scripts/build_sample_county.py` builds a
   made-up county, so anyone can try the real dashboard with no download.
 - **D64. The demo can show a real county, scanned ahead of time.** `scripts/build_county_page.py`
@@ -252,4 +245,4 @@ CSV still has every column.
   names, mailing and site addresses, parcel numbers and the out-of-state-owner points are left
   out, so its scores use the other nine factors, and its grade cutoffs are set to match the
   tool's totals for each grade. A true live scan of a whole county is not
-  practical in a browser: the downloads are 1 to 2 GB.
+  practical in a browser: the downloads are 0.4 to 1.4 GB.

@@ -666,6 +666,10 @@ def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple
         pyogrio.write_dataframe(empty, out_shp, geometry_type=fc["geometry_type"])
     else:
         gdf.to_file(out_shp)
+    if fc.get("coverage"):  # the same server's outline of the area it has mapped (D54)
+        cov = arcgis_fetch(sess, fc["coverage"]["query_url"], bbox_wgs, fc["coverage"]["out_fields"], chunk,
+                           timeout, retries, wait)
+        io.write_geoparquet(cov, out_dir / cfg["raw"][source_key]["coverage_file"])
     shutil.rmtree(keep_dir, ignore_errors=True)
     return len(gdf), str(out_shp)
 
