@@ -220,3 +220,9 @@ CSV still has every column.
   so the building value is treated as unknown, not as zero, and those parcels aren't screened.
   Reading the zeros as real would have let houses through as vacant land. The value floor is
   unchanged, and 387 of Windham County's 800 parcels fall below it.
+- **D54. Massachusetts parcels download one town file at a time.** One missing town stops the
+  run, so part of a county can't pass for all of it. When several tax records share one shape,
+  their values are added up. Land in the Chapter 61 programs is assessed on its use, so its
+  value is left blank instead of passing for a market value. The first real run also showed
+  that FEMA has no digital flood map for Franklin County, which had read as "no flood risk".
+  Every run now warns when 5% or more of the parcels have no flood map.

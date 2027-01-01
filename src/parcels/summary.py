@@ -41,6 +41,20 @@ def flag_labels(cell, cfg: dict) -> list[str]:
     return [labels.get(f, f) for f in str(cell or "").split(";") if f]
 
 
+def flood_note(cfg: dict, root: Path) -> str | None:
+    """Say so when FEMA has no digital flood map for a good part of the land (D54): with no
+    map, "0% in a flood zone" means not checked. None when the county is mapped."""
+    try:
+        cov = json.loads(io.resolve_path(root, cfg["interim"]["flood_coverage"]).read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError):
+        return None
+    n, unmapped = cov["n"], cov["unmapped"]
+    if not n or unmapped / n < cfg["exclusions"]["flood"]["unmapped_note_share"]:
+        return None
+    return (f"Flood zones: FEMA's digital map doesn't cover {unmapped:,} of the {n:,} parcels checked, "
+            "so a 0% flood share there means unknown. Check the town's paper flood map.")
+
+
 def parcel_audit(cfg: dict, root: Path) -> dict:
     """What the parcel download changed or couldn't find (fetch writes it), or {}."""
     d = (cfg.get("raw", {}).get("parcels") or {}).get("dir")
@@ -85,6 +99,9 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     vacancy = vacancy_note(scored["flags"], len(scored))
     if vacancy:
         notes.append(vacancy)
+    flood = flood_note(cfg, root)
+    if flood:
+        notes.append(flood)
     if acs_window and acs_window["base"] != 2020:
         span = acs_window["current"] - acs_window["base"]
         notes.append(

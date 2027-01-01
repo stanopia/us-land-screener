@@ -1,23 +1,112 @@
-"""Offline tests for Vermont parcel downloads (D53). All names and parcels are made up."""
+"""Offline tests for Vermont (D53) and Massachusetts (D54)
+parcel downloads, and the note for land FEMA hasn't mapped (D54). All names and parcels are made up."""
 
 from __future__ import annotations
 
 import json
+import zipfile
 
+import geopandas as gpd
 import pandas as pd
+import pytest
 from shapely.geometry import box
 
 from parcels import fetch, filters, parcel_normalize, parcel_source, summary
 from parcels.config import resolve_county
 from test_state_parcels import _Layer
 
+ROLL = ["LOC_ID", "PROP_ID", "BLDG_VAL", "LAND_VAL", "OTHER_VAL", "TOTAL_VAL", "FY", "USE_CODE",
+        "SITE_ADDR", "OWNER1", "OWN_ADDR", "OWN_CITY", "OWN_STATE", "OWN_ZIP"]
+
+
+def _rec(loc, pid, use, land, bldg=0, other=0, owner="EXAMPLE OWNER", fy=2026):
+    return dict(zip(ROLL, [loc, pid, bldg, land, other, land + bldg + other, fy, use, None, owner,
+                           "1 MAIN ST", "ALBANY", "NY", "12207"]))
+
 
 def test_every_town_is_listed_once():
     towns = fetch.town_counties()
-    for state, n_counties, n_towns in (("50", 14, 256),):
+    for state, n_counties, n_towns in (("25", 14, 351), ("50", 14, 256)):
         lists = [v for f, v in towns.items() if f[:2] == state]
         names = [t for v in lists for t in v]
         assert len(lists) == n_counties and len(names) == len(set(names)) == n_towns
+
+
+def _ma_zip(path, town, rows, shapes):
+    d = path / town
+    d.mkdir(parents=True)
+    polys = gpd.GeoDataFrame(shapes, columns=["LOC_ID", "POLY_TYPE", "geometry"], crs=26986)
+    polys.to_file(d / "T1TaxPar_CY26.shp")
+    gpd.GeoDataFrame(pd.DataFrame(rows), geometry=[box(0, 0, 1, 1)] * len(rows), crs=26986).to_file(
+        d / "T1Assess_CY26.shp")          # leaves the .dbf the real zip has
+    for ext in ("shp", "shx", "prj"):
+        (d / f"T1Assess_CY26.{ext}").unlink()
+    with zipfile.ZipFile(path / f"{town}.zip", "w") as z:
+        for f in d.iterdir():
+            z.write(f, f"{town}/{f.name}")
+    return path / f"{town}.zip"
+
+
+def _sq(i):
+    return box(100000 + 900 * i, 900000, 100400 + 900 * i, 900400)
+
+
+def test_massachusetts_county_from_town_zips(tmp_path, scoring_cfg, monkeypatch):
+    src = tmp_path / "src"
+    zips = {
+        "M001_A": _ma_zip(src, "M001_A", [
+            _rec("F1", "1", "130", 90000),
+            _rec("F2", "2", "601B", 900),                                     # forest at use value
+            _rec("F3", "3", "1300", 50000), _rec("F3", "4", "101", 60000, 200000),  # two records
+            _rec("F9", "9", "130", 1),                                        # no shape
+        ], [("F1", "FEE", _sq(0)), ("F2", "TAX", _sq(1)), ("F3", "FEE", _sq(2)),
+            ("F4", "FEE", _sq(3)), ("R", "ROW", _sq(4))]),
+        "M002_B": _ma_zip(src, "M002_B", [
+            _rec("F5", "1", "717", 5000, 0, 800, fy=2025), _rec("F6", "2", "930", 70000)],
+            [("F5", "FEE", _sq(5)), ("F6", "FEE", _sq(6))]),
+    }
+    monkeypatch.setattr(fetch, "town_counties", lambda: {"25011": list(zips)})
+    monkeypatch.setattr(fetch, "_download", lambda sess, url, dest, timeout, force: (
+        dest.parent.mkdir(parents=True, exist_ok=True),
+        dest.write_bytes(zips[url.split("L3_SHP_")[1][:-4]].read_bytes())))
+    cfg, fips = resolve_county(scoring_cfg, "25011", root=tmp_path)
+    n, _ = fetch._fetch_parcels(None, cfg, tmp_path, fips, 5, False)
+    assert n == 6
+    assert not (tmp_path / "data/interim/25011/_dl_towns").exists()
+    audit = summary.parcel_audit(cfg, tmp_path)
+    assert audit["towns"] == 2 and audit["shapes_without_a_record"] == 1
+    assert audit["records_without_a_shape"] == 1 and audit["shapes_with_several_records"] == 1
+    assert audit["blanked"] == {"MKT_VALUE": 2}
+
+    df = parcel_source.load_parcels(cfg, tmp_path, 26919).set_index("prop_id")
+    assert df.loc["F1", "mkt_value"] == 90000 and df.loc["F1", "mail_state"] == "NY"
+    assert pd.isna(df.loc["F2", "mkt_value"]) and df.loc["F2", "land_value"] == 900
+    assert df.loc["F3", "stat_land_use"] == "101,130" and df.loc["F3", "imp_value"] == 200000
+    assert df.loc["F3", "geo_id"] == "4"                 # the record with the highest value
+    keep = filters.use_filter(df, cfg)[0]
+    # F4 has no record, F5 has a farm building, F6 is exempt
+    assert list(keep[keep].index) == ["F1", "F2"]
+
+
+def test_a_missing_town_stops_the_county(tmp_path, scoring_cfg, monkeypatch):
+    def gone(*a, **k):
+        raise fetch.requests.HTTPError("404")
+    monkeypatch.setattr(fetch, "_download", gone)
+    cfg, fips = resolve_county(scoring_cfg, "25007", root=tmp_path)
+    with pytest.raises(fetch.requests.HTTPError):
+        fetch._fetch_parcels(None, cfg, tmp_path, fips, 5, False)
+    assert not (tmp_path / "data/raw/25007/parcels").exists()
+
+
+def test_join_roll_keeps_one_whole_record():
+    """Attributes come from one record, never mixed: a blank owner stays blank."""
+    polys = gpd.GeoDataFrame({"K": ["a"]}, geometry=[box(0, 0, 1, 1)], crs=4326)
+    roll = pd.DataFrame({"K": ["a", "a"], "ID": ["1", "2"], "V": [10, 90], "OWN": ["EXAMPLE", None],
+                         "C": ["130", "1300"]})
+    out, _ = parcel_normalize.join_roll(polys, roll, {
+        "key": "K", "id": "ID", "first_by": "V", "sum": ["V"],
+        "codes": {"U": {"from": "C", "regex": r"^(\d{3})"}}})
+    assert pd.isna(out["OWN"][0]) and out["V"][0] == 100 and out["U"][0] == "130"
 
 
 def test_summary_names_towns_without_values(tmp_path):
@@ -49,3 +138,17 @@ def test_vermont_town_that_does_not_split_values(tmp_path, scoring_cfg):
     df = parcel_source.load_parcels(cfg, tmp_path, 26918)
     assert pd.isna(df["imp_value"][2]) and df["mkt_value"][2] == 70000
     assert list(df["prop_id"][filters.use_filter(df, cfg)[0]]) == ["1"]
+
+
+def test_land_without_a_flood_map_is_noted(tmp_path, scoring_cfg):
+    parcels = gpd.GeoDataFrame(geometry=[_sq(0), _sq(1), _sq(2)], crs=26986)
+    zones = gpd.GeoDataFrame({"SFHA_TF": ["F"]}, geometry=[_sq(0).buffer(50)], crs=26986)
+    cov = filters.flood_coverage(parcels, zones)
+    assert cov == {"n": 3, "unmapped": 2}
+    cfg, _ = resolve_county(scoring_cfg, "25011", root=None)
+    path = tmp_path / cfg["interim"]["flood_coverage"]
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(cov), encoding="utf-8")
+    assert "doesn't cover 2 of the 3" in summary.flood_note(cfg, tmp_path)
+    path.write_text(json.dumps({"n": 100, "unmapped": 1}), encoding="utf-8")
+    assert summary.flood_note(cfg, tmp_path) is None

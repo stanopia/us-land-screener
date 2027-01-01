@@ -139,6 +139,13 @@ def pct_area_within(survivors: gpd.GeoDataFrame, polys: gpd.GeoDataFrame) -> pd.
     return out.clip(upper=100.0)
 
 
+def flood_coverage(parcels: gpd.GeoDataFrame, zones: gpd.GeoDataFrame) -> dict:
+    """How many parcels lie outside every mapped FEMA zone, flood or not (D54)."""
+    pts = gpd.GeoDataFrame(geometry=parcels.representative_point(), crs=parcels.crs)
+    mapped = gpd.sjoin(pts, zones[[zones.geometry.name]], predicate="intersects").index
+    return {"n": int(len(pts)), "unmapped": int((~pts.index.isin(mapped)).sum())}
+
+
 # flood exclusion uses the same "share of parcel inside polygons" computation.
 flood_pct = pct_area_within
 
@@ -262,6 +269,9 @@ def run_filter(cfg: dict, root: Path) -> tuple[list[dict], dict, float]:
     # frontage uses every qualifying centerline for the active road source (D36)
     roads = roads_mod.frontage_subset(roads_mod.load_roads(cfg, root, working), roads_mod.spec(cfg))
     filtered, removed = apply_exclusions(filtered, nfhl_t, roads, cfg)
+    if "flood_coverage" in cfg["interim"]:
+        cov = io.resolve_path(root, cfg["interim"]["flood_coverage"])
+        cov.write_text(json.dumps(flood_coverage(filtered, nfhl)), encoding="utf-8")
     filtered = filtered.sort_values("prop_id", kind="stable").reset_index(drop=True)
     io.write_geoparquet(filtered, io.resolve_path(root, cfg["interim"]["filtered"]))
 

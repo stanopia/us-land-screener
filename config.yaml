@@ -90,6 +90,7 @@ interim:
   parcels_clean: data/interim/{fips}/parcels_clean.parquet
   filtered: data/interim/{fips}/filtered.parquet
   funnel: data/interim/{fips}/funnel.json
+  flood_coverage: data/interim/{fips}/flood_coverage.json   # parcels FEMA's digital map misses (D54)
   enriched: data/interim/{fips}/enriched.parquet
   scored: data/interim/{fips}/scored.parquet
   enrich_meta: data/interim/{fips}/enrich_meta.json  # ACS vintages actually used, etc.
@@ -189,6 +190,24 @@ field_map:
     legal_acres: gisacres
     date_acq: null
     tax_year: DATA_YEAR         # no tax year is published: the year the state last refreshed the county
+  massachusetts:                # MassGIS Level 3 parcels, one file per town (D54)
+    prop_id: LOC_ID             # the state's own parcel id; PROP_ID repeats between towns
+    geo_id: PROP_ID             # the town assessor's id
+    owner_name: OWNER1
+    mail_city: OWN_CITY
+    mail_state: OWN_STATE
+    mail_addr: OWN_ADDR
+    mail_line1: null
+    mail_line2: OWN_ADDR
+    mail_zip: OWN_ZIP
+    situs: SITE_ADDR
+    stat_land_use: LAND_USE     # the state's 3-digit code; towns add their own 4th character
+    mkt_value: MKT_VALUE        # TOTAL_VAL, blank on Chapter 61/61A/61B land (valued by use, not market)
+    land_value: LAND_VAL        # Chapter land keeps its use value here
+    imp_value: IMP_VALUE        # BLDG_VAL + OTHER_VAL
+    legal_acres: null           # LOT_SIZE mixes square feet and acres
+    date_acq: null
+    tax_year: FY                # fiscal year, which differs by town
   vermont:                      # Vermont standardized parcels + grand list (D53)
     prop_id: SPAN               # the state's parcel number
     geo_id: PARCID
@@ -275,6 +294,7 @@ exclusions:
     sfha_field: SFHA_TF
     sfha_true_value: "T"
     max_pct_area: 25              # > 25% inside SFHA fails; exactly 25% passes
+    unmapped_note_share: 0.05     # note it when FEMA's digital map misses this share of parcels (D54)
   frontage:
     max_dist_m: 30               # parcel must be within 30 m of a public road centerline
   gov_owner:
@@ -376,6 +396,35 @@ fetch:
       # On 2026-12-31 about a dozen counties (e.g. Union, Hoke, Sampson) had no usable values here
       need_values: [parval, improvval]
       year_of: {DATA_YEAR: transfdate}
+  parcels_ma:                   # MassGIS Level 3 property tax parcels (D54)
+    # Fields: mass.gov/info-details/massgis-data-property-tax-parcels
+    kind: town_zips             # one zip per town; src/parcels/town_counties.json lists each county's
+    url_template: "https://s3.us-east-1.amazonaws.com/download.massgis.digital.mass.gov/shapefiles/l3parcels/L3_SHP_{town}.zip"
+    workers: 4
+    out_name: ma_parcels
+    vintage: 2026               # most towns' fiscal year; updated town by town
+    shapes:
+      glob: "*TaxPar*.shp"
+      columns: [LOC_ID, POLY_TYPE]
+      type_field: POLY_TYPE
+      drop_types: [ROW, WATER, PRIV_ROW, RAIL_ROW]   # roads, rails and water, not parcels
+    table:
+      glob: "*Assess*.dbf"
+      columns: [LOC_ID, PROP_ID, BLDG_VAL, LAND_VAL, OTHER_VAL, TOTAL_VAL, FY, USE_CODE, SITE_ADDR,
+                OWNER1, OWN_ADDR, OWN_CITY, OWN_STATE, OWN_ZIP]
+    join:                       # several tax records can share one shape
+      key: LOC_ID
+      id: PROP_ID
+      first_by: TOTAL_VAL       # owner and address come from the record with the highest value
+      sum: [BLDG_VAL, LAND_VAL, OTHER_VAL, TOTAL_VAL]
+      codes: {LAND_USE: {from: USE_CODE, regex: '^(\d{3})'}}
+    normalize:
+      drop_ids: {column: LOC_ID, values: []}
+      numeric: [BLDG_VAL, LAND_VAL, OTHER_VAL, TOTAL_VAL, FY]
+      sum: {IMP_VALUE: {of: [BLDG_VAL, OTHER_VAL]}}
+      # Chapter 61 (forest), 61A (farm) and 61B (recreation) land is assessed on its use
+      blank_where: {MKT_VALUE: {from: TOTAL_VAL, column: LAND_USE, regex: '(?:^|,)[678]'}}
+      need_values: [MKT_VALUE, IMP_VALUE]
   parcels_vt:                   # Vermont statewide standardized parcels, VCGI (D53)
     # Fields: maps.vcgi.vermont.gov/gisdata/metadata/CadastralParcels_VTPARCELS.htm
     kind: arcgis_state
@@ -507,7 +556,7 @@ roads:
 parcels:
   source: auto                  # auto | stratmap | file
   state_sources: {"48": stratmap, "55": wisconsin, "30": montana, "37": north_carolina,
-                  "50": vermont}
+                  "25": massachusetts, "50": vermont}
   default_source: file          # outside TX: bring your own parcel file
   # the standard fields every field_map.<source> must list (order = the read contract).
   fields: [prop_id, geo_id, owner_name, mail_city, mail_state, mail_addr, mail_line1,
@@ -577,6 +626,29 @@ parcels:
           flag_glossary:
             no_acq_date: "On every parcel: they are not read from the North Carolina data, so no parcel earns points for long ownership."
             imp_zero_fallback: "On every parcel: North Carolina land-use codes differ by county, so a parcel counts as vacant when the tax roll shows no building value. The roll can miss recent construction, so check a recent aerial photo."
+    massachusetts:
+      label: MassGIS property tax parcels
+      fetch: parcels_ma
+      field_map: massachusetts
+      vintage_label: MassGIS parcels
+      note: "Massachusetts assesses land in its Chapter 61, 61A and 61B programs (forest, farm and recreation) on its use, not its market value. Those parcels show a blank value and score half points on value."
+      acq_note: "Purchase dates: they are not read from the Massachusetts data, so no parcel earns points for long ownership."
+      overrides:
+        filters:
+          # State class codes: 130-132, 390-392 and 440-442 are vacant land by zoning; 393 is farmland
+          # outside the tax program; 601 is Chapter 61 forest; 71x and 72x are Chapter 61A farmland;
+          # 801, 803 and 807 are Chapter 61B trails, nature and hunting land
+          use_codes: ["130", "131", "132", "390", "391", "392", "393", "440", "441", "442", "601",
+                      "710", "711", "712", "713", "714", "715", "716", "717", "718", "719", "720", "722",
+                      "801", "803", "807"]
+          null_mkt_value_rule: require_zero_improvements
+        staleness:
+          sources:
+            parcels: {vintage_key: fetch.parcels_ma.vintage, url_key: null}
+        ui:
+          flag_glossary:
+            no_acq_date: "On every parcel: they are not read from the Massachusetts data, so no parcel earns points for long ownership."
+            value_suspect: "Market value is missing or below the configured floor. Land in the state's Chapter 61 tax programs has none, so this is common here. The parcel stays in the ranking."
     vermont:
       label: Vermont standardized parcels
       fetch: parcels_vt

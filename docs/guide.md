@@ -158,6 +158,7 @@ come from Census TIGER/Line. One real county per state has been run from start t
 | Montana | Gallatin (30031) | 2,130 | 1,832 |
 | North Carolina | Johnston (37101) | 2,748 | 76 |
 | Vermont | Windham (50025) | 800 | 387 |
+| Massachusetts | Franklin (25011) | 1,902 | 1,417 |
 
 Parcels with no usable value stay in the ranking. They carry `value_suspect` and
 `no_comps`, score half points on value, and show no offer.
@@ -179,6 +180,12 @@ Parcels with no usable value stay in the ranking. They carry `value_suspect` and
   between towns. Many sit below the tool's floor of $3,000 an acre, which was set for Texas,
   and count as no usable value. Some towns don't list building values separately. The tool can't tell which parcels
   there are vacant, so it leaves them out and the run summary names the towns.
+- **Massachusetts** downloads one file per town. Land in the state's forest, farm and
+  recreation tax programs (Chapter 61, 61A and 61B) is assessed on its use, so its value is
+  left blank. Towns can be on different tax years, and the run summary says so.
+- **Land with no digital flood map** can't be checked for flooding. FEMA has none for
+  Franklin County, Massachusetts. The run summary warns when at least 5% of the parcels are
+  affected, in any state.
 
 ## Screen a county in any other state (bring your own parcels)
 

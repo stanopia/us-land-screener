@@ -32,6 +32,29 @@ def _clean_text(s: pd.Series) -> pd.Series:
     return t.mask(t.eq("").fillna(False))
 
 
+def join_roll(polys, roll, spec: dict):
+    """Attach an assessor table to parcel shapes on `key`. Several tax records can share
+    one shape (condos, lots assessed apart): their values are added up, their `codes` (read
+    with a regex) are listed together, and the rest comes from the record with the highest `first_by`. A shape with
+    no record keeps blank attributes. Returns (joined copy, audit)."""
+    key = spec["key"]
+    r = roll[roll[key].notna()].sort_values([spec["first_by"], spec["id"]], ascending=[False, True],
+                                            kind="stable")
+    for col, e in spec["codes"].items():
+        r[col] = _clean_text(r[e["from"]]).str.extract(e["regex"], expand=False)
+    g = r.groupby(key, sort=False)
+    one = r.drop_duplicates(key, keep="first").set_index(key)
+    for c in spec["sum"]:
+        one[c] = g[c].sum(min_count=1)
+    for c in spec["codes"]:
+        one[c] = g[c].agg(lambda s: ",".join(sorted(set(s.dropna()))) or None)
+    out = polys.merge(one.reset_index(), on=key, how="left", validate="many_to_one")
+    audit = {"shapes_without_a_record": int((~polys[key].isin(one.index)).sum()),
+             "records_without_a_shape": int((~roll[key].isin(polys[key])).sum()),
+             "shapes_with_several_records": int(polys[key].map(g.size()).gt(1).sum())}
+    return out, audit
+
+
 def normalize(gdf, spec: dict | None):
     """Return (normalized copy, audit dict). An unknown step or column raises."""
     spec = spec or {}

@@ -758,24 +758,70 @@ def _towns(fips: str) -> list[str]:
     return towns
 
 
+def _town_zip(sess, fc: dict, town: str, work: Path, timeout: int) -> tuple[gpd.GeoDataFrame, dict]:
+    """One town's zip: its parcel shapes joined to its assessor table."""
+    z = work / f"{town}.zip"
+    try:
+        _download(sess, fc["url_template"].format(town=town), z, timeout, True)
+        _unzip(z, work / town)
+        found = {}
+        for part in ("shapes", "table"):
+            hits = sorted((work / town).rglob(fc[part]["glob"]))
+            if len(hits) != 1:
+                raise RuntimeError(f"{town}: expected one {fc[part]['glob']} file, found {len(hits)}")
+            found[part] = hits[0]
+        polys = pyogrio.read_dataframe(found["shapes"], columns=fc["shapes"]["columns"])
+        table = pyogrio.read_dataframe(found["table"], columns=fc["table"]["columns"],
+                                       read_geometry=False)
+        absent = {*fc["table"]["columns"]} - {*table.columns} | {*fc["shapes"]["columns"]} - {*polys.columns}
+        if absent:
+            raise RuntimeError(f"{town}: columns missing from the file: {sorted(absent)}")
+        polys = polys[~polys[fc["shapes"]["type_field"]].isin(fc["shapes"]["drop_types"])]
+        return parcel_normalize.join_roll(polys.to_crs(4326), table, fc["join"])
+    finally:                                   # the zips hold owners' addresses: keep no copy
+        z.unlink(missing_ok=True)
+        shutil.rmtree(work / town, ignore_errors=True)
+
+
+def _fetch_town_zips(sess, cfg, root, fips, fc, timeout) -> tuple[gpd.GeoDataFrame, dict]:
+    """Every town file of a county (D54). One missing town stops the download, so a
+    partial county never passes for a whole one."""
+    work = io.resolve_path(root, cfg["interim"]["dir"]) / "_dl_towns"
+    try:
+        with ThreadPoolExecutor(fc["workers"]) as ex:
+            got = list(ex.map(lambda t: _town_zip(sess, fc, t, work, timeout), _towns(fips)))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    audit: dict = {"towns": len(got)}
+    for _, a in got:
+        for k, v in a.items():
+            audit[k] = audit.get(k, 0) + v
+    return pd.concat([g for g, _ in got], ignore_index=True), audit
+
+
 def _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force) -> tuple[int, str]:
-    """One county out of a statewide ArcGIS parcel layer (D41): download, normalize per
+    """One county out of a statewide source (D41, D54): download, normalize per
     `fetch.<key>.normalize`, write a GeoPackage. The normalize audit is the detail text."""
     out_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
     out = out_dir / f"{fc['out_name']}_{fips}.gpkg"
     if out.exists() and not force:
         return pyogrio.read_info(out)["features"], f"already downloaded: {out.name}"
-    name = towns = ""
-    if "{county_name}" in fc["where"]:    # a layer keyed by plain county name
-        name = _county_name(sess, cfg, fips, timeout).split(" County, ")[0].replace("'", "''")
-    if "{towns}" in fc["where"]:          # a layer keyed by town (D53)
-        towns = ", ".join("'" + t.replace("'", "''") + "'" for t in _towns(fips))
-    where = fc["where"].format(county=fips[2:], fips=fips, county_name=name, towns=towns)
-    gdf = arcgis_fetch_where(
-        sess, fc["query_url"], where, fc["out_fields"], fc["id_field"], fc["page_size"], timeout,
-        cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0))
+    joined: dict = {}
+    if fc["kind"] == "town_zips":
+        gdf, joined = _fetch_town_zips(sess, cfg, root, fips, fc, timeout)
+    else:
+        name = towns = ""
+        if "{county_name}" in fc["where"]:    # a layer keyed by plain county name
+            name = _county_name(sess, cfg, fips, timeout).split(" County, ")[0].replace("'", "''")
+        if "{towns}" in fc["where"]:          # a layer keyed by town (D53)
+            towns = ", ".join("'" + t.replace("'", "''") + "'" for t in _towns(fips))
+        where = fc["where"].format(county=fips[2:], fips=fips, county_name=name, towns=towns)
+        gdf = arcgis_fetch_where(
+            sess, fc["query_url"], where, fc["out_fields"], fc["id_field"], fc["page_size"], timeout,
+            cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0))
     gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty]
     gdf, audit = parcel_normalize.normalize(gdf, fc.get("normalize"))
+    audit = {**joined, **audit}
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / AUDIT_NAME).write_text(json.dumps(audit, indent=2), encoding="utf-8")
     tmp = out_dir / f"_part_{out.stem}.tmp"
@@ -790,7 +836,7 @@ def _fetch_parcels(sess, cfg, root, fips, timeout, force) -> tuple[int, str]:
     if not sp.get("fetch"):            # BYO: nothing to download (D38)
         return _user_parcels(cfg, root, sp)
     fc = cfg["fetch"][sp["fetch"]]
-    if fc.get("kind") == "arcgis_state":
+    if fc.get("kind") in ("arcgis_state", "town_zips"):
         return _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force)
     url = fc["url_template"].format(collection_id=fc["collection_id"], fips=fips)
     out_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
