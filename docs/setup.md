@@ -4,7 +4,7 @@ No Python experience needed. You install one free tool, [uv](https://docs.astral
 it handles Python and everything else. Allow about 600 MB for the software and 1 to 2 GB for
 each county's data.
 
-Only want a look? The [demo page](https://stanopia.github.io/us-land-screener/demo/) runs in
+Only want a look? The [demo page](https://us-land-screener.pages.dev/) runs in
 your browser with nothing to install.
 
 | | Works on | Tested automatically |

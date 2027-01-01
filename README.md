@@ -10,7 +10,7 @@ Pick a U.S. county. The screener keeps the vacant and farm tracts of 10 to 200 a
 ones that flood, lack a road or belong to a government, and ranks the rest from 0 to 100. It
 runs on your own computer and uses free public data.
 
-**[Try the demo in your browser](https://stanopia.github.io/us-land-screener/demo/)** ·
+**[Try the demo in your browser](https://us-land-screener.pages.dev/)** ·
 [Install it](docs/setup.md) · [See a sample report](docs/sample/README.md) ·
 [Build on it](docs/build-on-it.md)
 
@@ -22,11 +22,11 @@ runs on your own computer and uses free public data.
 
 | If you | Go to |
 |---|---|
-| Buy, sell or research land | The [demo](https://stanopia.github.io/us-land-screener/demo/), then the [one-page case study](docs/case-study.md) |
+| Buy, sell or research land | The [demo](https://us-land-screener.pages.dev/), then the [one-page case study](docs/case-study.md) |
 | Work with data | [What the results say](analysis/FINDINGS.md), the [test against real sales](analysis/sales_check/RESULTS.md) and 15 [SQL queries](analysis/queries) |
 | Write code | [How to build on it](docs/build-on-it.md) and the [decision log](docs/decisions.md) |
 
-[![The demo page: a map of invented parcels, the reasons behind one parcel's score, and sliders to change the weights](docs/images/demo.png)](https://stanopia.github.io/us-land-screener/demo/)
+[![The demo page: a map of invented parcels, the reasons behind one parcel's score, and sliders to change the weights](docs/images/demo.png)](https://us-land-screener.pages.dev/)
 
 *The demo uses an invented county. Move the sliders and the ranking changes.*
 
