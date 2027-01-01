@@ -102,6 +102,9 @@ def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
             statuses[ev.stage] = c
             if ev.detail:
                 c.write(ev.detail)
+        elif ev.status == "progress":
+            if statuses.get(ev.stage) is not None:
+                statuses[ev.stage].write(ev.detail.strip())
         elif ev.status == "reused":
             st.status(STAGE_LABELS[ev.stage] + " — already done, reusing it", state="complete")
         elif ev.status == "done":
@@ -396,9 +399,10 @@ def main() -> None:
     fresh = st.sidebar.checkbox("Start over instead of reusing saved steps", value=False)
     run_clicked = st.sidebar.button("Run screener", type="primary", width="stretch")
     if not choice.has_raw:
-        st.sidebar.caption("The first run of a county downloads 1 to 2 GB and can take "
-                           "10 to 30 minutes.")
-    st.sidebar.caption("Please don't click anything while it runs, because that stops it.")
+        st.sidebar.caption("The first run of a county downloads its data, often 0.4 to 1.5 GB. "
+                           "That takes minutes, or longer on a slow connection.")
+    st.sidebar.caption("Please don't click anything while it runs, because that stops it. "
+                       "If it stops, click Run screener again and it carries on.")
 
     cfg, fips = resolve_county(cfg_raw, choice.fips, root=root)
     st.title(cfg["project"]["county_name"])

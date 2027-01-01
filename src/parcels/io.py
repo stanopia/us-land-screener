@@ -296,7 +296,9 @@ def dedupe_polygons(
 def write_geoparquet(gdf: gpd.GeoDataFrame, path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    gdf.to_parquet(path)
+    tmp = path.with_name(path.name + ".part")  # a stopped write never leaves half a file under the real name
+    gdf.to_parquet(tmp)
+    tmp.replace(path)
 
 
 def read_geoparquet(path, columns=None) -> gpd.GeoDataFrame:

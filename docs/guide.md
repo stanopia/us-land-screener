@@ -89,9 +89,11 @@ browser opens automatically at `http://localhost:8501`.
   [setup guide](setup.md#the-easy-way-no-commands-to-type) shows where to click.
 - If Finder says the file can't be executed, run `chmod +x "Launch Parcels Screener.command"` once.
 - Only one instance at a time (it uses port 8501 — close the other window first).
-- **Don't click while a run is in progress** — a run is interrupted between stages.
-- The **first run of a new county downloads ~1–2 GB** (DEM tiles) and can take
-  10–30 minutes; already-fetched counties finish in well under a minute.
+- **Don't click while a run is in progress**, because that stops it. Click **Run screener**
+  again and it carries on from the downloads it already has.
+- The **first run of a new county downloads its data**: 0.4 GB for Kaufman, TX and 1.4 GB for
+  Gallatin, MT. Both took under 2 minutes on a fast connection ([timings](#first-run-times)).
+  Counties you already have finish in well under a minute.
 - Prefer a real app icon with no terminal window? Make an Automator **Application**
   ("Run Shell Script": `cd "/path/to/us-land-screener" && uv run parcels ui`) and
   keep it in your Dock. (Not committed — an Automator bundle is an opaque binary.)
@@ -105,14 +107,30 @@ uv run parcels run --county 48467      # Van Zandt: fetch (if needed) -> outputs
 `fetch` acquires every source for a county into `data/raw/<fips>/`, clipped to the
 parcels' bounding box + 6 mi: parcels from TxGIO StratMap (all 254 counties), FEMA
 NFHL via ArcGIS REST, roads (TxDOT in Texas, national Census TIGER/Line per-county
-elsewhere — chosen by `roads.source`, D36), USGS 3DEP DEM tiles (shared cache, hard-linked
-per county), TIGER places/tracts, and three environmental layers —
+elsewhere — chosen by `roads.source`, D36), USGS 3DEP DEM tiles (only the part
+around the parcels, D57), TIGER places/tracts, and three environmental layers —
 **wetlands** (USFWS NWI, tiled ArcGIS REST), **tree canopy** (MRLC NLCD via WCS,
 a raster clip), and **soils** (USDA SSURGO via Soil Data Access, POST/SQL). A
 `data/raw/<fips>/manifest.json` records the county name and per-source status; the
 environmental sources are `optional` (a missing one WARNs, never fails a run, and
 its factor scores half points with a flag). `fetch --only wetlands,canopy,soils`
 re-fetches just those.
+
+### If a download stops
+
+Run the same command again. Every source that finished is kept, and wetlands, soils and
+elevation also keep the map tiles they had finished (D58). `fetch` skips sources you already
+have, and `fetch --force` downloads them again. Unfinished pieces wait in
+`data/raw/<fips>/.partial/` and are dropped after 7 days (`fetch.resume_days`).
+
+### First-run times
+
+Measured on January 1, 2027, on a fast cloud connection. Yours will differ.
+
+| County | Before D57 and D58 | After |
+|---|---|---|
+| Kaufman, TX, downloads except the parcel file | 1.25 GB, 3.7 minutes | 0.39 GB, 32 to 41 seconds |
+| Gallatin, MT, all downloads | 3.4 GB, 7 to 11.5 minutes | 1.4 GB, about 85 seconds |
 
 > **Data varies by county.** StratMap field *names* are consistent statewide, but
 > some counties leave the land-use field (`STAT_LAND_`) blank (e.g. Van Zandt); the

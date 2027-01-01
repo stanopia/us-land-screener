@@ -287,7 +287,7 @@ def test_cli_fetch_only_validates_and_passes(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     captured = {}
     monkeypatch.setattr(cli.fetch_mod, "run_fetch",
-                        lambda cfg, root, fips, force=False, only=None: captured.update(only=only)
+                        lambda cfg, root, fips, force=False, only=None, progress=None: captured.update(only=only)
                         or {"sources": [], "ok": 0, "total": 0, "county_name": "X", "raw_dir": "r"})
     r = CliRunner()
     ok = r.invoke(cli.app, ["fetch", "--only", "wetlands"])
@@ -390,7 +390,7 @@ def test_fetch_tiger_roads_per_county_zip(tmp_path, monkeypatch):
 
     rec = {}
 
-    def fake_dl(sess, url, dest, timeout, force):
+    def fake_dl(sess, url, dest, timeout, force, *retry):
         rec["url"] = url
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(zpath, dest)

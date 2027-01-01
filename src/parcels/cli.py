@@ -133,7 +133,7 @@ def _load(county: str | None = None) -> tuple[dict, Path, str]:
 @contextmanager
 def _plain_errors() -> Iterator[None]:
     """Turn the failures a user can act on (a download, or a missing or unreadable source)
-    into a message and exit code 1. Bugs still show a traceback."""
+    into a message and exit code 1. Bugs still show a traceback. Ctrl-C exits 130."""
     try:
         yield
     except fetch_mod.FetchError as e:
@@ -145,6 +145,10 @@ def _plain_errors() -> Iterator[None]:
     except requests.RequestException as e:
         typer.echo(f"Download failed: {fetch_mod.plain_error(e)}. "
                    "Check your connection, then run the same command again.", err=True)
+    except KeyboardInterrupt:
+        typer.echo("\nStopped. Finished downloads are kept. Run the same command again to carry on "
+                   "from here.", err=True)
+        raise typer.Exit(code=130)
     else:
         return
     raise typer.Exit(code=1)
@@ -191,7 +195,7 @@ def fetch_cmd(
             )
             raise typer.Exit(code=2)
     with _plain_errors():
-        stats = fetch_mod.run_fetch(cfg, root, fips, force=force, only=only_list)
+        stats = fetch_mod.run_fetch(cfg, root, fips, force=force, only=only_list, progress=typer.echo)
     for s in stats["sources"]:
         typer.echo(f"  {s['name']:14s} {s['status']:9s} {s.get('detail', '')}")
     typer.echo(

@@ -197,3 +197,16 @@ CSV still has every column.
   Edge. It runs when its own files change or when someone starts it, not on every change, because
   it downloads 1 to 2 GB from public sites. It uses Windows Server and can't see the warning
   Windows shows about downloaded files, so it doesn't replace a person trying it on their own PC.
+
+- **D57. A first run downloads only the data it uses.** Elevation was most of the download,
+  because whole one-degree tiles were saved for every county. Now only the part within a mile
+  of the parcels is read, pixel for pixel, and FEMA's low-risk zones are left out because no
+  step used them. Full tiles you already have are still used. If the partial read fails, the
+  whole tile is downloaded. In Kaufman and Gallatin, MT, every value of every scored parcel is
+  the same as before.
+- **D58. Sources download at the same time, and a stopped run carries on.** After the parcels,
+  each source comes from its own site, with at most 4 requests at once to each. A source
+  moves into `data/raw/` only when it is complete. Before, a run stopped halfway through the
+  elevation or soil download looked finished, and the next run scored with the gap. When a
+  missing source arrives later, every step is worked out again, so scores never keep the
+  half points they had without it.

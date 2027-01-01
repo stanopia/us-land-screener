@@ -85,7 +85,7 @@ def _install(monkeypatch, calls):
         _touch(r, c, "scored")
         return ({"n": 1, "grades": {"A": 1, "B": 0, "C": 0}, "value_suspect": 0}, 0.1)
 
-    def fake_fetch(c, r, fips, force=False, only=None):
+    def fake_fetch(c, r, fips, force=False, only=None, progress=None):
         calls.append(("fetch", fips, force, only))
         d = pipeline.io.resolve_path(r, c["raw"]["parcels"]["dir"])
         d.mkdir(parents=True, exist_ok=True)
@@ -377,7 +377,7 @@ def test_plain_error(err, text):
 
 
 def _failing_fetch(name, detail="example.gov answered with error 503"):
-    def fake(c, r, fips, force=False, only=None):
+    def fake(c, r, fips, force=False, only=None, progress=None):
         return {"county_name": "Test County, TX", "ok": 0, "total": 1, "raw_dir": "",
                 "sources": [{"name": name, "status": "FAILED", "detail": detail}]}
     return fake
