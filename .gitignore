@@ -3,6 +3,7 @@
 # out/ are generated.
 data/
 out/
+sample-workspace/
 
 # Python-generated files
 __pycache__/

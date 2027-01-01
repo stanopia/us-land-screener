@@ -98,6 +98,19 @@ browser opens automatically at `http://localhost:8501`.
   ("Run Shell Script": `cd "/path/to/us-land-screener" && uv run parcels ui`) and
   keep it in your Dock. (Not committed — an Automator bundle is an opaque binary.)
 
+## Try the dashboard without a download
+
+This builds a small made-up county and opens the real dashboard on it. Every parcel, owner, road
+and city is invented.
+
+```bash
+uv run python scripts/build_sample_county.py sample-workspace
+uv run parcels --root sample-workspace --config sample-workspace/config.yaml ui
+```
+
+Pick **Sample County (made up)** and click **Run screener**. It takes a few seconds. The county
+sits in the open sea, so the street map behind it is empty.
+
 ## Screen any Texas county
 
 ```bash
