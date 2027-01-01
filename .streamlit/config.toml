@@ -11,6 +11,8 @@ gatherUsageStats = false
 toolbarMode = "viewer"
 
 [server]
+# only this computer can open the dashboard, not others on the same network
+address = "localhost"
 showEmailPrompt = false
 fileWatcherType = "none"
 runOnSave = false
