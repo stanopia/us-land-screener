@@ -36,8 +36,15 @@ shows real Kaufman County totals and the map, with no single parcels.*
 **No commands to type:** choose **Code**, then **Download ZIP**, and unzip it. Double-click
 `Launch Parcels Screener.command` on a Mac or `Launch Parcels Screener.bat` on Windows, and
 agree when it offers to install [uv](https://docs.astral.sh/uv/), a free tool that installs
-Python for you. The [setup guide](docs/setup.md#the-easy-way-no-commands-to-type) explains the
-warnings your computer may show. No one has confirmed this route on a real Mac or PC yet.
+Python for you.
+
+> **On a Mac, the first try is blocked.** The warning only offers **Done** and **Move to Trash**.
+> Click **Done**, open **System Settings**, then **Privacy & Security**, scroll down and click
+> **Open Anyway**. Confirm if it asks again. You only need to do this once.
+
+The [setup guide](docs/setup.md#the-easy-way-no-commands-to-type) has every step, including the
+Windows warning. This route has worked on a real Mac that already had uv. No one has confirmed
+the uv install step or a Windows PC yet.
 
 **Prefer a terminal?**
 
