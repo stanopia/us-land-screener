@@ -42,12 +42,30 @@ def test_offers_match_spec_rounding(scoring_cfg):
     assert c["prop_id"] == "1"
 
 
+def test_page_leads_with_the_appraisal_unless_offers_are_turned_on(scoring_cfg):
+    row = {**_scored(False).iloc[0], "value_ratio": 0.5, "comp_median_vpa": 60_000.0, "comp_n": 24}
+    c = export_pdf.pdf_content(row, scoring_cfg)
+    head, second = export_pdf._value_lines(c)
+    assert "$900,000" in head and "$30,000 an acre" in head
+    assert "24 similar parcels" in second and "$60,000 an acre" in second
+    assert "offer:" not in head + second and "30-40%" not in c["disclaimer"]
+
+    # a comparison that was masked (D28) is never printed
+    masked = export_pdf.pdf_content({**row, "value_ratio": float("nan")}, scoring_cfg)
+    assert "$60,000" not in export_pdf._value_lines(masked)[1]
+
+    on = {**scoring_cfg, "offer": {**scoring_cfg["offer"], "show": True}}
+    c = export_pdf.pdf_content(row, on)
+    assert "$270,000 - $360,000" in export_pdf._value_lines(c)[0]
+    assert "30-40%" in c["disclaimer"]
+
+
 def test_vintage_and_disclaimer(scoring_cfg):
     c = export_pdf.pdf_content(_scored(False).iloc[0], scoring_cfg)
     assert c["vintage"] == 2025  # the row's tax_year, not a hardcode
     assert c["source_vintage"] == 2025 and c["source_label"] == "StratMap"  # P5-M2b (was stratmap_vintage)
     dl = c["disclaimer"].lower()
-    assert "illustrative" in dl
+    assert "not an appraisal" in dl and "offer to purchase" in dl
     assert "comps" in dl or "comparable" in dl
 
 
@@ -143,6 +161,8 @@ def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style, load
 
     notes_t = next(t for t in ax.texts if t.get_text().startswith("Data vintage"))
     disc_t = next(t for t in ax.texts if t.get_fontstyle() == "italic")
+    assert not any(t.get_parse_math() for t in ax.texts if t.get_text().count("$") > 1), (
+        "two dollar signs on a line would be drawn as a formula")
     notes_bb = notes_t.get_window_extent(r)
     disc_bb = disc_t.get_window_extent(r)
     axes_bb = ax.get_window_extent(r)

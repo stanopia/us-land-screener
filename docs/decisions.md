@@ -416,3 +416,10 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   without seeing the flags, gave 0 in 21 passed parcels against 11 in all 50. Land that no check
   could see is set aside, never passed. A person's verdict in `data/reviews/` beats the checks.
   Scores, ranks, grades and the top 50 are unchanged.
+- **D47** (drafted 2026-12-31) **for people who buy or sell land**. The PDF and dashboard no
+  longer lead with 30% to 40% of appraised value, which reads as a lowball price. The PDF shows
+  the tax appraisal beside the median of similar land nearby, and what to check next.
+  `offer.show: true` brings the range back. The CSVs, scores, ranks and flags are unchanged. The
+  double-click launchers offer to install uv, so a first run needs no typed commands. The demo
+  page adds Kaufman County totals and the map already in the README, and still holds no single
+  real parcel.
