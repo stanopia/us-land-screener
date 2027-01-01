@@ -125,7 +125,7 @@ The files contain real owners' names. Read [Privacy](../README.md#privacy) befor
 | `uv` isn't recognized | Close the terminal and open a new one |
 | `No pyproject.toml found`, or `parcels` isn't found | You're in the wrong folder. Repeat step 4 |
 | Port 8501 is in use | Close the other dashboard window, or add `--port 8502` |
-| A download fails | Run it again. It keeps what it already has |
+| `Could not get all the data` | The message names the site that failed. Run it again: it keeps what it already has |
 | A county stops with a message | Some counties publish no usable values. See [Where it works](../README.md#where-it-works) |
 
 Still stuck? [Open an issue](https://github.com/stanopia/us-land-screener/issues) with your

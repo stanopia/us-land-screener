@@ -137,18 +137,18 @@ def test_summary_crs_note_only_for_derived_crs(tmp_path, scoring_cfg):
     (tmp_path / "enrich_meta.json").write_text(json.dumps(
         {"crs": {"working": 26914, "basis": "utm_auto: NAD83 / UTM zone 14N from the parcel extent"}}))
     _, s = summary.run_summary(cfg, tmp_path)
-    assert any("working CRS: EPSG:26914" in n for n in s["notes"])
+    assert any("projection: EPSG:26914" in n for n in s["notes"])
     # a state_working (TX) CRS -> silent (Kaufman unchanged)
     (tmp_path / "enrich_meta.json").write_text(json.dumps(
         {"crs": {"working": 32138, "basis": "crs.state_working"}}))
     _, s2 = summary.run_summary(cfg, tmp_path)
-    assert not any("working CRS" in n for n in s2["notes"])
+    assert not any("projection" in n for n in s2["notes"])
 
 
 def test_vacancy_note_counts_only_the_fallback_flag():
     flags = ["imp_zero_fallback;no_acq_date", "no_acq_date", "", "no_acq_date;imp_zero_fallback"]
     note = summary.vacancy_note(flags, 4)
-    assert note.startswith("vacancy inferred for 2 of 4 parcels (50%)")
+    assert note.startswith("Vacant land: 2 of 4 parcels (50%)")
     assert "aerial photo" in note
     assert summary.vacancy_note(["no_acq_date", ""], 2) is None
     assert summary.vacancy_note([], 0) is None

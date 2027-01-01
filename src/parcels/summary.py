@@ -21,10 +21,16 @@ def vacancy_note(flags, scored_n: int) -> str | None:
     if not n:
         return None
     return (
-        f"vacancy inferred for {n:,} of {scored_n:,} parcels ({n / scored_n:.0%}): no usable "
-        "land-use code, only no building value on the tax roll (imp_zero_fallback). Check a "
-        "recent aerial photo (D43)."
+        f"Vacant land: {n:,} of {scored_n:,} parcels ({n / scored_n:.0%}) have no usable land-use "
+        "code. They count as vacant only because the tax roll shows no building value, so check "
+        "a recent aerial photo."
     )
+
+
+def flag_labels(cell, cfg: dict) -> list[str]:
+    """A row's flags in plain words (config flags.labels); a flag without one keeps its code."""
+    labels = cfg.get("flags", {}).get("labels") or {}
+    return [labels.get(f, f) for f in str(cell or "").split(";") if f]
 
 
 def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
@@ -54,8 +60,8 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     # flags and the shortened ACS window are explained rather than read as anomalies.
     notes = [
         (meta.get("parcels") or {}).get("acq_note") or
-        "no_acq_date flags every parcel by design: the StratMap source carries a "
-        "constant snapshot acquisition date (D13), so the hold component is 0 for all."
+        "Purchase dates: the Texas parcel data has no real ones, so no parcel earns points "
+        "for long ownership."
     ]
     vacancy = vacancy_note(scored["flags"], len(scored))
     if vacancy:
@@ -63,49 +69,50 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     if acs_window and acs_window["base"] != 2020:
         span = acs_window["current"] - acs_window["base"]
         notes.append(
-            f"tract_growth_pct spans a {span}-year ACS window "
-            f"({acs_window['base']}->{acs_window['current']}), not a 4-year one; "
-            "the growth threshold is unchanged (D15)."
+            f"Population growth covers {span} years ({acs_window['base']} to "
+            f"{acs_window['current']}), but the points scale was set for 4, so growth points run "
+            "a little low."
         )
 
     # environmental factors: status per source; missing ones scored half (D24)
     env = meta.get("env", {})
     for name, info in env.items():
         if info.get("status") != "ok":
-            notes.append(f"{name}: no data for this county, so it scored half points and each "
-                         "parcel is flagged (D24).")
+            notes.append(f"{name.capitalize()}: no data for this county, so every parcel scored "
+                         "half points on it.")
         elif info.get("n_missing"):
-            notes.append(f"{name}: {info['n_missing']} parcels had no data (half points, flagged).")
+            notes.append(f"{name.capitalize()}: {info['n_missing']} parcels had no data, so they "
+                         "scored half points on it.")
 
     val = meta.get("valuation")
     if val:
         p = val.get("params", {})
         notes.append(
-            "value factor: appraised $/acre vs the median of comparable vacant/ag parcels "
-            f"({val.get('source')}: within {p.get('radius_mi')} mi, "
-            f"+/-{int(p.get('acreage_band', 0) * 100)}% acreage, >={p.get('min_peers')} peers) "
-            "-- a noisy lead-finder, not a valuation; "
-            f"{val.get('n_few_peers', 0)} parcels had too few peers and "
-            f"{val.get('n_unusable_value', 0)} no usable value (half points, flagged no_comps)."
+            "Value: compares each tax appraisal per acre with the median of similar vacant or farm "
+            f"parcels (within {p.get('radius_mi')} miles, size within "
+            f"{int(p.get('acreage_band', 0) * 100)}%, at least {p.get('min_peers')} of them). "
+            "It finds leads, not market value. "
+            f"{val.get('n_few_peers', 0)} parcels had too few to compare with and "
+            f"{val.get('n_unusable_value', 0)} no usable value, so they scored half points."
         )
 
     # road source: only the non-default (TIGER) source carries a note, so
     # Kaufman/TxDOT stdout + PDF footer are unchanged.
     ps = meta.get("parcels") or {}
     if ps.get("note"):
-        notes.append(f"parcels: {ps['note']}")
+        notes.append(f"Parcels: {ps['note']}")
 
     rd = meta.get("roads") or {}
     if rd.get("note"):
-        notes.append(f"roads: {rd['note']}")
+        notes.append(f"Roads: {rd['note']}")
 
     # working CRS: note only a per-county-derived CRS (auto UTM or a county
     # override); TX/state_working and an explicit int print nothing (Kaufman unchanged).
     cm = meta.get("crs") or {}
     basis = cm.get("basis") or ""
     if basis.startswith("utm_auto") or basis == "crs.county_working":
-        notes.append(f"working CRS: EPSG:{cm['working']} ({basis}); acres/distances are "
-                     "computed in this projection (D37).")
+        notes.append(f"Map projection: EPSG:{cm['working']} ({basis}). Acres and distances are "
+                     "measured in it.")
 
     # data-staleness: advisory only; None if cfg has no `staleness` block.
     # staleness.report never raises (this runs in the PDF path too).

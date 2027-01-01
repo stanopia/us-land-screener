@@ -177,6 +177,17 @@ def export_all(cfg: dict, root: Path, report: Reporter | None = None) -> dict[st
     return out
 
 
+def _fetched(cfg: dict, root: Path, fips: str, stats: dict, report: Reporter | None) -> None:
+    """Close the fetch stage: warn about downloads the run can do without, and stop on the
+    rest (FetchError) after the reporter has the per-source results."""
+    try:
+        warnings = fetch_mod.check_fetched(cfg, root, fips, stats)
+    except fetch_mod.FetchError:
+        _emit(report, StageEvent("fetch", "done", result=stats))
+        raise
+    _emit(report, StageEvent("fetch", "done", detail="\n".join(warnings), result=stats))
+
+
 def run_pipeline(
     cfg: dict, root: Path, fips: str, *, fresh: bool = False, refetch: bool = False,
     report: Reporter | None = None
@@ -184,7 +195,7 @@ def run_pipeline(
     """Fetch(-if-missing), then the reuse cascade, then the four exports. Returns
     {"fetch": stats|None, "stages": {stage: "computed"|"reused"}, "exports": {...}}.
     `refetch` force re-downloads every raw source and implies a full recompute
-    on the new raw. Exceptions propagate (the CLI lets them; the UI wraps this call)."""
+    on the new raw. Exceptions propagate: the CLI and the UI turn them into messages."""
     result: dict[str, Any] = {"fetch": None, "stages": {}, "exports": {}}
 
     # three mutually-exclusive fetch arms.
@@ -194,14 +205,14 @@ def run_pipeline(
                                  detail=f"refetching every raw source for {fips}..."))
         stats = fetch_mod.run_fetch(cfg, root, fips, force=True)
         result["fetch"] = stats
-        _emit(report, StageEvent("fetch", "done", result=stats))
+        _fetched(cfg, root, fips, stats, report)
     elif not raw_present(cfg, root):
         # with no raw data for this county there is nothing to run.
         _emit(report, StageEvent("fetch", "start",
                                  detail=f"no raw data for {fips}; fetching first..."))
         stats = fetch_mod.run_fetch(cfg, root, fips, force=False)
         result["fetch"] = stats
-        _emit(report, StageEvent("fetch", "done", result=stats))
+        _fetched(cfg, root, fips, stats, report)
     else:
         # parcels exist but a later source (e.g. an environmental layer) may be absent
         # — top up just those, merging the manifest, without a full re-fetch.
@@ -212,7 +223,7 @@ def run_pipeline(
                 detail=f"missing raw sources for {fips}: {', '.join(missing)}; fetching first..."))
             stats = fetch_mod.run_fetch(cfg, root, fips, force=False, only=missing)
             result["fetch"] = stats
-            _emit(report, StageEvent("fetch", "done", result=stats))
+            _fetched(cfg, root, fips, stats, report)
 
     # refetch implies fresh: the new raw must recompute every downstream stage.
     reuse = cfg["run"]["reuse_interim"] and not fresh and not refetch

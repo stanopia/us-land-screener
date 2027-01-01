@@ -14,6 +14,8 @@ import os
 import shlex
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -127,6 +129,26 @@ def _load(county: str | None = None) -> tuple[dict, Path, str]:
     return cfg, loc.root, fips
 
 
+@contextmanager
+def _plain_errors() -> Iterator[None]:
+    """Turn the failures a user can act on (a download, or a missing or unreadable source)
+    into a message and exit code 1. Bugs still show a traceback."""
+    try:
+        yield
+    except fetch_mod.FetchError as e:
+        typer.echo(str(e), err=True)
+    except io.DataError as e:
+        typer.echo(f"Problem with the {e.source} data: {e.message}.\n"
+                   "Run `parcels check-data` for the full list of sources, or "
+                   "`parcels fetch` to download what is missing.", err=True)
+    except requests.RequestException as e:
+        typer.echo(f"Download failed: {fetch_mod.plain_error(e)}. "
+                   "Check your connection, then run the same command again.", err=True)
+    else:
+        return
+    raise typer.Exit(code=1)
+
+
 def _echo(event: pipeline.StageEvent) -> None:
     """Reporter for `run`/`export`: print the CLI-parity line for each stage."""
     if event.detail:
@@ -159,7 +181,8 @@ def fetch_cmd(
                 f"unknown source(s): {', '.join(bad)}; valid: {', '.join(cfg['raw'])}", err=True
             )
             raise typer.Exit(code=2)
-    stats = fetch_mod.run_fetch(cfg, root, fips, force=force, only=only_list)
+    with _plain_errors():
+        stats = fetch_mod.run_fetch(cfg, root, fips, force=force, only=only_list)
     for s in stats["sources"]:
         typer.echo(f"  {s['name']:14s} {s['status']:9s} {s.get('detail', '')}")
     typer.echo(
@@ -202,7 +225,8 @@ def profile(
 def filter_cmd(county: CountyOpt = None) -> None:
     """Clean, use/acreage filter, hard exclusions, and funnel."""
     cfg, root, _ = _load(county)
-    funnel, stats, dt = filters.run_filter(cfg, root)
+    with _plain_errors():
+        funnel, stats, dt = filters.run_filter(cfg, root)
     typer.echo(
         f"clean: {stats['n_clean']} parcels "
         f"(raw {stats['n_raw']}, exact-duplicate polygons dropped {stats['n_raw'] - stats['n_clean']})"
@@ -218,7 +242,8 @@ def filter_cmd(county: CountyOpt = None) -> None:
 def enrich(county: CountyOpt = None) -> None:
     """Slope, distances, tract growth, shape, owner signal (survivors)."""
     cfg, root, _ = _load(county)
-    stats, dt = enrich_mod.run_enrich(cfg, root)
+    with _plain_errors():
+        stats, dt = enrich_mod.run_enrich(cfg, root)
     typer.echo(
         f"enriched {stats['n']} survivors | ACS 5-yr {stats['acs_base_vintage']}->"
         f"{stats['acs_current_vintage']} | tract_no_base={stats['tract_no_base']}"
@@ -247,7 +272,8 @@ def export(county: CountyOpt = None) -> None:
     if not scored_path.exists():
         typer.echo(f"no scored data at {scored_path}; run `parcels score` first", err=True)
         raise typer.Exit(code=2)
-    pipeline.export_all(cfg, root, report=_echo)
+    with _plain_errors():
+        pipeline.export_all(cfg, root, report=_echo)
 
 
 @app.command("export-public")
@@ -282,7 +308,8 @@ def check_roll_cmd(
     if not scored_path.exists():
         typer.echo(f"no scored data at {scored_path}; run `parcels run --county {fips}` first", err=True)
         raise typer.Exit(code=2)
-    zip_path = fetch_mod.fetch_county_roll(cfg, root, fips, force=force)
+    with _plain_errors():
+        zip_path = fetch_mod.fetch_county_roll(cfg, root, fips, force=force)
     try:
         path, table = roll_check.run_check(cfg, root, fips, zip_path)
     except ValueError as e:
@@ -317,7 +344,7 @@ def check_built_cmd(
     try:
         layers = fetch_mod.fetch_built_layers(cfg, root, parcels, date.today(), force=force)
     except (requests.RequestException, OSError, ValueError) as e:
-        typer.echo(f"could not download the building or satellite layers: {e}", err=True)
+        typer.echo(f"could not download the building or satellite layers: {fetch_mod.plain_error(e)}", err=True)
         raise typer.Exit(code=1)
     path, table, meta = built_check.run_check(cfg, root, layers)
     for line in built_check.format_report(table, meta, cfg):
@@ -505,7 +532,8 @@ def run(
     if refetch and fips == cfg["run"].get("baseline_fips"):
         typer.echo(f"WARNING: refetching baseline county {fips}; the byte-identical fixture "
                    "will need re-capturing after review.")
-    pipeline.run_pipeline(cfg, root, fips, fresh=fresh, refetch=refetch, report=_echo)
+    with _plain_errors():
+        pipeline.run_pipeline(cfg, root, fips, fresh=fresh, refetch=refetch, report=_echo)
 
 
 def launch_command(port: int, headless: bool, python: str = sys.executable,

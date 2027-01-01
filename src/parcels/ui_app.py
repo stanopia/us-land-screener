@@ -20,17 +20,19 @@ _PKG_DIR = str(Path(__file__).resolve().parent)
 sys.path[:] = [p for p in sys.path if p and str(Path(p).resolve()) != _PKG_DIR]
 
 import pandas as pd  # noqa: E402
+import requests  # noqa: E402
 import streamlit as st  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 
 from parcels import io, outreach, parcel_source, pipeline, ui_model  # noqa: E402
 from parcels.config import load_config, resolve_county  # noqa: E402
 from parcels.export_map import GRADE_COLORS  # noqa: E402
+from parcels.fetch import FetchError, plain_error  # noqa: E402
 
 STAGE_LABELS = {
     "fetch": "Downloading data",
     "filter": "Filtering parcels",
-    "enrich": "Enriching",
+    "enrich": "Measuring each parcel",
     "score": "Scoring & grading",
     "csv": "Writing CSV",
     "map": "Building map",
@@ -95,7 +97,7 @@ def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
             if ev.detail:
                 c.write(ev.detail)
         elif ev.status == "reused":
-            st.status(STAGE_LABELS[ev.stage] + " — reused cached interim", state="complete")
+            st.status(STAGE_LABELS[ev.stage] + " — already done, reusing it", state="complete")
         elif ev.status == "done":
             c = statuses.get(ev.stage)
             if ev.stage == "fetch":
@@ -105,7 +107,10 @@ def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
                     c.update(label=f"{STAGE_LABELS['fetch']} — {ok}/{total} sources",
                              state="complete" if ok == total else "error")
                     if stats.get("sources"):
-                        c.dataframe(pd.DataFrame(stats["sources"]), hide_index=True)
+                        c.dataframe(_named_sources(pd.DataFrame(stats["sources"]), cfg),
+                                    hide_index=True)
+                if ev.detail:
+                    st.warning(ev.detail)
             elif c is not None:
                 secs = f" — {ev.seconds:.1f}s" if ev.seconds is not None else ""
                 c.update(label=STAGE_LABELS[ev.stage] + f" — done{secs}", state="complete")
@@ -113,8 +118,12 @@ def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
     try:
         pipeline.run_pipeline(cfg, root, fips, fresh=fresh, report=report)
         st.success(f"Done — results for {cfg['project']['county_name']} are below.")
+    except FetchError as e:
+        st.error("\n\n".join(str(e).splitlines()))
     except io.DataError as e:
-        st.error(f"Data problem — {e}. Try re-fetching this county, or check the source.")
+        st.error(f"Problem with the {e.source} data: {e.message}.")
+    except requests.RequestException as e:
+        st.error(f"Download failed: {plain_error(e)}. Check your connection, then try again.")
     except Exception as e:  # noqa: BLE001 — surface any failure to the user, don't crash the app
         st.error(f"Run failed: {e}")
         with st.expander("Error detail"):
@@ -123,7 +132,13 @@ def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
         lock.release()
 
 
-def _column_config() -> dict:
+def _named_sources(df: pd.DataFrame, cfg: dict, column: str = "name") -> pd.DataFrame:
+    """A source table with plain source names instead of config keys."""
+    labels = cfg.get("source_labels") or {}
+    return df.assign(**{column: [labels.get(n, n) for n in df[column]]})
+
+
+def _column_config(labels: dict[str, str]) -> dict:
     """Display formatting for the top-50 table (cosmetic only — no domain values):
     money columns as whole dollars, scores/distances/acres to a sensible precision,
     the Google-Maps link as an 'Open' button, and prop_id as a link to the county
@@ -138,7 +153,7 @@ def _column_config() -> dict:
                  "prop_id": st.column_config.LinkColumn(
                      "prop_id", display_text=ui_model.CAD_LINK_DISPLAY_TEXT,
                      help="Opens the county appraisal district record (a web search "
-                          "when no CAD template is configured for this county)"),
+                          "when this county has no direct link set up)"),
                  "comp_n": st.column_config.NumberColumn("comp_n", format="%d")}
     for c in money:
         cfg[c] = st.column_config.NumberColumn(c, format="$%d")
@@ -146,6 +161,8 @@ def _column_config() -> dict:
         cfg[c] = st.column_config.NumberColumn(c, format="%.2f")
     for c in one:
         cfg[c] = st.column_config.NumberColumn(c, format="%.1f")
+    for c, label in labels.items():  # plain headings
+        cfg[c] = {**cfg.get(c, {}), "label": label}
     return cfg
 
 
@@ -171,12 +188,16 @@ def _show_results(cfg: dict, root: Path) -> None:
     if dash.tax_year:
         bits.append(f"tax year {dash.tax_year}")
     if dash.acs_window:
-        bits.append(f"ACS growth {dash.acs_window['base']}→{dash.acs_window['current']}")
-    bits.append(f"last fetch {dash.acquired_at}" if dash.acquired_at
-                else "raw data: manual download")
+        bits.append(f"population growth {dash.acs_window['base']} to {dash.acs_window['current']}")
+    bits.append(f"downloaded {dash.acquired_at[:10]}" if dash.acquired_at
+                else "data downloaded by hand")
     if dash.generated_at:
         bits.append(f"last run {dash.generated_at:%Y-%m-%d %H:%M}")
     st.caption(" · ".join(bits))
+
+    headings = cfg["ui"].get("column_labels") or {}
+    col_labels = {c: st.column_config.Column(label=label) for c, label in headings.items()}
+    flag_names = cfg.get("flags", {}).get("labels") or {}
 
     # data-staleness banner, assessed live as of today
     fresh = dash.staleness
@@ -184,17 +205,19 @@ def _show_results(cfg: dict, root: Path) -> None:
         c = fresh["counts"]
         if fresh["warnings"]:
             st.warning(
-                f"**Data freshness** (as of {fresh['as_of']}): {c['stale']} stale, "
-                f"{c['unknown']} unknown source(s).\n\n"
-                + "\n".join(f"- {w}" for w in ui_model.clean_freshness_warnings(fresh))
+                f"**Some data may be out of date** (checked {fresh['as_of']}): {c['stale']} old, "
+                f"{c['unknown']} with no known date.\n\n"
+                + "\n".join(f"- {w}" for w in ui_model.clean_freshness_warnings(
+                    fresh, cfg.get("source_labels")))
             )
         else:
-            st.caption(f"Data freshness (as of {fresh['as_of']}): all assessed sources within policy.")
-        with st.expander("Data sources & vintages"):
-            src_df = pd.DataFrame(fresh["sources"])
+            st.caption(f"All data is recent enough (checked {fresh['as_of']}).")
+        with st.expander("Data sources and dates"):
+            src_df = _named_sources(pd.DataFrame(fresh["sources"]), cfg, "source")
             want = cfg["ui"].get("freshness_columns", [])
             have = [col for col in want if col in src_df.columns]
-            st.dataframe(src_df[have] if have else src_df, hide_index=True, width="stretch")
+            st.dataframe(src_df[have] if have else src_df, hide_index=True, width="stretch",
+                         column_config=col_labels)
             missing = [col for col in want if col not in src_df.columns]
             if missing:
                 st.caption("columns not available: " + ", ".join(missing))
@@ -204,19 +227,19 @@ def _show_results(cfg: dict, root: Path) -> None:
     cols[1].metric("Grade A", dash.grades.get("A", 0))
     cols[2].metric("Grade B", dash.grades.get("B", 0))
     cols[3].metric("Grade C", dash.grades.get("C", 0))
-    cols[4].metric("Value-suspect", dash.value_suspect)
+    cols[4].metric("Unusable value", dash.value_suspect)
 
     vacancy = ui_model.vacancy_warning(dash.flag_counts, len(dash.top50))
     if vacancy:
         st.warning(vacancy)
 
-    st.subheader("Funnel")
+    st.subheader("How the list was narrowed")
     funnel_df = ui_model.funnel_table(dash.funnel, cfg)
     st.dataframe(
         funnel_df[["label", "remaining", "removed", "share_pct"]],
         hide_index=True, width="stretch",
         column_config={
-            "label": "Stage",
+            "label": "Step",
             "remaining": st.column_config.NumberColumn("Remaining", format="%d"),
             "removed": st.column_config.NumberColumn("Removed", format="%d"),
             "share_pct": st.column_config.ProgressColumn(
@@ -225,10 +248,11 @@ def _show_results(cfg: dict, root: Path) -> None:
     )
 
     if dash.caveats or dash.notes:
-        label = f"Caveats & notes ({len(dash.caveats)} flags · {len(dash.notes)} notes)"
+        label = f"Data gaps and notes ({len(dash.caveats) + len(dash.notes)})"
         with st.expander(label, expanded=False):
             for cav in dash.caveats:
-                st.warning(f"**{cav.flag}** — {cav.count} of {cav.total} top rows: {cav.text}")
+                st.warning(f"**{flag_names.get(cav.flag, cav.flag)}** ({cav.count} of the top {cav.total}). "
+                           f"{cav.text} In the CSV: `{cav.flag}`.")
             for note in dash.notes:
                 st.info(note)
 
@@ -242,7 +266,7 @@ def _show_results(cfg: dict, root: Path) -> None:
         # and st.html injects into the main DOM (wrong for a whole HTML document), so
         # neither replaces this; the streamlit pin keeps components.html available.
         components.html(html, height=cfg["ui"]["map_height_px"], scrolling=False)
-        st.caption("Basemap tiles need an internet connection.")
+        st.caption("The background map needs an internet connection.")
     else:
         st.warning("No map yet for this county — run the screener.")
 
@@ -252,25 +276,26 @@ def _show_results(cfg: dict, root: Path) -> None:
                    "the original ones. The checks can miss one small new home, so look at a photo first.")
         st.dataframe(
             _style(ui_model.with_cad_links(
-                dash.shortlist, dash.fips, dash.county,
+                ui_model.plain_flags(dash.shortlist, cfg), dash.fips, dash.county,
                 cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"], tax_year=dash.tax_year)),
-            hide_index=True, height=cfg["ui"]["table_height_px"], column_config=_column_config(),
+            hide_index=True, height=cfg["ui"]["table_height_px"], column_config=_column_config(headings),
         )
         short_p = io.resolve_path(root, cfg["shortlist"]["out"])
-        st.download_button("Download shortlist.csv", data=short_p.read_bytes(),
+        st.download_button("Download the shortlist (CSV)", data=short_p.read_bytes(),
                            file_name=f"shortlist_{dash.fips}.csv", mime="text/csv")
 
     st.subheader("Top 50")
     df = dash.top50
     c1, c2 = st.columns([2, 3])
     grades_sel = c1.multiselect("Grade", ["A", "B", "C"], default=["A", "B", "C"])
-    flags_sel = c2.multiselect("Has any flag", list(dash.flag_counts.keys()), default=[])
+    flags_sel = c2.multiselect("Has any of these data gaps", list(dash.flag_counts.keys()), default=[],
+                               format_func=lambda f: flag_names.get(f, f))
     acres_sel = None
     if "gis_acres" in df.columns and len(df):
         amin, amax = float(df["gis_acres"].min()), float(df["gis_acres"].max())
         if amin < amax:
             acres_sel = st.slider("Acres", min_value=amin, max_value=amax, value=(amin, amax))
-    query = st.text_input("Search (owner, situs, prop id, city)", "")
+    query = st.text_input("Search (owner, address, parcel ID, city)", "")
 
     filtered = ui_model.filter_top50(
         df, grades=grades_sel, acres=acres_sel, flags_any=flags_sel,
@@ -282,27 +307,28 @@ def _show_results(cfg: dict, root: Path) -> None:
         columns[at:at] = ["offer_low", "offer_high"]
     if "built_check" in filtered.columns:  # only after `parcels check-built` (D45)
         columns.insert(columns.index("prop_id") + 1, "built_check")
-        st.caption("**built_check**: `looks_built` means check a photo first; "
+        st.caption("**Built on?** `looks_built` means check a photo first. "
                    "`no_sign` can still miss one small new home.")
     view, missing = ui_model.table_view(filtered, columns)
     view = ui_model.with_cad_links(
         view, dash.fips, dash.county,
         cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"],
         tax_year=dash.tax_year)
-    st.caption(f"{len(view)} of {len(df)} rows")
+    view = ui_model.plain_flags(view, cfg)
+    st.caption(f"{len(view)} of {len(df)} parcels")
     if missing:
         st.caption("columns not present in this county's data: " + ", ".join(missing))
     st.dataframe(
         _style(view), hide_index=True, height=cfg["ui"]["table_height_px"],
-        column_config=_column_config(),
+        column_config=_column_config(headings),
     )
 
     d1, d2, d3 = st.columns(3)
     if paths["csv"].exists():
-        d1.download_button("Download top50.csv", data=paths["csv"].read_bytes(),
+        d1.download_button("Download the top 50 (CSV)", data=paths["csv"].read_bytes(),
                            file_name=f"top50_{dash.fips}.csv", mime="text/csv")
     if paths["pdf"].exists():
-        d2.download_button("Download parcel_01.pdf", data=paths["pdf"].read_bytes(),
+        d2.download_button("Download the one-page report (PDF)", data=paths["pdf"].read_bytes(),
                            file_name=f"parcel_01_{dash.fips}.pdf", mime="application/pdf")
     # Owner mailing list carries PII (names + addresses): built in memory (cached by
     # the scored-parquet fingerprint), never written into the app or committed. Hidden
@@ -314,10 +340,9 @@ def _show_results(cfg: dict, root: Path) -> None:
         mail_bytes = _mail_bytes(cfg, root, (str(scored_p), s.st_mtime_ns, s.st_size))
     if mail_bytes is not None:
         d3.download_button(
-            "Download owner mailing list (PII)", data=mail_bytes,
+            "Download owner mailing list (private)", data=mail_bytes,
             file_name=f"owner_mailing_list_{dash.fips}.csv", mime="text/csv",
-            help="Public appraisal-roll names + mailing addresses for the top owners. "
-                 "Keep private; do not commit.",
+            help="Names and mailing addresses from the public tax roll. Keep it private.",
         )
 
 
@@ -342,13 +367,12 @@ def main() -> None:
         format_func=lambda f: _county_label(by_fips[f]),
     )
     choice = by_fips[choice_fips]
-    fresh = st.sidebar.checkbox("Recompute every stage (ignore cached interim)", value=False)
+    fresh = st.sidebar.checkbox("Start over instead of reusing saved steps", value=False)
     run_clicked = st.sidebar.button("Run screener", type="primary", width="stretch")
     if not choice.has_raw:
-        st.sidebar.caption("First run of a new county downloads ~1–2 GB (DEM tiles) and can "
-                           "take 10–30 minutes.")
-    st.sidebar.caption("Please don't click while a run is in progress — it is interrupted "
-                       "between stages.")
+        st.sidebar.caption("The first run of a county downloads 1 to 2 GB and can take "
+                           "10 to 30 minutes.")
+    st.sidebar.caption("Please don't click anything while it runs, because that stops it.")
 
     cfg, fips = resolve_county(cfg_raw, choice.fips, root=root)
     st.title(cfg["project"]["county_name"])
@@ -357,8 +381,8 @@ def main() -> None:
     fk = psp.get("fetch")
     sv = cfg["fetch"][fk].get("vintage") if fk else psp.get("vintage")
     vlabel = psp.get("vintage_label")
-    src_bit = f"{vlabel} parcels vintage {sv}" if (vlabel and sv) else psp["label"]
-    st.caption(f"FIPS {fips} · {src_bit}")
+    src_bit = f"{vlabel} parcels, {sv}" if (vlabel and sv) else psp["label"]
+    st.caption(f"County code {fips} · {src_bit}")
 
     if run_clicked:
         _run(cfg, root, fips, fresh)
@@ -367,7 +391,7 @@ def main() -> None:
 
     log = st.session_state.get("last_run_log")
     if log:
-        with st.expander("Last run log"):
+        with st.expander("Log of the last run"):
             st.dataframe(pd.DataFrame(log, columns=["stage", "status", "detail"]),
                          hide_index=True, width="stretch")
 

@@ -30,6 +30,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import geopandas as gpd
 import pandas as pd
@@ -46,6 +47,57 @@ from . import roads as roads_mod
 from .config import resolve_working_crs
 
 M_PER_MILE = 1609.344
+
+
+class FetchError(Exception):
+    """A download the run can't continue without has failed. The message is plain
+    language and complete, so the CLI and dashboard show it as it is."""
+
+
+def plain_error(e: BaseException) -> str:
+    """One plain sentence for a failure: which site, and what it did. Anything that isn't
+    a network failure keeps its own message."""
+    if not isinstance(e, requests.RequestException):
+        return str(e) or type(e).__name__
+    req = e.request if e.request is not None else getattr(e.response, "request", None)
+    url = getattr(req, "url", None) or getattr(e.response, "url", None)
+    host = urlsplit(url).hostname if isinstance(url, str) else None
+    site = host or "the download site"
+    if isinstance(e, requests.HTTPError) and e.response is not None:
+        return f"{site} answered with error {e.response.status_code}"
+    if isinstance(e, requests.Timeout):
+        return f"{site} took too long to answer"
+    if isinstance(e, requests.exceptions.ProxyError):
+        return f"a proxy or firewall blocked the connection to {site}"
+    if isinstance(e, requests.ConnectionError):
+        return f"could not connect to {site}"
+    return f"the download from {site} failed ({type(e).__name__})"
+
+
+def check_fetched(cfg: dict, root: Path, fips: str, stats: dict) -> list[str]:
+    """After a fetch: raise FetchError if a source the run needs is not on disk, else return
+    a warning line per failed download (an optional layer, or a refresh that kept the old file)."""
+    labels = cfg.get("source_labels") or {}
+
+    def name(s: dict) -> str:
+        return f"{labels[s['name']]} ({s['name']})" if s["name"] in labels else s["name"]
+
+    failed = [s for s in stats.get("sources", []) if s["status"] == "FAILED"]
+    if not failed:
+        return []
+    absent = set(missing_sources(cfg, root))
+    needed = [s for s in failed if s["name"] in absent and not cfg["raw"][s["name"]].get("optional")]
+    if needed:
+        raise FetchError("\n".join([
+            f"Could not get all the data for {stats.get('county_name') or fips}, so nothing was scored.",
+            *(f"  {name(s)}: {s['detail']}" for s in needed),
+            "If a site was down or your connection dropped, run the same command again. "
+            "Downloads that finished are kept."]))
+    return [
+        f"warning: {name(s)} was not downloaded ({s['detail']}); "
+        + ("parcels score half points on it and are flagged" if s["name"] in absent
+           else "using the copy already on this computer")
+        for s in failed if s["name"] in cfg["raw"]]
 
 
 # --- low-level helpers ------------------------------------------------------
@@ -570,8 +622,8 @@ def _fetch_parcels(sess, cfg, root, fips, timeout, force) -> tuple[int, str]:
         _download(sess, url, zip_path, timeout, force)
     except requests.HTTPError as e:
         raise RuntimeError(
-            f"parcels for {fips} not on TxGIO ({e}); fall back to the county CAD or Regrid, "
-            f"or set parcels.source: file and drop a parcel file into {out_dir} (see field_map.file)"
+            f"{plain_error(e)}. If it stays that way, get a parcel file from the county appraisal "
+            f"district, set parcels.source: file and put it in {out_dir} (see field_map.file)"
         ) from e
     extract = zip_path.with_suffix("")
     shutil.rmtree(extract, ignore_errors=True)
@@ -862,7 +914,13 @@ def run_fetch(
                     entry["acquired_at"] = datetime.fromtimestamp(m).strftime("%Y-%m-%dT%H:%M:%S")
             sources.append(entry)
         except Exception as e:  # noqa: BLE001 — record and continue so one failure isn't fatal
-            sources.append({"name": name, "status": "FAILED", "detail": str(e)[:200]})
+            sources.append({"name": name, "status": "FAILED", "detail": plain_error(e)[:400]})
+
+    def lookup_name() -> str:
+        try:
+            return _county_name(sess, cfg, fips, timeout)
+        except requests.RequestException:  # only a label: never the reason a run stops
+            return cfg.get("project", {}).get("county_name") or f"County {fips}"
 
     manifest_path = io.resolve_path(root, cfg["interim"]["manifest"])
     existing: dict = {}
@@ -876,7 +934,7 @@ def run_fetch(
         # parcels first — they define the county bbox everything else clips to.
         step("parcels", lambda: _fetch_parcels(sess, cfg, root, fips, timeout, force))
         parcels_ok = sources[-1]["status"] == "ok"
-        county_name = _county_name(sess, cfg, fips, timeout)
+        county_name = lookup_name()
         if parcels_ok:
             # A county fetched for the first time had no parcel file when its config was
             # resolved, so its projection was unknown. Fill it in for the rest of this
@@ -891,7 +949,7 @@ def run_fetch(
                 sources.append({"name": name, "status": "skipped", "detail": "no parcels bbox"})
     else:
         # subset: reuse the existing county name (avoid a network call) when merging.
-        county_name = existing.get("county_name") or _county_name(sess, cfg, fips, timeout)
+        county_name = existing.get("county_name") or lookup_name()
         bbox_wgs, _ = _bbox_from_parcels(cfg, root)
         for name in only:
             if name in steps:

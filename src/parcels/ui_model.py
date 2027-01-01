@@ -23,7 +23,7 @@ from urllib.parse import quote, quote_plus
 
 import pandas as pd
 
-from . import built_check, io, shortlist, staleness
+from . import built_check, io, shortlist, staleness, summary
 from .config import CONFIG_ENV, ROOT_ENV, Locations, locate  # noqa: F401 (re-exported)
 
 _TX_COUNTIES_PATH = Path(__file__).with_name("tx_counties.json")
@@ -143,11 +143,11 @@ def _threshold_suffixes(cfg: dict) -> dict[str, str]:
     ex = cfg.get("exclusions", {})
     out: dict[str, str] = {}
     if "acres_min" in f and "acres_max" in f:
-        out["acreage"] = f" ({f['acres_min']}–{f['acres_max']} ac)"
+        out["acreage"] = f" ({f['acres_min']} to {f['acres_max']} acres)"
     if "max_pct_area" in ex.get("flood", {}):
-        out["excl_flood"] = f" (>{ex['flood']['max_pct_area']}% SFHA)"
+        out["excl_flood"] = f" ({ex['flood']['max_pct_area']}% of the parcel at most)"
     if "max_dist_m" in ex.get("frontage", {}):
-        out["excl_frontage"] = f" (>{ex['frontage']['max_dist_m']} m from a road)"
+        out["excl_frontage"] = f" (within {ex['frontage']['max_dist_m']} m)"
     return out
 
 
@@ -256,7 +256,7 @@ def table_view(df: pd.DataFrame, columns: list[str]) -> tuple[pd.DataFrame, list
 _HINT_SEP = " — "  # staleness.assess joins "<source>: <human> — <fix hint>" with this
 
 
-def clean_freshness_warnings(block: dict) -> list[str]:
+def clean_freshness_warnings(block: dict, labels: dict[str, str] | None = None) -> list[str]:
     """The UI-only view of the staleness `warnings`: the human message without the
     trailing CLI fix hint. The SAME warning strings feed `parcels freshness`/`run`
     stdout (a byte-identical proof), so the hint is stripped HERE, never in
@@ -264,9 +264,19 @@ def clean_freshness_warnings(block: dict) -> list[str]:
     out: list[str] = []
     for w in block.get("warnings", []):
         head = w.partition(_HINT_SEP)[0].rstrip()
+        source, colon, rest = head.partition(":")
+        if labels and colon and source in labels:
+            head = f"{labels[source]}:{rest}".replace(": vintage ", ": data from ")
         if head:
             out.append(head)
     return out
+
+
+def plain_flags(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """The table with its flag codes in plain words (the CSV keeps the codes)."""
+    if "flags" not in df.columns:
+        return df
+    return df.assign(flags=["; ".join(summary.flag_labels(f, cfg)) for f in df["flags"].fillna("")])
 
 
 # Streamlit LinkColumn display_text regex. In streamlit 1.64 a display_text string is

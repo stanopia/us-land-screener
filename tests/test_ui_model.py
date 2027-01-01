@@ -97,9 +97,9 @@ def test_funnel_table_labels_carry_thresholds():
     ]
     df = ui_model.funnel_table(funnel, cfg)
     labels = dict(zip(df["stage"], df["label"]))
-    assert "10–200 ac" in labels["acreage"]
-    assert ">25% SFHA" in labels["excl_flood"]
-    assert ">30 m" in labels["excl_frontage"]
+    assert "10 to 200 acres" in labels["acreage"]
+    assert "25% of the parcel at most" in labels["excl_flood"]
+    assert "within 30 m" in labels["excl_frontage"]
     assert df.loc[df["stage"] == "total", "share_pct"].iloc[0] == 100.0
     assert df.loc[df["stage"] == "use_filter", "share_pct"].iloc[0] == 40.0
 
@@ -262,6 +262,8 @@ def test_clean_freshness_warnings_drops_cli_hints():
         "canopy: config fetch.canopy.year missing",
         "parcels: data tax_year 2025 differs from configured vintage 2024",
     ]
+    assert ui_model.clean_freshness_warnings(block, {"parcels": "County parcels"})[0] == (
+        "County parcels: data from 2025 is 20 months old (limit 18)")
     assert ui_model.clean_freshness_warnings({"warnings": []}) == []
     assert ui_model.clean_freshness_warnings({}) == []
     assert not any("`" in w or "parcels fetch" in w for w in got)
@@ -354,6 +356,17 @@ def test_shipped_ui_config_links_glossary_and_columns():
         cols = ui[key]
         assert len(cols) == len(set(cols))
         assert set(cols) <= set(CSV_COLUMNS), f"{key} not a subset of CSV_COLUMNS"
+
+
+def test_dashboard_shows_plain_words_for_every_column_source_and_flag():
+    cfg = load_config(find_config())
+    ui = cfg["ui"]
+    assert set(ui["table_columns"]) | set(ui["freshness_columns"]) <= set(ui["column_labels"])
+    assert set(cfg["source_labels"]) == {*cfg["raw"], "acs"}
+    df = pd.DataFrame({"flags": ["no_comps;no_acq_date", "", None]})
+    shown = ui_model.plain_flags(df, cfg)["flags"].tolist()
+    assert shown == ["Value could not be compared with similar land; No purchase date", "", ""]
+    assert df["flags"][0] == "no_comps;no_acq_date"  # the source table is not changed
 
 
 def test_vacancy_warning_only_when_vacancy_is_inferred():

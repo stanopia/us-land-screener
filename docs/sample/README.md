@@ -4,7 +4,7 @@
 what the screener produces, without any real person's details. The scoring and layout come
 from the screener's own code.
 
-![One-page report for an invented parcel: locator plot, ten factor scores, facts table and appraised value](sample-report.png)
+![One-page report for an invented parcel: score and grade, small map, points for ten factors, facts and appraised value](sample-report.png)
 
 | File | What it is |
 |---|---|

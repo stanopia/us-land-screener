@@ -121,37 +121,33 @@ def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style, load
     import matplotlib.pyplot as plt
 
     content = export_pdf.pdf_content(_scored(False).iloc[0], scoring_cfg)
-    # 7 notes: acq (D13) + vacancy (D43) + growth (D15) + all three env layers missing
-    # (D24) + value (D26) -- a heavier load than Kaufman's 5, to catch a future note
-    # tipping the block back into the disclaimer.
+    # 7 notes: purchase dates + vacancy + growth + all three environmental layers missing
+    # + value -- a heavier load than Kaufman's 5, to catch a future note tipping the block
+    # back into the disclaimer. The wording matches summary.build_summary.
     notes = [
-        "no_acq_date flags every parcel by design: the StratMap source carries a "
-        "constant snapshot acquisition date (D13), so the hold component is 0 for all.",
+        "Purchase dates: the Texas parcel data has no real ones, so no parcel earns points "
+        "for long ownership.",
         summary.vacancy_note(["imp_zero_fallback"] * 2008 + [""] * 828, 2836),
-        "tract_growth_pct spans a 3-year ACS window (2021->2024), not a "
-        "4-year one; the growth threshold is unchanged (D15).",
-        "wetlands: no data for this county, so it scored half points and each parcel "
-        "is flagged (D24).",
-        "soils: no data for this county, so it scored half points and each parcel "
-        "is flagged (D24).",
-        "canopy: no data for this county, so it scored half points and each parcel "
-        "is flagged (D24).",
-        "value factor: appraised $/acre vs the median of comparable vacant/ag parcels "
-        "(appraisal_peers: within 5 mi, +/-50% acreage, >=5 peers) -- a noisy "
-        "lead-finder, not a valuation; 23 parcels had too few peers and 107 no usable "
-        "value (half points, flagged no_comps).",
+        "Population growth covers 3 years (2021 to 2024), but the points scale was set for 4, "
+        "so growth points run a little low.",
+        *(f"{name}: no data for this county, so every parcel scored half points on it."
+          for name in ("Wetlands", "Soils", "Canopy")),
+        "Value: compares each tax appraisal per acre with the median of similar vacant or farm "
+        "parcels (within 5 miles, size within 50%, at least 5 of them). It finds leads, not "
+        "market value. 23 parcels had too few to compare with and 107 no usable value, so they "
+        "scored half points.",
     ]
 
     sources = scoring_cfg["parcels"]["sources"]
     if load == "north_carolina":  # the longest real set of notes
         nc = sources["north_carolina"]
-        notes = [nc["acq_note"], notes[1], notes[2], notes[-1], f"parcels: {nc['note']}",
-                 f"roads: {scoring_cfg['roads']['sources']['tiger']['note']}",
-                 "working CRS: EPSG:26917 (utm_auto: NAD83 / UTM zone 17N from the parcel "
-                 "extent); acres/distances are computed in this projection (D37)."]
+        notes = [nc["acq_note"], notes[1], notes[2], notes[-1], f"Parcels: {nc['note']}",
+                 f"Roads: {scoring_cfg['roads']['sources']['tiger']['note']}",
+                 "Map projection: EPSG:26917 (utm_auto: NAD83 / UTM zone 17N from the parcel "
+                 "extent). Acres and distances are measured in it."]
     elif load == "kaufman":
         notes = [notes[0], notes[1], notes[2],
-                 "soils: 5 parcels had no data (half points, flagged).", notes[-1]]
+                 "Soils: 5 parcels had no data, so they scored half points on it.", notes[-1]]
 
     fig = plt.figure(figsize=(8.5, 11))
     ax = fig.add_subplot(export_pdf._page_grid(fig)[2, :])
@@ -159,7 +155,7 @@ def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style, load
     fig.canvas.draw()
     r = fig.canvas.get_renderer()
 
-    notes_t = next(t for t in ax.texts if t.get_text().startswith("Data vintage"))
+    notes_t = next(t for t in ax.texts if t.get_text().startswith("Data: 2025 tax roll"))
     disc_t = next(t for t in ax.texts if t.get_fontstyle() == "italic")
     assert not any(t.get_parse_math() for t in ax.texts if t.get_text().count("$") > 1), (
         "two dollar signs on a line would be drawn as a formula")
@@ -177,6 +173,50 @@ def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style, load
     # 3) neither block runs off the right edge of the footer box
     assert notes_bb.x1 <= axes_bb.x1 + 1.0, "notes overflow the right edge"
     assert disc_bb.x1 <= axes_bb.x1 + 1.0, "disclaimer overflows the right edge"
+
+
+def _full_row(**over) -> dict:
+    return {**_scored(False).iloc[0], "owner_name": "MADE-UP OWNER", "mail_state": None,
+            "stat_land_use": "", "mean_slope_pct": 1.0, "polsby_popper": 0.6, "pct_wetland": None,
+            "pct_canopy": 25.0, "soil_septic_rating": float("nan"), "soil_dwelling_rating": 0.4,
+            "nearest_major_road": "Sample Road 1", "dist_major_road_mi": 0.3, "nearest_city": "Dunmore",
+            "dist_city_mi": 0.5, "inside_city": False, "tract_growth_pct": 10.0,
+            "value_ratio": 0.5, "comp_n": 24, "comp_median_vpa": 60_000.0, **over}
+
+
+def test_facts_say_when_data_is_missing(scoring_cfg):
+    row = _full_row()
+    land, place = map(dict, export_pdf._facts(row, export_pdf.pdf_content(row, scoring_cfg)))
+    assert land["Wetland"] == "no data" and "septic no data, homes 0.40" in land["Soil limits"]
+    assert land["Land-use code"] == place["Owner's state"] == "blank on the tax roll"
+    assert place["Value an acre"] == "50% of similar land nearby"
+    masked = _full_row(value_ratio=float("nan"), comp_n=None)
+    assert dict(export_pdf._facts(masked, export_pdf.pdf_content(masked, scoring_cfg))[1])[
+        "Value an acre"] == "no usable comparison"
+
+
+def test_every_flag_has_plain_words_and_they_fit_the_page(scoring_cfg, pdf_style):
+    import matplotlib.pyplot as plt
+
+    labels = scoring_cfg["flags"]["labels"]
+    assert set(labels) == set(scoring_cfg["ui"]["flag_glossary"])
+    assert summary.flag_labels("no_comps;brand_new", scoring_cfg) == [labels["no_comps"], "brand_new"]
+    assert summary.flag_labels("", scoring_cfg) == []
+
+    row = _full_row(flags=";".join(labels), owner_name="A VERY LONG MADE-UP OWNER NAME " * 3)
+    fig = plt.figure(figsize=(8.5, 11))
+    grid = export_pdf._page_grid(fig)
+    ax, below = fig.add_subplot(grid[1, :]), fig.add_subplot(grid[2, :])
+    export_pdf._draw_facts(ax, row, export_pdf.pdf_content(row, scoring_cfg), scoring_cfg)
+    r = fig.canvas.get_renderer()
+    boxes = [t.get_window_extent(r) for t in ax.texts]
+    shown = " ".join(t.get_text() for t in ax.texts)
+    plt.close(fig)
+    assert not any(code in shown for code in labels)
+    assert min(b.y0 for b in boxes) > below.get_window_extent(r).y1
+    assert max(b.x1 for b in boxes) <= ax.get_window_extent(r).x1 + 1
+    # no text in one column runs into the next
+    assert not any(a is not b and a.overlaps(b) for a in boxes for b in boxes)
 
 
 def test_title_reflects_configured_county(scoring_cfg):
