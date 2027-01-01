@@ -387,13 +387,14 @@ def main() -> None:
     fips_options = [o.fips for o in options]  # stable across runs (sorted by name)
     default_fips = cfg_raw.get("project", {}).get("default_fips")
     default_idx = fips_options.index(default_fips) if default_fips in fips_options else 0
-    # Options are FIPS strings (stable) with a key, so the selection survives the
-    # rerun after a run finishes; the raw/results markers refresh via format_func,
-    # which isn't part of the widget identity. Passing CountyOption objects would
-    # reset the picker to the default whenever a run changed a county's last_run.
+    # The browser sends the chosen label back, so a label that changes mid-session
+    # ("data ready" to "results" after a run) no longer matches and the picker jumps to
+    # the default county. Keep each label as first shown; a page reload refreshes them.
+    labels = ui_model.keep_labels(st.session_state.setdefault("county_labels", {}),
+                                  {o.fips: _county_label(o) for o in options})
     choice_fips = st.sidebar.selectbox(
         "County", fips_options, index=default_idx, key="county_fips",
-        format_func=lambda f: _county_label(by_fips[f]),
+        format_func=lambda f: labels[f],
     )
     choice = by_fips[choice_fips]
     fresh = st.sidebar.checkbox("Start over instead of reusing saved steps", value=False)

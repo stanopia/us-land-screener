@@ -112,6 +112,13 @@ def list_counties(cfg_raw: dict, root: Path) -> list[CountyOption]:
     return sorted(options, key=lambda o: o.name)
 
 
+def keep_labels(shown: dict[str, str], current: dict[str, str]) -> dict[str, str]:
+    """`shown` with any new county added. A label already shown never changes."""
+    for fips, label in current.items():
+        shown.setdefault(fips, label)
+    return shown
+
+
 def _disk_county_name(root: Path, man_tpl: str, fips: str) -> str | None:
     """county_name from a county's fetch manifest, if present (cheap; None on any miss)."""
     try:

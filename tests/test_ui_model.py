@@ -373,3 +373,10 @@ def test_vacancy_warning_only_when_vacancy_is_inferred():
     msg = ui_model.vacancy_warning({"no_acq_date": 50, "imp_zero_fallback": 43}, 50)
     assert "43 of the top 50" in msg and "aerial photo" in msg
     assert ui_model.vacancy_warning({"no_acq_date": 50}, 50) is None
+
+
+def test_county_label_never_changes_once_shown():
+    """The picker went back to the default county when a run changed the chosen label."""
+    shown = ui_model.keep_labels({}, {"40999": "Sample • data ready"})
+    shown = ui_model.keep_labels(shown, {"40999": "Sample ✓ results", "48257": "Kaufman"})
+    assert shown == {"40999": "Sample • data ready", "48257": "Kaufman"}
