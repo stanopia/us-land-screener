@@ -125,3 +125,18 @@ def test_fetch_county_roll_uses_config_url(cfg, tmp_path, monkeypatch):
 def test_cli_unconfigured_county_exits_2(tmp_path):
     r = CliRunner().invoke(cli.app, ["--root", str(tmp_path), "check-roll", "--county", "48467"])
     assert r.exit_code == 2 and "no county roll is configured" in r.output
+
+
+def test_cli_writes_the_report_and_changes_no_score(cfg, scored, tmp_path, monkeypatch):
+    p = io.resolve_path(tmp_path, cfg["interim"]["scored"])
+    cmd = ["--root", str(tmp_path), "check-roll", "--county", FIPS]
+    early = CliRunner().invoke(cli.app, cmd)
+    assert early.exit_code == 2 and "first" in early.output
+    p.parent.mkdir(parents=True)
+    scored.to_parquet(p)
+    before = p.read_bytes()
+    z = _roll_zip(tmp_path / "r.zip", cfg, [_row("10"), _row("20", land="A2")])
+    monkeypatch.setattr(fetch, "fetch_county_roll", lambda *a, **k: z)
+    r = CliRunner().invoke(cli.app, cmd)
+    assert r.exit_code == 0 and "scores unchanged" in r.output, r.output
+    assert "SECRET" not in r.output and p.read_bytes() == before

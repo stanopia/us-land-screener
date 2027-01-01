@@ -153,8 +153,8 @@ CSV still has every column.
   satellite half turns itself off where most land never turns green.
 - **D46. `parcels shortlist` lists the best-ranked parcels the checks didn't question.** About
   half the flags are false alarms, so they still don't change a score. Skipping a good parcel
-  costs little, because the next one takes its place. In Kaufman, by Claude's review of aerial
-  photos, 1 of the first 50 is built on instead of 15, and the average score is 78.9 instead of
+  costs little, because the next one takes its place. In Kaufman, using aerial photos read
+  with Claude's help, 1 of the first 50 is built on instead of 15, and the average score is 78.9 instead of
   80.0. In ranks 51 to 100, judged without seeing the flags, none of the 21 parcels that passed
   were built on, against 11 of all 50. Land no check could see is set aside. Your own verdict
   beats the checks.
@@ -170,3 +170,104 @@ CSV still has every column.
 - **D49. A failed download stops the run with a short message.** It names the source and the
   site that failed. A missing optional layer gives a warning, and so does a refresh that falls
   back on the copy you already have.
+- **D50. The score is tested on what land became, and the weights stay as they are.** Vacant
+  land on old maps was scored with the data of the time, then checked for new lots today. Higher
+  scores went with more lots in Kaufman and Buncombe counties but not in Johnston, and distance
+  to a city alone did as well or better in all three. The method was fixed before the results.
+  Changing weights to fit three counties would fit their quirks, so nothing changed. See the
+  [full test](../analysis/outcome_check/RESULTS.md).
+- **D53. Vermont parcels download automatically, by town.** The state lists parcels by town, so
+  a committed table says which towns make up each county. The value used is the town's full
+  listed value. Some towns report zero for both land and buildings. That means "not split",
+  so the building value is treated as unknown, not as zero, and those parcels aren't screened.
+  Reading the zeros as real would have let houses through as vacant land. The value floor is
+  unchanged, and 387 of Windham County's 800 parcels fall below it.
+- **D53a. Town, village and borough land is left out in Vermont and Connecticut.** There, towns
+  are the local government, as cities and counties are elsewhere. This removed 27 parcels in
+  Windham County, Vermont, and 10 in New London County, Connecticut, 3 of them in a top 50. The
+  words are set for those two states only, so no other state changes. Stan approved this on
+  January 1, 2027.
+- **D54. Massachusetts parcels download one town file at a time.** One missing town stops the
+  run, so part of a county can't pass for all of it. When several tax records share one shape,
+  their values are added up. Land in the Chapter 61 programs is assessed on its use, so its
+  value is left blank instead of passing for a market value. The first real run also showed
+  that FEMA has no digital flood map for Franklin County, which had read as "no flood risk".
+  Every run now warns when 5% or more of the parcels have no flood map, going by FEMA's own
+  outline of the area it has mapped.
+- **D55. Connecticut is screened by its eight old counties.** The Census switched to planning
+  regions in 2022, so population is matched by tract number, and roads come from 2021, the last
+  year published by county. Towns word land use their own way, so a short list of word rules
+  sorts it into vacant, farm or forest, and other. A parcel drawn in several pieces with one
+  identical record is joined into one. Towns without appraised values are named, not
+  filled in from assessed values. A few values that look far too high are left as published.
+- **D56. Florida's building value is worked out, because the state doesn't publish one.** It is
+  market value less the land's market value, with farmland moved from its tax value to its market
+  value first. On about 95,000 records from six counties, no parcel without a listed building or
+  other improvement came out above $1, except 88 records in Alachua and Marion counties. Those 88
+  are left out, not wrongly called vacant. The other way, 52 records with a listed building came
+  out at zero, so a few could still look vacant. Two download fixes came with it: pages are
+  asked for by exact ID range, because the largest counties timed out, and a FEMA flood shape too
+  big to send is asked for again with coordinates rounded to about 4 inches.
+  The $3,000 value floor is unchanged, though it rejects 1,473 of Madison County's 1,680 values.
+- **D56a. Four states get their own value floor, by one rule.** A value below the floor is treated
+  as unusable. In Kaufman County the $3,000 floor is 23% of the typical (median) value of vacant
+  and farm land of 10 to 200 acres, $12,945 an acre. The same 23% of each state's own typical value,
+  rounded to $100, gives Vermont $500, Massachusetts $1,000, Connecticut $1,500 and Florida $1,400.
+  The typical values came from every such parcel in each state's download, about 160,000 in all. The
+  floors reject 3% to 9% of those statewide, against 3% in Kaufman. Average scores fell in all four
+  test counties, because parcels lost the half points given for a missing value. Texas, Wisconsin,
+  Montana and North Carolina keep $3,000. Stan approved this on January 1, 2027.
+- **D57. A first run downloads only the data it uses.** Elevation was most of the download,
+  because whole one-degree tiles were saved for every county. Now only the part within a mile
+  of the parcels is read, pixel for pixel, and FEMA's low-risk zones are left out because no
+  step used them. Full tiles you already have are still used. If the partial read fails, the
+  whole tile is downloaded. In Kaufman and Gallatin, MT, every value of every scored parcel is
+  the same as before.
+- **D58. Sources download at the same time, and a stopped run carries on.** After the parcels,
+  each source comes from its own site, with at most 4 requests at once to each. A source
+  moves into `data/raw/` only when it is complete. Before, a run stopped halfway through the
+  elevation or soil download looked finished, and the next run scored with the gap. When a
+  missing source arrives later, every step is worked out again, so scores never keep the
+  half points they had without it. Elevation and satellite images are read by
+  threads that stay open until the program closes. On Windows the program could freeze when
+  such a thread ended, because GDAL closes its web connections at that moment.
+- **D59. Sharing results without owner names takes one step.** `parcels share`, or **Make a copy
+  to share** in the dashboard, makes a ZIP of the map, top 50 and PDF. The owner columns are
+  removed before those files are drawn, so a name can't slip in. Parcel IDs and locations stay,
+  because the results are useless without them. The everyday files still show owners, since they
+  are for your own use. Every result also says what wasn't checked: sale prices, zoning, title,
+  utilities, legal road access and whether the owner would sell. Scores, ranks and the CSV are
+  unchanged.
+- **D60. An automated check does a whole first use on Windows.** It downloads the ZIP, starts the
+  launcher, lets it install everything, and runs two real counties, one in Montana and one in
+  Wisconsin, in the dashboard with Microsoft Edge. The Texas parcel site refuses GitHub's
+  machines, so Kaufman can't be used. It runs when its own files change or when someone starts
+  it, not on every change, because it downloads hundreds of megabytes from public sites. It uses
+  Windows Server and can't see the warning Windows shows about downloaded files, so it doesn't
+  replace a person trying it on their own PC.
+- **D61. Four more failures give a short message instead of a crash:** a damaged parcel file, an
+  empty one, a county where no parcel passes the filters, and steps run out of order. Results
+  are unchanged.
+- **D62. A made-up county tests the whole tool, and coverage has a floor.** Its expected scores
+  are worked out by hand, so the test doesn't only repeat what the tool says. The Linux check
+  fails below 90% coverage. That is a safety net, not a target. Coverage tools are added only for
+  that run, so the project has no new dependency.
+- **D63. The public demo is a light page plus a video, not a hosted dashboard.** The page opens at
+  once, never sleeps and holds no owner details. The dashboard is built for one person on
+  their own computer, and its files hold owner names. `scripts/build_sample_county.py` builds a
+  made-up county, so anyone can try the real dashboard with no download.
+- **D64. The demo can show a real county, scanned ahead of time.** `scripts/build_county_page.py`
+  turns a finished run into a page that filters and re-ranks in the browser, over public-domain
+  USGS aerial photos. It uses Kaufman County because Texas releases that parcel data as CC0. Owner
+  names, mailing and site addresses, parcel numbers and the out-of-state-owner points are left
+  out, so its scores use the other nine factors, and its grade cutoffs are set to match the
+  tool's totals for each grade. A true live scan of a whole county is not
+  practical in a browser: the downloads are 0.4 to 1.4 GB.
+- **D65. Giant wetland shapes are downloaded once, and a missing layer makes results provisional.**
+  In Iowa County, WI, one river system is a single shape with a 7,400-mile outline (about 33 MB). The
+  wetlands site sent it again with every map tile it touches, and ran out of time. Shapes more
+  than 300 km around are now left out of the tiles and fetched one by one. A failed tile no longer
+  cancels the rest: it is asked for again until nothing has finished for 3 minutes. If a land
+  layer is still missing, D24's half points stay, but the run summary, dashboard, map, PDF and
+  shared copy call the results provisional and say to run the county again. Scores made with
+  all the data don't change.

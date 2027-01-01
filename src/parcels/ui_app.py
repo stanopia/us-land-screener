@@ -24,7 +24,7 @@ import requests  # noqa: E402
 import streamlit as st  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 
-from parcels import io, outreach, parcel_source, pipeline, ui_model  # noqa: E402
+from parcels import io, outreach, parcel_source, pipeline, share, summary, ui_model  # noqa: E402
 from parcels.config import load_config, resolve_county  # noqa: E402
 from parcels.export_map import GRADE_COLORS  # noqa: E402
 from parcels.fetch import FetchError, plain_error  # noqa: E402
@@ -68,6 +68,12 @@ def _mail_bytes(_cfg: dict, _root: Path, key: tuple) -> bytes | None:
         return None
 
 
+@st.cache_data(show_spinner="Making a copy without owner names…")
+def _share_bytes(_cfg: dict, _root: Path, key: tuple) -> bytes:
+    """The ZIP without owner details, cached by the scored-parquet fingerprint."""
+    return share.run_share(_cfg, _root).read_bytes()
+
+
 def _county_label(o: ui_model.CountyOption) -> str:
     if o.has_outputs:
         tag = "  ✓ results"
@@ -96,6 +102,9 @@ def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
             statuses[ev.stage] = c
             if ev.detail:
                 c.write(ev.detail)
+        elif ev.status == "progress":
+            if statuses.get(ev.stage) is not None:
+                statuses[ev.stage].write(ev.detail.strip())
         elif ev.status == "reused":
             st.status(STAGE_LABELS[ev.stage] + " — already done, reusing it", state="complete")
         elif ev.status == "done":
@@ -194,6 +203,10 @@ def _show_results(cfg: dict, root: Path) -> None:
     if dash.generated_at:
         bits.append(f"last run {dash.generated_at:%Y-%m-%d %H:%M}")
     st.caption(" · ".join(bits))
+
+    if dash.provisional:
+        st.error(dash.provisional)
+    st.info(summary.LIMITS)
 
     headings = cfg["ui"].get("column_labels") or {}
     col_labels = {c: st.column_config.Column(label=label) for c, label in headings.items()}
@@ -323,6 +336,8 @@ def _show_results(cfg: dict, root: Path) -> None:
         column_config=_column_config(headings),
     )
 
+    st.caption("These files show owner names, so keep them to yourself. To send results to someone, "
+               "use the copy below them.")
     d1, d2, d3 = st.columns(3)
     if paths["csv"].exists():
         d1.download_button("Download the top 50 (CSV)", data=paths["csv"].read_bytes(),
@@ -334,16 +349,32 @@ def _show_results(cfg: dict, root: Path) -> None:
     # the scored-parquet fingerprint), never written into the app or committed. Hidden
     # if scored data is missing or predates the mail fields.
     scored_p = io.resolve_path(root, cfg["interim"]["scored"])
-    mail_bytes = None
+    mail_bytes, key = None, None
     if scored_p.exists():
         s = scored_p.stat()
-        mail_bytes = _mail_bytes(cfg, root, (str(scored_p), s.st_mtime_ns, s.st_size))
+        key = (str(scored_p), s.st_mtime_ns, s.st_size)
+        mail_bytes = _mail_bytes(cfg, root, key)
     if mail_bytes is not None:
         d3.download_button(
             "Download owner mailing list (private)", data=mail_bytes,
             file_name=f"owner_mailing_list_{dash.fips}.csv", mime="text/csv",
             help="Names and mailing addresses from the public tax roll. Keep it private.",
         )
+
+    if key is not None:
+        st.subheader("Share these results")
+        st.caption("A ZIP with the map, top 50 and one-page report, without owner names or addresses. Parcel "
+                   "IDs and locations stay in, and the county's website may show the owners.")
+        if st.button("Make a copy to share"):
+            st.session_state["share_key"] = key
+        if st.session_state.get("share_key") == key:
+            try:
+                zipped = _share_bytes(cfg, root, key)
+            except (io.DataError, ValueError, OSError) as e:
+                st.error(f"Couldn't make the copy: {e}")
+            else:
+                st.download_button("Download the copy without owner names (ZIP)", data=zipped,
+                                   file_name=f"share_{dash.fips}.zip", mime="application/zip")
 
 
 def main() -> None:
@@ -358,21 +389,23 @@ def main() -> None:
     fips_options = [o.fips for o in options]  # stable across runs (sorted by name)
     default_fips = cfg_raw.get("project", {}).get("default_fips")
     default_idx = fips_options.index(default_fips) if default_fips in fips_options else 0
-    # Options are FIPS strings (stable) with a key, so the selection survives the
-    # rerun after a run finishes; the raw/results markers refresh via format_func,
-    # which isn't part of the widget identity. Passing CountyOption objects would
-    # reset the picker to the default whenever a run changed a county's last_run.
+    # The browser sends the chosen label back, so a label that changes mid-session
+    # ("data ready" to "results" after a run) no longer matches and the picker jumps to
+    # the default county. Keep each label as first shown; a page reload refreshes them.
+    labels = ui_model.keep_labels(st.session_state.setdefault("county_labels", {}),
+                                  {o.fips: _county_label(o) for o in options})
     choice_fips = st.sidebar.selectbox(
         "County", fips_options, index=default_idx, key="county_fips",
-        format_func=lambda f: _county_label(by_fips[f]),
+        format_func=lambda f: labels[f],
     )
     choice = by_fips[choice_fips]
     fresh = st.sidebar.checkbox("Start over instead of reusing saved steps", value=False)
     run_clicked = st.sidebar.button("Run screener", type="primary", width="stretch")
     if not choice.has_raw:
-        st.sidebar.caption("The first run of a county downloads 1 to 2 GB and can take "
-                           "10 to 30 minutes.")
-    st.sidebar.caption("Please don't click anything while it runs, because that stops it.")
+        st.sidebar.caption("The first run of a county downloads its data, often 0.4 to 1.5 GB. "
+                           "That takes minutes, or longer on a slow connection.")
+    st.sidebar.caption("Please don't click anything while it runs, because that stops it. "
+                       "If it stops, click Run screener again and it carries on.")
 
     cfg, fips = resolve_county(cfg_raw, choice.fips, root=root)
     st.title(cfg["project"]["county_name"])

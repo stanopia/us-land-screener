@@ -3,6 +3,7 @@
 # out/ are generated.
 data/
 out/
+sample-workspace/
 
 # Python-generated files
 __pycache__/
@@ -17,6 +18,7 @@ wheels/
 
 # Tooling caches
 .pytest_cache/
+.coverage
 .ruff_cache/
 .DS_Store
 

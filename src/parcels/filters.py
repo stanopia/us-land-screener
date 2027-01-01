@@ -139,6 +139,24 @@ def pct_area_within(survivors: gpd.GeoDataFrame, polys: gpd.GeoDataFrame) -> pd.
     return out.clip(upper=100.0)
 
 
+def mapped_area(cfg: dict, root: Path, zones: gpd.GeoDataFrame, is_flood: pd.Series) -> gpd.GeoDataFrame | None:
+    """The land FEMA has a digital map for (D54): its own outline when `fetch` saved one. An
+    older download holds every zone, low-risk ones too, and those add up to the same area.
+    None when there are only flood zones, because those can't tell dry land from unmapped land."""
+    spec = cfg["raw"]["nfhl"]
+    path = io.resolve_path(root, spec["dir"]) / spec.get("coverage_file", "")
+    if path.is_file():
+        return gpd.read_parquet(path).to_crs(zones.crs)
+    return zones if (~is_flood).any() else None
+
+
+def flood_coverage(parcels: gpd.GeoDataFrame, zones: gpd.GeoDataFrame) -> dict:
+    """How many parcels lie outside the land FEMA has mapped (D54)."""
+    pts = gpd.GeoDataFrame(geometry=parcels.representative_point(), crs=parcels.crs)
+    mapped = gpd.sjoin(pts, zones[[zones.geometry.name]], predicate="intersects").index
+    return {"n": int(len(pts)), "unmapped": int((~pts.index.isin(mapped)).sum())}
+
+
 # flood exclusion uses the same "share of parcel inside polygons" computation.
 flood_pct = pct_area_within
 
@@ -160,9 +178,8 @@ def frontage_mask(
 def gov_owner_mask(gdf: gpd.GeoDataFrame, cfg: dict) -> pd.Series:
     """Owner name matches a gov regex term (word boundaries) OR exempt land-use."""
     go = cfg["exclusions"]["gov_owner"]
-    rx = re.compile(
-        r"\b(?:" + "|".join(re.escape(t) for t in go["regex_terms"]) + r")\b", re.IGNORECASE
-    )
+    terms = [*go["regex_terms"], *(go.get("extra_terms") or [])]
+    rx = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in terms) + r")\b", re.IGNORECASE)
     owner = gdf["owner_name"].fillna("").astype(str)
     name_hit = owner.str.contains(rx)
     exempt = go.get("exempt_land_use_codes") or []
@@ -258,10 +275,18 @@ def run_filter(cfg: dict, root: Path) -> tuple[list[dict], dict, float]:
     nfhl = io.load_vector("nfhl", cfg["raw"]["nfhl"], root, to_crs=working)
     sf = cfg["exclusions"]["flood"]
     is_t = nfhl[sf["sfha_field"]].astype("string").str.upper() == str(sf["sfha_true_value"]).upper()
-    nfhl_t = io.repair_geometries(nfhl[is_t.fillna(False)])
+    is_t = is_t.fillna(False)
+    nfhl_t = io.repair_geometries(nfhl[is_t])
     # frontage uses every qualifying centerline for the active road source (D36)
     roads = roads_mod.frontage_subset(roads_mod.load_roads(cfg, root, working), roads_mod.spec(cfg))
     filtered, removed = apply_exclusions(filtered, nfhl_t, roads, cfg)
+    if "flood_coverage" in cfg["interim"]:
+        cov = io.resolve_path(root, cfg["interim"]["flood_coverage"])
+        mapped = mapped_area(cfg, root, nfhl, is_t)
+        if mapped is None:
+            cov.unlink(missing_ok=True)
+        else:
+            cov.write_text(json.dumps(flood_coverage(filtered, mapped)), encoding="utf-8")
     filtered = filtered.sort_values("prop_id", kind="stable").reset_index(drop=True)
     io.write_geoparquet(filtered, io.resolve_path(root, cfg["interim"]["filtered"]))
 

@@ -35,6 +35,7 @@ from parcels import (
     pipeline,
     roll_check,
     scoring,
+    share,
     shortlist,
     staleness,
     ui_model,
@@ -132,7 +133,7 @@ def _load(county: str | None = None) -> tuple[dict, Path, str]:
 @contextmanager
 def _plain_errors() -> Iterator[None]:
     """Turn the failures a user can act on (a download, or a missing or unreadable source)
-    into a message and exit code 1. Bugs still show a traceback."""
+    into a message and exit code 1. Bugs still show a traceback. Ctrl-C exits 130."""
     try:
         yield
     except fetch_mod.FetchError as e:
@@ -144,9 +145,21 @@ def _plain_errors() -> Iterator[None]:
     except requests.RequestException as e:
         typer.echo(f"Download failed: {fetch_mod.plain_error(e)}. "
                    "Check your connection, then run the same command again.", err=True)
+    except KeyboardInterrupt:
+        typer.echo("\nStopped. Finished downloads are kept. Run the same command again to carry on "
+                   "from here.", err=True)
+        raise typer.Exit(code=130)
     else:
         return
     raise typer.Exit(code=1)
+
+
+def _need(cfg: dict, root: Path, key: str, command: str) -> None:
+    """Stop with exit code 2 when the step before this one hasn't been run."""
+    path = io.resolve_path(root, cfg["interim"][key])
+    if not path.exists():
+        typer.echo(f"no data at {path}; run `parcels {command}` first", err=True)
+        raise typer.Exit(code=2)
 
 
 def _echo(event: pipeline.StageEvent) -> None:
@@ -182,7 +195,7 @@ def fetch_cmd(
             )
             raise typer.Exit(code=2)
     with _plain_errors():
-        stats = fetch_mod.run_fetch(cfg, root, fips, force=force, only=only_list)
+        stats = fetch_mod.run_fetch(cfg, root, fips, force=force, only=only_list, progress=typer.echo)
     for s in stats["sources"]:
         typer.echo(f"  {s['name']:14s} {s['status']:9s} {s.get('detail', '')}")
     typer.echo(
@@ -242,6 +255,7 @@ def filter_cmd(county: CountyOpt = None) -> None:
 def enrich(county: CountyOpt = None) -> None:
     """Slope, distances, tract growth, shape, owner signal (survivors)."""
     cfg, root, _ = _load(county)
+    _need(cfg, root, "filtered", "filter")
     with _plain_errors():
         stats, dt = enrich_mod.run_enrich(cfg, root)
     typer.echo(
@@ -255,6 +269,7 @@ def enrich(county: CountyOpt = None) -> None:
 def score(county: CountyOpt = None) -> None:
     """Ten sub-scores, total, grade, rank, offers, and flags."""
     cfg, root, _ = _load(county)
+    _need(cfg, root, "enriched", "enrich")
     stats, dt = scoring.run_score(cfg, root)
     g = stats["grades"]
     typer.echo(
@@ -286,6 +301,20 @@ def export_public_cmd(county: CountyOpt = None) -> None:
         raise typer.Exit(code=2)
     path, n = export_public.run_export_public(cfg, root)
     typer.echo(f"wrote {path} ({n} rows) — no owner names, mailing addresses, or site addresses")
+
+
+@app.command("share")
+def share_cmd(county: CountyOpt = None) -> None:
+    """Make a ZIP of the map, top 50 and PDF without owner names or addresses, for sharing."""
+    cfg, root, fips = _load(county)
+    scored_path = io.resolve_path(root, cfg["interim"]["scored"])
+    if not scored_path.exists():
+        typer.echo(f"no scored data at {scored_path}; run `parcels run --county {fips}` first", err=True)
+        raise typer.Exit(code=2)
+    with _plain_errors():
+        path = share.run_share(cfg, root)
+    typer.echo(f"wrote {path} — no owner names, mailing addresses, or site addresses")
+    typer.echo("Parcel IDs and locations are still in it, and the county's website may show the owners.")
 
 
 @app.command("check-roll")
@@ -534,6 +563,8 @@ def run(
                    "will need re-capturing after review.")
     with _plain_errors():
         pipeline.run_pipeline(cfg, root, fips, fresh=fresh, refetch=refetch, report=_echo)
+    typer.echo("The map, top 50 and PDF show owner names. For a copy without them: "
+               f"parcels share --county {fips}")
 
 
 def launch_command(port: int, headless: bool, python: str = sys.executable,

@@ -118,6 +118,7 @@ def _mini_cfg_full(tmp: Path) -> Path:
     return p
 
 
+@pytest.mark.integration
 def test_module_entrypoint_version():
     # the installed-tool schedule wrapper relies on `python -m parcels.cli`
     out = subprocess.run([sys.executable, "-m", "parcels.cli", "--version"],

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>/*COUNTY*/: a real scan by US Land Screener</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>/*CSS*/
+#map{height:860px;border-radius:8px;background:#20262c;z-index:0}
+.shot{display:block;width:100%;height:auto;border-radius:8px;margin-bottom:6px;background:var(--track)}
+.leaflet-control-attribution{font-size:11px}.go{font-weight:600}
+@media(max-width:860px){#map{height:420px}}
+@media(max-height:900px) and (min-width:861px){#map{height:78vh}}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><a href="index.html">US Land Screener demo</a><a href="https://github.com/stanopia/us-land-screener">Code on GitHub</a></div>
+<h1>A real county: /*COUNTY*/</h1>
+<p>The screener started with <span id="total"></span> parcels and kept the <span id="kept0"></span> shown here. Pick one to see it from above and why it scored the way it did. Then change what matters to you and watch the ranking move.</p>
+<p class="note"><strong>Scanned ahead of time, on <span id="scan"></span>.</strong> This is a saved copy, not a live scan, so it won't show later changes. Your filters and weights run live in your browser. Owners, addresses and parcel numbers are left out. Scores are leads to research, not appraisals, and a parcel shown here is not for sale as far as we know.</p>
+
+<div class="grid">
+  <section class="card" aria-label="Map">
+    <div class="bar" id="keys"></div>
+    <p class="small soft">Each grade starts with as many parcels as in the full tool. Cutoffs differ because one factor is left out here. <a href="#notes">Why</a></p>
+    <div id="map" role="region" aria-label="Aerial photo map of scored parcels. The table below lists the best 50."></div>
+    <p class="small soft" style="margin:8px 0 0">Zoom in to see fields, woods and houses. Photo dates on this map vary by place. Outlines are approximate, not a survey.</p>
+  </section>
+  <section class="card" id="detail" aria-live="polite"></section>
+</div>
+
+<section class="card" style="margin-top:16px">
+  <div class="bar" style="justify-content:space-between"><h2 style="margin:0">What matters to you?</h2><button class="x" id="reset">Reset to the tool's weights</button></div>
+  <p class="small soft">The weights are judgment calls, so try your own. They are scaled to add up to 100. <span id="kept"></span></p>
+  <div class="two" id="sliders"></div>
+</section>
+
+<section class="card" style="margin-top:16px">
+  <h2>Best 50</h2>
+  <div class="bar small" id="filters">
+    <label>Nearest city <select id="fcity"><option value="">Any</option></select></label>
+    <label>Acres from <input type="number" id="fmin" min="10" max="200" step="5" placeholder="10"></label>
+    <label>to <input type="number" id="fmax" min="10" max="200" step="5" placeholder="200"></label>
+    <label id="bl"><input type="checkbox" id="fbuilt"> Hide parcels that may be built on</label>
+    <button class="x" id="clear">Clear filters</button>
+  </div>
+  <p class="small soft" id="count" aria-live="polite"></p>
+  <div class="scroll"><table><thead><tr><th class="n">Rank</th><th>Parcel</th><th class="g">Grade</th><th class="n">Score</th><th class="n">Acres</th><th>Nearest city</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+
+<section class="card" style="margin-top:16px">
+  <h2>How the list was narrowed</h2>
+  <table><tbody id="funnel"></tbody></table>
+</section>
+
+<section class="card" style="margin-top:16px">
+  <h2>What to know before you rely on this</h2>
+  <ul id="notes"></ul>
+  <p class="small soft">Sources: /*SOURCES*/ Aerial photos: map services and data available from U.S. Geological Survey, National Geospatial Program.</p>
+</section>
+</main>
+<script src="leaflet/leaflet.js"></script>
+<script src="/*DATAFILE*/"></script>
+<script>
+const $=id=>document.getElementById(id),D=COUNTY,F=D.factors;let w=F.map(f=>f.max),sel=null,show={A:1,B:1,C:1};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=n=>n.toLocaleString("en-US");
+const base=new Set(D.parcels.slice(0,20).map(p=>p.id));
+$("total").textContent=fmt(D.funnel[0][1]);$("kept0").textContent=fmt(D.parcels.length);$("scan").textContent=D.scanned;
+$("funnel").innerHTML=D.funnel.map(([l,n])=>`<tr><td>${esc(l)}</td><td class="n">${fmt(n)}</td></tr>`).join("");
+$("notes").innerHTML=D.notes.map(n=>`<li>${esc(n)}</li>`).join("");
+function rank(){const t=w.reduce((a,b)=>a+b,0)||1;
+  for(const p of D.parcels){p.s=p.pts.reduce((a,v,i)=>a+v/F[i].max*w[i],0)*100/t;
+    p.g=p.s>=D.a_min?"A":p.s>=D.b_min?"B":"C";if(p.cap)p.g="C";}
+  D.parcels.sort((a,b)=>b.s-a.s||b.acres-a.acres||a.k-b.k).forEach((p,i)=>p.r=i+1);}
+const num=id=>$(id).value===""?null:+$(id).value;
+function match(p){const a=num("fmin"),b=num("fmax"),c=$("fcity").value;return show[p.g]&&!($("fbuilt").checked&&p.built)&&(!c||p.city===c)&&(a===null||p.acres>=a)&&(b===null||p.acres<=b);}
+if(!D.checked)$("bl").remove(),$("filters").append(Object.assign(document.createElement("input"),{id:"fbuilt",type:"checkbox",hidden:true}));
+const list=()=>D.parcels.filter(match).slice(0,50);
+
+const map=L.map("map",{preferCanvas:true,maxZoom:18,scrollWheelZoom:true});
+L.tileLayer(D.tiles,{maxNativeZoom:16,maxZoom:18,attribution:'Aerial photos: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS National Map</a>'}).addTo(map);
+map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+const COLOR={A:"#4da3ff",B:"#ffd166",C:"#c9c9c9"};
+// outlines are stored as whole numbers (degrees x 100,000), each point as a step from the last
+const rings=g=>g.map(r=>{let x=0,y=0;const o=[];for(let i=0;i<r.length;i+=2){x+=r[i];y+=r[i+1];o.push([y/1e5,x/1e5]);}return o;});
+D.parcels.forEach((p,i)=>{p.k=i;p.layer=L.polygon(p.geo.map(rings),{weight:1}).on("click",()=>{sel=p.id;draw();});});
+map.fitBounds(L.latLngBounds(D.parcels.flatMap(p=>[p.layer.getBounds().getSouthWest(),p.layer.getBounds().getNorthEast()])));
+
+$("sliders").innerHTML=F.map((f,i)=>`<label class="sl"><span>${esc(f.label)}</span><input type="range" min="0" max="30" value="${f.max}" data-i="${i}"><span class="n" id="v${i}">${f.max}</span></label>`).join("");
+$("sliders").oninput=e=>{w[+e.target.dataset.i]=+e.target.value;draw();};
+$("reset").onclick=()=>{w=F.map(f=>f.max);document.querySelectorAll("#sliders input").forEach((s,i)=>s.value=w[i]);draw();};
+for(const c of [...new Set(D.parcels.map(p=>p.city))].sort())$("fcity").append(new Option(c,c));
+$("filters").oninput=()=>draw();
+$("clear").onclick=()=>{$("fcity").value=$("fmin").value=$("fmax").value="";$("fbuilt").checked=false;show={A:1,B:1,C:1};draw();};
+$("keys").onchange=e=>{show[e.target.value]=e.target.checked;draw();};
+const zoomTo=()=>{const p=D.parcels.find(q=>q.id===sel);map.fitBounds(p.layer.getBounds().pad(.6),{maxZoom:17});};
+$("rows").onclick=e=>{const b=e.target.closest("button");if(b){sel=b.dataset.id;draw();zoomTo();$("detail").scrollIntoView({block:"nearest"});}};
+$("detail").onclick=e=>{if(e.target.id==="zoom"){zoomTo();$("map").scrollIntoView({block:"nearest"});}};
+function draw(){rank();if(!sel)sel=D.parcels[0].id;const n={A:0,B:0,C:0},t=w.reduce((a,b)=>a+b,0)||1;
+  for(const p of D.parcels){n[p.g]++;const on=p.id===sel,vis=match(p)||on;
+    if(vis){if(!map.hasLayer(p.layer))p.layer.addTo(map);p.layer.setStyle({color:on?"#ff6a2b":COLOR[p.g],weight:on?4:1.2,fillColor:COLOR[p.g],fillOpacity:on?0:.28});}
+    else if(map.hasLayer(p.layer))p.layer.remove();}
+  const p=D.parcels.find(q=>q.id===sel);p.layer.bringToFront();
+  $("keys").innerHTML=[["A",`${D.a_min.toFixed(1)} or more`],["B",`${D.b_min.toFixed(1)} to under ${D.a_min.toFixed(1)}`],["C",`below ${D.b_min.toFixed(1)}`]].map(([g,l])=>`<label class="key"><input type="checkbox" value="${g}" ${show[g]?"checked":""}><span class="sw" style="background:${COLOR[g]}"></span>${g}: ${l} (${fmt(n[g])})</label>`).join("");
+  w.forEach((v,i)=>$("v"+i).textContent=v);
+  const k=D.parcels.slice(0,20).filter(q=>base.has(q.id)).length;
+  $("kept").textContent=w.every((v,i)=>v===F[i].max)?"":`With your weights, ${k} of the original top 20 are still in the top 20.`;
+  const shown=D.parcels.filter(match).length;
+  $("count").textContent=!shown?"No parcels match. Widen the acres, or clear the filters.":`${fmt(shown)} of ${fmt(D.parcels.length)} parcels match${shown>50?", best 50 shown":""}. Ranks are for the whole county.`;
+  $("rows").innerHTML=list().map(q=>`<tr class="${q.id===sel?"on":""}"><td class="n">${q.r}</td><td><button class="rowb" data-id="${esc(q.id)}">${esc(q.id)}</button>${q.built?' <span class="soft">may be built on</span>':""}</td><td class="g">${q.g}</td><td class="n">${q.s.toFixed(1)}</td><td class="n">${q.acres}</td><td>${esc(q.city)}</td></tr>`).join("");
+  const shot=p.photo?`<img class="shot" src="${esc(p.photo[0])}" width="640" height="480" alt="Aerial photo of ${esc(p.id)}, outlined in orange"><p class="small soft">Photo taken ${esc(p.photo[1])}. It may have changed since.</p>`:"";
+  $("detail").innerHTML=`<h2>${esc(p.id)}</h2><p><span class="big">${p.s.toFixed(1)}</span> of 100, grade ${p.g}, rank ${fmt(p.r)} of ${fmt(D.parcels.length)}</p>${shot}<p><button class="x" id="zoom">Zoom the map to it</button></p>
+  <dl>${p.facts.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>
+  ${F.map((f,i)=>{const m=w[i]*100/t,v=p.pts[i]/f.max;return `<div class="f"><span>${esc(f.label)}</span><span class="t"><i style="width:${(m?v*100:0).toFixed(0)}%"></i></span><span class="n">${(v*m).toFixed(1)} / ${m.toFixed(1)}</span></div>`}).join("")}
+  <p class="small" style="margin-top:12px"><strong>Check first:</strong> ${[...(p.built?["A later check found signs of a building or bare ground."]:[]),...p.flags,"Look for a recent building, then check zoning, utilities and title."].map(esc).join(" ")}</p>`;}
+draw();
+</script>
+</body>
+</html>

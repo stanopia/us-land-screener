@@ -112,6 +112,13 @@ def list_counties(cfg_raw: dict, root: Path) -> list[CountyOption]:
     return sorted(options, key=lambda o: o.name)
 
 
+def keep_labels(shown: dict[str, str], current: dict[str, str]) -> dict[str, str]:
+    """`shown` with any new county added. A label already shown never changes."""
+    for fips, label in current.items():
+        shown.setdefault(fips, label)
+    return shown
+
+
 def _disk_county_name(root: Path, man_tpl: str, fips: str) -> str | None:
     """county_name from a county's fetch manifest, if present (cheap; None on any miss)."""
     try:
@@ -352,6 +359,7 @@ class Dashboard:
     value_suspect: int
     acs_window: dict | None
     notes: list[str]
+    provisional: str | None  # why the grades may still change (D65)
     top50: pd.DataFrame
     flag_counts: dict[str, int]
     caveats: list[Caveat]
@@ -398,6 +406,7 @@ def load_dashboard(cfg: dict, root: Path, today: date | None = None) -> Dashboar
     counts = flag_counts(top50["flags"]) if "flags" in top50.columns else {}
     glossary = cfg.get("ui", {}).get("flag_glossary", {})
     total = int(s.get("scored") or len(top50))
+    provisional = s["notes"][0] if s.get("provisional") else None  # summary puts it first
     return Dashboard(
         county=s.get("county") or cfg["project"]["county_name"],
         fips=cfg["project"]["county_fips"],
@@ -410,7 +419,8 @@ def load_dashboard(cfg: dict, root: Path, today: date | None = None) -> Dashboar
         grades=s.get("grades", {}),
         value_suspect=int(s.get("value_suspect", 0)),
         acs_window=s.get("acs_growth_window"),
-        notes=s.get("notes", []),
+        notes=s["notes"][1:] if provisional else s.get("notes", []),
+        provisional=provisional,
         top50=top50,
         flag_counts=counts,
         caveats=caveats(counts, glossary, min(len(top50), total)),

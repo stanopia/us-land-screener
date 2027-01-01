@@ -1,8 +1,8 @@
 # Set up on Mac, Windows or Linux
 
 No Python experience needed. You install one free tool, [uv](https://docs.astral.sh/uv/), and
-it handles Python and everything else. Allow about 600 MB for the software and 1 to 2 GB for
-each county's data.
+it handles Python and everything else. Allow about 600 MB for the software and 0.4 to 1.5 GB
+for each county's data.
 
 Only want a look? The [demo page](https://us-land-screener.pages.dev/) runs in
 your browser with nothing to install.
@@ -10,7 +10,7 @@ your browser with nothing to install.
 | | Works on | Tested automatically |
 |---|---|---|
 | Mac | macOS 14 or newer on Apple silicon, macOS 15 or newer on Intel | Yes |
-| Windows | 64-bit Windows 10 or 11 on Intel or AMD | Yes, but no one has confirmed a full run on a real PC yet |
+| Windows | 64-bit Windows 10 or 11 on Intel or AMD | Yes, including two full county runs on a clean Windows Server machine. No person has confirmed it on their own PC yet |
 | Linux | Recent 64-bit versions, such as Ubuntu | Yes |
 
 ## The easy way: no commands to type
@@ -112,11 +112,14 @@ files are for Mac and Windows.
 
 1. The dashboard opens at `http://localhost:8501`. Keep the terminal window open while you
    use it.
-2. Pick a county and click **Run screener**. The first run downloads the data and can take
-   10 to 30 minutes. Later runs of the same county usually take under a minute.
+2. Pick a county and click **Run screener**. The first run downloads the data, often
+   0.4 to 1.5 GB, which takes minutes, or longer on a slow connection. If it stops, click
+   **Run screener** again and it carries on. Later runs usually take under a minute.
 3. Read the map and the top 50. Files are saved in `out/<county code>/`.
 
-The files contain real owners' names. Read [Privacy](../README.md#privacy) before you share any.
+The files contain real owners' names. To send results to someone, click **Make a copy to share**
+at the bottom of the dashboard: it leaves out names and addresses. [Privacy](../README.md#privacy)
+has the details.
 
 ## If something goes wrong
 

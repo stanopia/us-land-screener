@@ -24,6 +24,8 @@ if errorlevel 2 (
   echo Nothing was installed.
   goto end
 )
+rem started from PowerShell 7, this variable would break the older powershell used here
+set "PSModulePath="
 powershell -NoProfile -ExecutionPolicy ByPass -Command "irm https://astral.sh/uv/install.ps1 | iex"
 where uv >nul 2>nul
 if errorlevel 1 (

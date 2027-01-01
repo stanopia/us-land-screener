@@ -12,6 +12,11 @@ into the database or workbook.
 scores against 265 real land sales in two North Carolina counties. The full
 score had no link with price in either one.
 
+**[Does high-scoring land get developed more often?](outcome_check/RESULTS.md)** scores vacant
+land on old maps and checks what became lots. It did in two of three counties, Kaufman
+included, but distance to a city alone did as well or better. The same page measures how far
+rankings move when the weights change.
+
 ## Download the sample workbook
 
 **[Download land_sample.xlsx](https://github.com/stanopia/us-land-screener/raw/main/analysis/sample/land_sample.xlsx)**

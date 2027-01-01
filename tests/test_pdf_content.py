@@ -121,17 +121,17 @@ def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style, load
     import matplotlib.pyplot as plt
 
     content = export_pdf.pdf_content(_scored(False).iloc[0], scoring_cfg)
-    # 7 notes: purchase dates + vacancy + growth + all three environmental layers missing
-    # + value -- a heavier load than Kaufman's 5, to catch a future note tipping the block
+    # provisional (all three environmental layers missing) + purchase dates + vacancy
+    # + growth + value -- a heavier load than Kaufman's 5, to catch a future note tipping the block
     # back into the disclaimer. The wording matches summary.build_summary.
+    missing = {"env": {n: {"status": "missing: no files"} for n in ("wetlands", "canopy", "soils")}}
+    gap = summary.provisional_note(scoring_cfg, missing)
     notes = [
         "Purchase dates: the Texas parcel data has no real ones, so no parcel earns points "
         "for long ownership.",
         summary.vacancy_note(["imp_zero_fallback"] * 2008 + [""] * 828, 2836),
         "Population growth covers 3 years (2021 to 2024), but the points scale was set for 4, "
         "so growth points run a little low.",
-        *(f"{name}: no data for this county, so every parcel scored half points on it."
-          for name in ("Wetlands", "Soils", "Canopy")),
         "Value: compares each tax appraisal per acre with the median of similar vacant or farm "
         "parcels (within 5 miles, size within 50%, at least 5 of them). It finds leads, not "
         "market value. 23 parcels had too few to compare with and 107 no usable value, so they "
@@ -139,9 +139,12 @@ def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style, load
     ]
 
     sources = scoring_cfg["parcels"]["sources"]
+    value = notes[-1]
+    if load == "stress":
+        notes.insert(0, gap)
     if load == "north_carolina":  # the longest real set of notes
         nc = sources["north_carolina"]
-        notes = [nc["acq_note"], notes[1], notes[2], notes[-1], f"Parcels: {nc['note']}",
+        notes = [gap, nc["acq_note"], notes[1], notes[2], value, f"Parcels: {nc['note']}",
                  f"Roads: {scoring_cfg['roads']['sources']['tiger']['note']}",
                  "Map projection: EPSG:26917 (utm_auto: NAD83 / UTM zone 17N from the parcel "
                  "extent). Acres and distances are measured in it."]

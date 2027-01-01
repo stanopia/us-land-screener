@@ -39,7 +39,7 @@ DOWNSTREAM: dict[str, tuple[str, ...]] = {
 @dataclass(frozen=True)
 class StageEvent:
     """One progress event. `detail` is the CLI-parity line (empty = print nothing);
-    `status` is start | done | reused; `result` carries the stage's return value."""
+    `status` is start | progress | done | reused; `result` carries the stage's return value."""
 
     stage: str
     status: str
@@ -197,20 +197,24 @@ def run_pipeline(
     `refetch` force re-downloads every raw source and implies a full recompute
     on the new raw. Exceptions propagate: the CLI and the UI turn them into messages."""
     result: dict[str, Any] = {"fetch": None, "stages": {}, "exports": {}}
+    topped_up = False
+
+    def progress(line: str) -> None:
+        _emit(report, StageEvent("fetch", "progress", detail=line))
 
     # three mutually-exclusive fetch arms.
     if refetch:
         # D33: force a full re-download, then recompute everything on the new raw.
         _emit(report, StageEvent("fetch", "start",
                                  detail=f"refetching every raw source for {fips}..."))
-        stats = fetch_mod.run_fetch(cfg, root, fips, force=True)
+        stats = fetch_mod.run_fetch(cfg, root, fips, force=True, progress=progress)
         result["fetch"] = stats
         _fetched(cfg, root, fips, stats, report)
     elif not raw_present(cfg, root):
         # with no raw data for this county there is nothing to run.
         _emit(report, StageEvent("fetch", "start",
                                  detail=f"no raw data for {fips}; fetching first..."))
-        stats = fetch_mod.run_fetch(cfg, root, fips, force=False)
+        stats = fetch_mod.run_fetch(cfg, root, fips, force=False, progress=progress)
         result["fetch"] = stats
         _fetched(cfg, root, fips, stats, report)
     else:
@@ -221,12 +225,14 @@ def run_pipeline(
             _emit(report, StageEvent(
                 "fetch", "start",
                 detail=f"missing raw sources for {fips}: {', '.join(missing)}; fetching first..."))
-            stats = fetch_mod.run_fetch(cfg, root, fips, force=False, only=missing)
+            stats = fetch_mod.run_fetch(cfg, root, fips, force=False, only=missing, progress=progress)
             result["fetch"] = stats
             _fetched(cfg, root, fips, stats, report)
+            # saved steps were worked out without this data, so they can't be reused
+            topped_up = any(s["status"] == "ok" for s in stats["sources"])
 
     # refetch implies fresh: the new raw must recompute every downstream stage.
-    reuse = cfg["run"]["reuse_interim"] and not fresh and not refetch
+    reuse = cfg["run"]["reuse_interim"] and not fresh and not refetch and not topped_up
     present = {k: io.resolve_path(root, cfg["interim"][k]).exists()
                for k in ("filtered", "funnel", "enriched", "scored")}
     present["filtered"] = filtered_current(cfg, root)  # stale (older) columns -> recompute

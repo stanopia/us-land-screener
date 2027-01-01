@@ -157,3 +157,20 @@ def test_missing_parcels_clean_raises(tmp_path):
     cfg = _cfg()
     with pytest.raises(FileNotFoundError, match="run `parcels filter`"):
         valuation.compute_value_ratio(_clean(uses=["E"], mkts=[1], xs=[0]), cfg, tmp_path)
+
+
+def test_one_very_expensive_neighbor_does_not_move_the_middle_price():
+    clean = _clean(uses=["E"] * 6, mkts=[100_000] + [200_000] * 4 + [5_000_000],
+                   xs=[0, 100, 200, 300, 400, 500])
+    cfg = _cfg()
+    stats = valuation.peer_stats(clean.iloc[[0]], valuation.build_peer_pool(clean, cfg), cfg)
+    assert stats["comp_median_vpa"].iloc[0] == 20_000.0      # the mean would be 116,000
+
+
+def test_neighbors_must_be_close_in_size_both_ways():
+    # the subject has 40 acres, so neighbors of 20 to 60 acres count, both ends included
+    acres = [40, 19.9, 20, 60, 60.1]
+    clean = _clean(uses=["E"] * 5, mkts=[a * 10_000 for a in acres], xs=[0, 100, 200, 300, 400], acres=acres)
+    cfg = _cfg(min_peers=1)
+    stats = valuation.peer_stats(clean.iloc[[0]], valuation.build_peer_pool(clean, cfg), cfg)
+    assert stats["comp_n"].iloc[0] == 2

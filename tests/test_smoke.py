@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from typer.testing import CliRunner
 
 from parcels.cli import app
@@ -16,6 +17,7 @@ EXPECTED_COMMANDS = [
     "score",
     "export",
     "outreach",
+    "share",
     "shortlist",
     "freshness",
     "schedule",
@@ -26,6 +28,7 @@ EXPECTED_COMMANDS = [
 ]
 
 
+@pytest.mark.integration
 def test_help_lists_all_commands():
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0, result.output

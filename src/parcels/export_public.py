@@ -28,6 +28,15 @@ PUBLIC_COLUMNS = [
     "score", "grade", "offer_low", "offer_high", "flags", "lat", "lon", "maps_url",
 ]
 
+# Every standard field that names an owner or says where they live.
+PRIVATE_COLUMNS = ("owner_name", "mail_city", "mail_state", "mail_addr", "mail_line1", "mail_line2",
+                   "mail_zip", "situs")
+
+
+def drop_private(scored: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """The scored parcels without owner details, so nothing built from them can show any."""
+    return scored.drop(columns=[c for c in PRIVATE_COLUMNS if c in scored])
+
 
 def build_public(scored: gpd.GeoDataFrame, cfg: dict) -> pd.DataFrame:
     """Every scored parcel, by rank, in PUBLIC_COLUMNS order (pure)."""

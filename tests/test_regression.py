@@ -26,6 +26,7 @@ REPO = Path(__file__).parents[1]
 FIPS = "48257"
 
 
+@pytest.mark.e2e
 def test_kaufman_top50_byte_identical():
     if os.environ.get("PARCELS_REGRESSION") != "1":
         pytest.skip("set PARCELS_REGRESSION=1 to run the Kaufman regression (rewrites out/48257)")

@@ -35,8 +35,11 @@ holds made-up parcels.
 
 ## Does the score hold up outside its own data?
 
-Two checks looked beyond the screener's own numbers, and neither was a clear pass.
+Three checks looked beyond the screener's own numbers. One passed in Kaufman, with a catch.
 
+- **What got developed:** of Kaufman's vacant land in 2019, 15% of A parcels had been split
+  into lots by 2026, against 5% of B and under 1% of C. Distance to a city alone did as
+  well, and the score failed the same [test](outcome_check/RESULTS.md) in one of two other counties.
 - **Sale prices:** in a [test on 265 land sales](sales_check/RESULTS.md) in two North
   Carolina counties, the full score had no link with price per acre. Texas doesn't publish
   sale prices, so the test can't be run in Kaufman.

@@ -9,7 +9,7 @@ D26 point to numbered design decisions in the [decision log](decisions.md).
 
 ```bash
 uv tool install --python 3.12 .            # `parcels` on your PATH; update later with `uv tool upgrade parcels`
-# reproducible install pinned to uv.lock (byte-identical outputs are only guaranteed this way):
+# reproducible install pinned to uv.lock (identical output files are only expected this way, and on the same operating system):
 uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/parcels-constraints.txt
 uv tool install --python 3.12 -c /tmp/parcels-constraints.txt .
 # pipx alternative (not lock-pinned): pipx install --python python3.12 .
@@ -54,6 +54,7 @@ uv run parcels schedule       # generate a launchd/cron auto-refresh schedule (i
 uv run parcels init <dir>     # scaffold a workspace (config.yaml + .streamlit) outside the repo
 uv run parcels outreach       # owner mailing-list CSV for the top owners (names and addresses, so keep it private)
 #   outreach --top N           # export the top N owners instead of the configured default
+uv run parcels share          # a ZIP of the map, top 50 and PDF without owner names, for sharing
 uv run parcels export-public  # every scored parcel, without owner names or addresses
 uv run parcels check-roll     # compare scored parcels with the county's own roll (Kaufman only so far)
 uv run parcels check-built    # flag scored parcels that already look built on (any county)
@@ -68,7 +69,7 @@ uv run parcels ui             # launch the local dashboard (Streamlit)
 ## Dashboard (no terminal needed)
 
 `parcels ui` opens a local **Streamlit** dashboard in your browser: pick a
-county from the dropdown (every county in Texas, Wisconsin, Montana and North Carolina), click **Run screener** (it fetches the data
+county from the dropdown (every county in the [states that download automatically](state-coverage.md)), click **Run screener** (it fetches the data
 first if that county isn't downloaded yet, then runs the pipeline with per-stage
 progress), and read the results: how the list was narrowed, grade counts, the interactive map,
 and a top-50 table you can sort and filter, whose **Parcel ID links to the
@@ -88,12 +89,27 @@ browser opens automatically at `http://localhost:8501`.
   [setup guide](setup.md#the-easy-way-no-commands-to-type) shows where to click.
 - If Finder says the file can't be executed, run `chmod +x "Launch Parcels Screener.command"` once.
 - Only one instance at a time (it uses port 8501 — close the other window first).
-- **Don't click while a run is in progress** — a run is interrupted between stages.
-- The **first run of a new county downloads ~1–2 GB** (DEM tiles) and can take
-  10–30 minutes; already-fetched counties finish in well under a minute.
+- **Don't click while a run is in progress**, because that stops it. Click **Run screener**
+  again and it carries on from the downloads it already has.
+- The **first run of a new county downloads its data**: 0.4 GB for Kaufman, TX and 1.4 GB for
+  Gallatin, MT. Both took under 2 minutes on a fast connection ([timings](#first-run-times)).
+  Counties you already have finish in well under a minute.
 - Prefer a real app icon with no terminal window? Make an Automator **Application**
   ("Run Shell Script": `cd "/path/to/us-land-screener" && uv run parcels ui`) and
   keep it in your Dock. (Not committed — an Automator bundle is an opaque binary.)
+
+## Try the dashboard without a download
+
+This builds a small made-up county and opens the real dashboard on it. Every parcel, owner, road
+and city is invented.
+
+```bash
+uv run python scripts/build_sample_county.py sample-workspace
+uv run parcels --root sample-workspace --config sample-workspace/config.yaml ui
+```
+
+Pick **Sample County (made up)** and click **Run screener**. It takes a few seconds. The county
+sits in the open sea, so the street map behind it is empty.
 
 ## Screen any Texas county
 
@@ -104,14 +120,31 @@ uv run parcels run --county 48467      # Van Zandt: fetch (if needed) -> outputs
 `fetch` acquires every source for a county into `data/raw/<fips>/`, clipped to the
 parcels' bounding box + 6 mi: parcels from TxGIO StratMap (all 254 counties), FEMA
 NFHL via ArcGIS REST, roads (TxDOT in Texas, national Census TIGER/Line per-county
-elsewhere — chosen by `roads.source`, D36), USGS 3DEP DEM tiles (shared cache, hard-linked
-per county), TIGER places/tracts, and three environmental layers —
+elsewhere — chosen by `roads.source`, D36), USGS 3DEP DEM tiles (only the part
+around the parcels, D57), TIGER places/tracts, and three environmental layers —
 **wetlands** (USFWS NWI, tiled ArcGIS REST), **tree canopy** (MRLC NLCD via WCS,
 a raster clip), and **soils** (USDA SSURGO via Soil Data Access, POST/SQL). A
 `data/raw/<fips>/manifest.json` records the county name and per-source status; the
 environmental sources are `optional` (a missing one WARNs, never fails a run, and
 its factor scores half points with a flag). `fetch --only wetlands,canopy,soils`
 re-fetches just those.
+
+### If a download stops
+
+A map tile that fails is asked for again a few times while the others carry on (D65). If a
+source still fails, run the same command again. Every source that finished is kept, and wetlands, soils and
+elevation also keep the map tiles they had finished (D58). `fetch` skips sources you already
+have, and `fetch --force` downloads them again. Unfinished pieces wait in
+`data/raw/<fips>/.partial/` and are dropped after 7 days (`fetch.resume_days`).
+
+### First-run times
+
+Measured on January 1, 2027, on a fast cloud connection. Yours will differ.
+
+| County | Before D57 and D58 | After |
+|---|---|---|
+| Kaufman, TX, downloads except the parcel file | 1.25 GB, 3.7 minutes | 0.39 GB, 32 to 41 seconds |
+| Gallatin, MT, all downloads | 3.4 GB, 7 to 11.5 minutes | 1.4 GB, about 85 seconds |
 
 > **Data varies by county.** StratMap field *names* are consistent statewide, but
 > some counties leave the land-use field (`STAT_LAND_`) blank (e.g. Van Zandt); the
@@ -124,13 +157,13 @@ Only `fetch.py` and `acs.py` use the network. Census population data is cached u
 `data/interim/<fips>/acs_<vintage>.json`; once everything is cached, `run` is fully offline. A full
 `run` from cached raw data finishes in well under a minute.
 
-## Screen a county in Wisconsin, Montana or North Carolina
+## Screen a county in another automatic state
 
 ```bash
 uv run parcels run --county 37101      # Johnston County, NC
 ```
 
-These work like Texas: parcels come from each state's own statewide map (D41), and roads
+These work like Texas: parcels come from each state's own statewide data (D41), and roads
 come from Census TIGER/Line. One real county per state has been run from start to finish.
 
 | State | County run | Scored | No usable value |
@@ -138,6 +171,10 @@ come from Census TIGER/Line. One real county per state has been run from start t
 | Wisconsin | Iowa (55049) | 4,576 | 4,477 |
 | Montana | Gallatin (30031) | 2,130 | 1,832 |
 | North Carolina | Johnston (37101) | 2,748 | 76 |
+| Vermont | Windham (50025) | 773 | 2 |
+| Massachusetts | Franklin (25011) | 1,902 | 1,072 |
+| Connecticut | New London (09011) | 1,395 | 62 |
+| Florida | Madison (12079) | 1,680 | 32 |
 
 Parcels with no usable value stay in the ranking. They carry `value_suspect` and
 `no_comps`, score half points on value, and show no offer.
@@ -155,6 +192,27 @@ Parcels with no usable value stay in the ranking. They carry `value_suspect` and
 - **13 North Carolina counties stop with a message**, because they published no usable
   values on December 31, 2026: Alleghany, Camden, Chowan, Craven, Halifax, Hoke, Martin,
   Northampton, Perquimans, Sampson, Swain, Union and Yancey.
+- **Vermont** values are each town's own, set at its last reappraisal, so don't compare them
+  between towns. Some towns don't list building values separately. The tool can't tell which parcels
+  there are vacant, so it leaves them out and the run summary names the towns.
+- **The lowest value the tool trusts differs by state** (D56a): $500 an acre in Vermont, $1,000 in
+  Massachusetts, $1,400 in Florida and $1,500 in Connecticut. Everywhere else it is $3,000.
+- **Town-owned land in Vermont and Connecticut** is left out like city and county land. The
+  owner name has to contain TOWN OF, VILLAGE OF or BOROUGH OF.
+- **Massachusetts** downloads one file per town. Land in the state's forest, farm and
+  recreation tax programs (Chapter 61, 61A and 61B) is assessed on its use, so its value is
+  left blank. Towns can be on different tax years, and the run summary says so.
+- **Land with no digital flood map** can't be checked for flooding. FEMA has none for
+  Franklin County, Massachusetts. The run summary warns when at least 5% of the parcels are
+  affected, in any state.
+- **Connecticut** replaced its counties with planning regions in 2022. The tool still uses the
+  eight old counties and matches the newer Census figures to them. Avon, Bozrah, Redding,
+  Sherman and Woodbridge publish no appraised values, so nothing there is screened. Some towns
+  hide every owner's name. A few land values in Marlborough and Colebrook look about 100 times
+  too high, and the tool shows them as published.
+- **Florida** publishes no building value, so the tool works it out as market value less land
+  value (D56). Farmland is shown at market value, not its lower tax value. Large counties such as Miami-Dade have
+  more than 500,000 parcels and take much longer to download.
 
 ## Screen a county in any other state (bring your own parcels)
 
@@ -172,8 +230,8 @@ parcels profile --county <fips>            # dumps the raw schema + name-match h
 parcels run --county <fips>     # data/ + out/ land in the workspace
 ```
 
-`parcels.source` is `auto` (TX, WI, MT and NC → the state's data, elsewhere → your file).
-To use your own file in one of those four states, set it to `file`. `field_map.file`
+`parcels.source` is `auto` (the state's data where it downloads automatically, elsewhere → your file).
+To use your own file in an automatic state, set it to `file`. `field_map.file`
 values are a source column, `null` (blank in outputs), or `{value: X}` (a constant).
 Required: `prop_id, owner_name, mkt_value, imp_value, tax_year`. Owner details in
 your file stay on your computer: git ignores `out/` and `data/`.
@@ -186,6 +244,7 @@ your file stay on your computer: git ignores `out/` and `data/`.
 | `out/<fips>/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the ten sub-scores, toggle layers (flood, city, roads). |
 | `out/<fips>/parcel_01.pdf` | One-page report on the best parcel with a usable value: score and grade, a small map, points for each factor, the facts behind them, data gaps in plain words, appraised value beside similar land, and what to check next. |
 | `out/<fips>/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
+| `out/<fips>/share_<fips>.zip` | *(only after `parcels share`, or **Make a copy to share** in the dashboard)* The map, top 50 and PDF without owner names, mailing addresses or site addresses. Parcel IDs and locations are still in it, and the county's website may show the owners. |
 | `out/<fips>/parcels_public.csv` | *(only after `parcels export-public`)* Every scored parcel without owner names or addresses. Parcel IDs and locations are still in it. |
 | `out/<fips>/parcel_checks.csv` | *(only after `parcels check-roll`)* Land-use check, building value and last deed date from the county roll. No owner names or addresses. |
 | `out/<fips>/built_check.csv` | *(only after `parcels check-built`)* Which scored parcels already look built on, why, and a map link. No owner names or addresses. |
@@ -201,7 +260,8 @@ not a suggested price. The PDF and dashboard leave them out unless you set `offe
 in `top50.csv`, `map.html`, the PDF, and `owner_mailing_list.csv`; those are
 deliverables for local review and are never committed. The mailing list adds the
 full street address (the other outputs carry only owner + city/state), so treat
-that file as the most sensitive and keep it off shared drives.
+that file as the most sensitive and keep it off shared drives. To send results to someone,
+use `parcels share` instead of these files.
 
 ## Already-built check
 
@@ -264,8 +324,8 @@ prop_id,verdict
 67890,built
 ```
 
-**How well it works.** Claude compared Kaufman parcels with aerial photos. These are not a
-person's checks, and the photos are from several dates.
+**How well it works.** Kaufman parcels were compared with aerial photos, using Claude as a tool to
+read them. No person has rechecked the calls, and the photos are from several dates.
 
 | | Already built on or being built |
 |---|---|
@@ -347,7 +407,7 @@ line. It **installs nothing** — `INSTALL.md` beside the files shows the one
   unchanged 25% "full" threshold (D15) — growth is intentionally a bit harder
   here. A true 2020 base needs the keyed Census API, which the tool doesn't use yet.
 - **`value_suspect`.** Parcels with null/zero market value, or value/acre below
-  the `$3,000` floor, are flagged and shown `n/a` for offers but stay ranked (D9).
+  the state's floor (`$3,000` in Texas), are flagged and shown `n/a` for offers but stay ranked (D9).
 - **Blank land-use codes.** When a parcel's state land-use code is blank, the
   vacant/ag test falls back to "no improvement value" and flags the row
   `imp_zero_fallback`. In Kaufman this applies to 2,008 of the 2,836 scored parcels
@@ -365,7 +425,9 @@ line. It **installs nothing** — `INSTALL.md` beside the files shows the one
   a parcel >50% vegetated wetland is grade-capped at C (`wetland_grade_cap`).
 - **Missing environmental layer → half points.** If a county lacks a fetched
   wetlands/canopy/soils layer, that factor scores half (not 0) and the row is
-  flagged `no_*_data` (D24) — a data gap must not read as bad land.
+  flagged `no_*_data` (D24) — a data gap must not read as bad land. When a whole layer is
+  missing, the run summary, dashboard, map and PDF all say the results are provisional (D65).
+  Run the county again and only the missing layer is downloaded, then everything is rescored.
 - **Value factor is a noisy lead-finder, not a valuation.** TX is non-disclosure,
   so there are no free sale comps; the value factor compares a parcel's appraised
   $/acre to the median of nearby comparable vacant parcels (D25–D28). A low ratio

@@ -3,11 +3,14 @@ and the owner components equal weights.owner."""
 
 from __future__ import annotations
 
+import copy
+
 import pytest
 
 from parcels.config import (
     find_config,
     load_config,
+    validate_crs,
     validate_parcels,
     validate_roads,
     validate_scoring,
@@ -101,3 +104,45 @@ def test_validate_parcels_rejects_retired_and_malformed():
 def test_shipped_config_passes_validation():
     # the real config.yaml must load without raising (weights sum 100, owner 6 == 6)
     load_config(find_config())
+
+
+def _set(path: str, value):
+    """Return an edit that sets a dotted path, or deletes it when value is None."""
+    def edit(cfg):
+        *parents, last = path.split(".")
+        for key in parents:
+            cfg = cfg[key]
+        if value is None:
+            del cfg[last]
+        else:
+            cfg[last] = value
+    return edit
+
+
+@pytest.mark.parametrize("check, path, value, message", [
+    (validate_roads, "raw.roads", None, "requires raw.roads"),
+    (validate_roads, "roads.sources", {}, "at least one profile"),
+    (validate_roads, "roads.source", "typo", "is not one of"),
+    (validate_roads, "roads.state_sources", {"48": "typo"}, "is not a defined source"),
+    (validate_roads, "roads.sources.tiger.major_values", [], "non-empty major_values"),
+    (validate_roads, "roads.sources.tiger.name_field", None, "needs a str name_field"),
+    (validate_roads, "roads.sources.tiger.fetch_kind", "ftp", "must be 'arcgis' or 'tiger'"),
+    (validate_roads, "roads.sources.tiger.fetch_key", "", "needs a fetch_key"),
+    (validate_roads, "roads.sources.tiger.fetch_key", "typo", "has no fetch.typo block"),
+    (validate_crs, "crs.utm_datum", None, "utm_datum"),
+    (validate_parcels, "parcels.sources", {}, "at least one profile"),
+    (validate_parcels, "parcels.source", "typo", "is not one of"),
+    (validate_parcels, "parcels.state_sources", {"48": "typo"}, "is not a defined source"),
+    (validate_parcels, "parcels.fields", [], "must list the standard field names"),
+    (validate_parcels, "parcels.required_fields", ["typo"], "required_fields must be a subset"),
+    (validate_parcels, "parcels.numeric_fields", ["typo"], "numeric_fields must be a subset"),
+    (validate_parcels, "parcels.sources.file.label", None, "needs a str label"),
+    (validate_parcels, "parcels.sources.file.field_map", "typo", "has no field_map.typo block"),
+    (validate_parcels, "parcels.sources.stratmap.fetch", "typo", "has no fetch.typo block"),
+])
+def test_a_mistake_in_the_shipped_config_is_named_at_load(scoring_cfg, check, path, value, message):
+    cfg = copy.deepcopy(scoring_cfg)
+    check(cfg)
+    _set(path, value)(cfg)
+    with pytest.raises(ValueError, match=message):
+        check(cfg)

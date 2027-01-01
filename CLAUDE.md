@@ -1,14 +1,15 @@
 # CLAUDE.md
 
 Working rules for AI coding assistants, and a short orientation for people. Why things
-are the way they are is in the [decision log](docs/decisions.md) (D1 to D49).
+are the way they are is in the [decision log](docs/decisions.md) (D1 to D65).
 
 ## What this is
 
 A raw-land screener for U.S. counties. It filters a county's parcels to vacant and farm
 tracts, removes the ones with obvious problems, scores the rest on ten factors, and
-writes a map, a top-50 CSV, a one-page PDF and a run summary. Texas, Wisconsin, Montana
-and North Carolina download automatically (D16, D41). Elsewhere the user supplies a
+writes a map, a top-50 CSV, a one-page PDF and a run summary. Texas, Wisconsin, Montana,
+North Carolina, Vermont, Massachusetts, Connecticut and Florida download automatically
+(D16, D41, D53 to D56). Elsewhere the user supplies a
 parcel file (D38).
 
 Pipeline: `fetch -> filter -> enrich -> score -> export`, all run by `parcels run`. Each
@@ -21,7 +22,7 @@ the order shared by the command line and the dashboard. Paths are per county:
 
 ```bash
 uv sync
-uv run pytest -q            # offline, under a minute
+uv run pytest -q            # offline, about a minute
 uv run ruff check .
 uv run parcels --help       # every command; docs/guide.md explains them
 ```
@@ -71,9 +72,11 @@ the app, user accounts, and machine-learned weights.
 
 ## Sample and demo
 
-`docs/sample/` and `docs/demo/` are built from invented parcels by
+`docs/sample/` and the main demo page are built from invented parcels by
 `scripts/build_sample_report.py`. Rebuild them after changing the score or the outputs, and
-never put real parcels in them.
+never put real parcels in them. The one exception is the Kaufman County demo page, built by
+`scripts/build_county_page.py` (D64). It shows real parcels, but never owners, addresses or
+parcel numbers.
 
 ## Adding a decision
 

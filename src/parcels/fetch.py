@@ -23,12 +23,16 @@ import io as stdio
 import json
 import math
 import os
+import queue
 import re
 import shutil
+import threading
 import time
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -39,7 +43,7 @@ import pyarrow.parquet as pq
 import pyogrio
 import rasterio
 import requests
-from rasterio.windows import from_bounds
+from rasterio.windows import Window, from_bounds
 from shapely.geometry import box
 
 from . import acs, built_check, io, parcel_normalize, parcel_source
@@ -47,6 +51,7 @@ from . import roads as roads_mod
 from .config import resolve_working_crs
 
 M_PER_MILE = 1609.344
+AUDIT_NAME = parcel_normalize.AUDIT_NAME
 
 
 class FetchError(Exception):
@@ -74,6 +79,30 @@ def plain_error(e: BaseException) -> str:
     return f"the download from {site} failed ({type(e).__name__})"
 
 
+class _Stopped(Exception):
+    """Raised inside a download thread after the person stops the run."""
+
+
+_stop = threading.Event()  # set when a fetch is interrupted, so its threads end at their next request
+
+
+class _ServerError(RuntimeError):
+    """An ArcGIS "500" sent in the body of an HTTP 200: worth asking again later."""
+
+
+def _may_pass(e: Exception) -> bool:
+    """True for a failure that can clear up by itself (a dropped connection, a busy server)."""
+    if isinstance(e, requests.HTTPError):
+        return e.response is not None and e.response.status_code >= 500
+    return isinstance(e, (_ServerError, requests.ConnectionError, requests.Timeout,
+                          requests.exceptions.ChunkedEncodingError, requests.exceptions.JSONDecodeError))
+
+
+def _check_stop() -> None:
+    if _stop.is_set():
+        raise _Stopped("stopped")
+
+
 def check_fetched(cfg: dict, root: Path, fips: str, stats: dict) -> list[str]:
     """After a fetch: raise FetchError if a source the run needs is not on disk, else return
     a warning line per failed download (an optional layer, or a refresh that kept the old file)."""
@@ -95,7 +124,7 @@ def check_fetched(cfg: dict, root: Path, fips: str, stats: dict) -> list[str]:
             "Downloads that finished are kept."]))
     return [
         f"warning: {name(s)} was not downloaded ({s['detail']}); "
-        + ("parcels score half points on it and are flagged" if s["name"] in absent
+        + ("parcels score half points on it, so the grades are provisional. Run again to fill it in" if s["name"] in absent
            else "using the copy already on this computer")
         for s in failed if s["name"] in cfg["raw"]]
 
@@ -120,19 +149,75 @@ def _session(cfg: dict) -> requests.Session:
     return s
 
 
-def _download(sess: requests.Session, url: str, dest: Path, timeout: int, force: bool) -> int:
-    """Stream a URL to dest (skip if present unless force). Return bytes written."""
+def _download(
+    sess: requests.Session, url: str, dest: Path, timeout, force: bool, retries: int = 0, wait_s: float = 0,
+) -> int:
+    """Stream a URL to dest (skip if present unless force). Return bytes written.
+    A connection that drops, or a 502-504, is tried again up to `retries` times."""
     if dest.exists() and not force and dest.stat().st_size > 0:
         return dest.stat().st_size
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
-    with sess.get(url, timeout=timeout, stream=True) as r:
-        r.raise_for_status()
-        with open(tmp, "wb") as fh:
-            for chunk in r.iter_content(chunk_size=1 << 20):
-                fh.write(chunk)
+    for attempt in range(retries + 1):
+        _check_stop()
+        try:
+            with sess.get(url, timeout=timeout, stream=True) as r:
+                r.raise_for_status()
+                with open(tmp, "wb") as fh:
+                    for chunk in r.iter_content(chunk_size=1 << 20):
+                        _check_stop()
+                        fh.write(chunk)
+            break
+        except requests.RequestException as e:
+            status = getattr(e.response, "status_code", None)
+            if attempt == retries or (status is not None and status not in (502, 503, 504)):
+                raise
+            time.sleep(wait_s)
     tmp.replace(dest)
     return dest.stat().st_size
+
+
+_web_jobs: queue.SimpleQueue = queue.SimpleQueue()
+_web_threads: list[threading.Thread] = []
+_web_lock = threading.Lock()
+
+
+def _web_worker() -> None:
+    while True:
+        future, fn, item = _web_jobs.get()
+        if future.set_running_or_notify_cancel():
+            try:
+                future.set_result(fn(item))
+            except BaseException as e:  # handed to the caller, which raises it
+                future.set_exception(e)
+        del future, fn, item
+
+
+def _map_web_reads(fn, items, workers: int) -> Iterator:
+    """fn over items in order, on threads that are kept until the program closes. Every read
+    of a remote image (/vsicurl) goes through here (D58).
+
+    GDAL closes a thread's web connections when that thread ends. On Windows that can wait
+    forever, and then no thread in the program can start or end, so these threads never end."""
+    with _web_lock:
+        while len(_web_threads) < max(1, workers):
+            t = threading.Thread(target=_web_worker, name=f"web-read-{len(_web_threads)}", daemon=True)
+            t.start()
+            _web_threads.append(t)
+    futures = []
+    for item in items:
+        futures.append(Future())
+        _web_jobs.put((futures[-1], fn, item))
+    try:
+        for f in futures:
+            yield f.result()
+    finally:
+        for f in futures:
+            f.cancel()
+
+
+def _retry_args(cfg: dict) -> tuple[int, float]:
+    return cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0)
 
 
 def _unzip(zip_path: Path, dest_dir: Path) -> None:
@@ -147,6 +232,7 @@ def _get_retry(sess, url, params, timeout, retries: int = 0, wait: float = 0):
     existing callers and tests behave exactly as before."""
     last = None
     for attempt in range(retries + 1):
+        _check_stop()
         try:
             r = sess.get(url, params=params, timeout=timeout)
         except (requests.ConnectionError, requests.Timeout) as e:
@@ -180,14 +266,64 @@ def tiles(bbox_wgs, tile_deg: float) -> list[tuple[float, float, float, float]]:
     return out
 
 
+def _arcgis_pages(sess, url, base: dict, offset: int, stop_at: float | None, chunk: int, timeout,
+                  retries: int, retry_wait: float, precision: int | None = None) -> tuple[list[dict], bool]:
+    """(features, more) from `offset` up to `stop_at`, or one page when stop_at is None.
+    Halves the page size on HTTP 500 (large-geometry transfer limit). A single record that
+    still 500s is asked for once more with its coordinates rounded to `precision` decimals
+    of a degree, then raises. `more` says whether the layer has features past the last one returned."""
+    feats: list[dict] = []
+    cur, more, rounded = chunk, True, False
+    while more and (stop_at is None or offset < stop_at):
+        size = cur if stop_at is None else min(cur, stop_at - offset)
+        params = dict(base, resultOffset=offset, resultRecordCount=size)
+        if rounded:
+            params["geometryPrecision"] = precision
+        r = _get_retry(sess, url, params, timeout, retries, retry_wait)
+        if r.status_code == 500 and size > 1:
+            cur = max(1, size // 2)  # transfer limit hit — smaller page, same offset
+            continue
+        if r.status_code == 500 and precision and not rounded:
+            rounded = True          # one shape too big to send in full
+            continue
+        r.raise_for_status()
+        gj = r.json()
+        err = gj.get("error")
+        if err:  # ArcGIS reports failures as HTTP 200 + an error body: never read it as "no features"
+            if err.get("code", 0) >= 500 and size > 1:
+                cur = max(1, size // 2)
+                continue
+            if err.get("code", 0) >= 500 and precision and not rounded:
+                rounded = True
+                continue
+            failure = _ServerError if err.get("code", 0) >= 500 else RuntimeError
+            raise failure(f"ArcGIS query failed ({err.get('code')}): {err.get('message')} "
+                          f"{err.get('details') or ''} [{url}]")
+        page = gj.get("features", [])
+        feats.extend(page)
+        offset += len(page)
+        exceeded = gj.get("exceededTransferLimit") or gj.get("properties", {}).get(
+            "exceededTransferLimit"
+        )
+        more = bool(page) and (len(page) >= size or bool(exceeded))
+        if stop_at is None:
+            break
+        if rounded:                 # past the big shape: back to full detail and full pages
+            cur, rounded = chunk, False
+    return feats, more
+
+
 def arcgis_fetch(
-    sess: requests.Session, url: str, bbox_wgs, out_fields: list[str], chunk: int, timeout: int,
-    retries: int = 0, retry_wait: float = 0,
+    sess: requests.Session, url: str, bbox_wgs, out_fields: list[str], chunk: int, timeout,
+    retries: int = 0, retry_wait: float = 0, where: str | None = None, workers: int = 1,
+    precision: int | None = None,
 ) -> gpd.GeoDataFrame:
-    """Fetch all features intersecting bbox_wgs from an ArcGIS REST layer as a
-    GeoDataFrame (EPSG:4326), paging by resultOffset and halving the page size on
-    HTTP 500 (large-geometry transfer limit). Raises if a single record 500s.
-    """
+    """Fetch all features intersecting bbox_wgs (and matching `where`) from an ArcGIS REST
+    layer as a GeoDataFrame (EPSG:4326), paging by resultOffset.
+
+    With workers > 1, a layer that needs more than one page is counted and its other pages
+    are fetched at the same time. They are joined in offset order, so the result is the
+    same as one page after another, and the total must match the server's count."""
     xmin, ymin, xmax, ymax = bbox_wgs
     base = {
         "geometry": f"{xmin},{ymin},{xmax},{ymax}",
@@ -199,31 +335,23 @@ def arcgis_fetch(
         "returnGeometry": "true",
         "f": "geojson",
     }
-    feats: list[dict] = []
-    offset, cur = 0, chunk
-    while True:
-        params = dict(base, resultOffset=offset, resultRecordCount=cur)
-        r = _get_retry(sess, url, params, timeout, retries, retry_wait)
-        if r.status_code == 500 and cur > 1:
-            cur = max(1, cur // 2)  # transfer limit hit — smaller page, same offset
-            continue
+    if where:
+        base["where"] = where
+    first = None if workers > 1 else math.inf   # one page, then share out the rest; or all of them in turn
+    feats, more = _arcgis_pages(sess, url, base, 0, first, chunk, timeout, retries, retry_wait, precision)
+    if more:
+        r = _get_retry(sess, url, {**base, "returnCountOnly": "true", "f": "json"}, timeout, retries, retry_wait)
         r.raise_for_status()
-        gj = r.json()
-        err = gj.get("error")
-        if err:  # ArcGIS reports failures as HTTP 200 + an error body: never read it as "no features"
-            if err.get("code", 0) >= 500 and cur > 1:
-                cur = max(1, cur // 2)
-                continue
-            raise RuntimeError(f"ArcGIS query failed ({err.get('code')}): {err.get('message')} "
-                               f"{err.get('details') or ''} [{url}]")
-        page = gj.get("features", [])
-        feats.extend(page)
-        exceeded = gj.get("exceededTransferLimit") or gj.get("properties", {}).get(
-            "exceededTransferLimit"
-        )
-        if not page or (len(page) < cur and not exceeded):
-            break
-        offset += len(page)
+        total = r.json().get("count")
+        if total is None:
+            raise RuntimeError(f"ArcGIS layer did not return a feature count [{url}]")
+        starts = range(len(feats), total, chunk)
+        with ThreadPoolExecutor(workers) as pool:
+            for page, _ in pool.map(lambda o: _arcgis_pages(
+                    sess, url, base, o, min(o + chunk, total), chunk, timeout, retries, retry_wait, precision), starts):
+                feats.extend(page)
+        if len(feats) != total:
+            raise RuntimeError(f"incomplete download: got {len(feats)} of {total} features [{url}]")
     if not feats:
         return gpd.GeoDataFrame({f: [] for f in out_fields}, geometry=[], crs="EPSG:4326")
     gdf = gpd.GeoDataFrame.from_features(feats, crs="EPSG:4326")
@@ -231,17 +359,115 @@ def arcgis_fetch(
     return gdf[keep]
 
 
+def _kept(keep_dir: Path | None, name: str, get) -> gpd.GeoDataFrame:
+    """`get()`, saved in `keep_dir` so that a run started again doesn't ask for it twice."""
+    saved = keep_dir / f"{name}.parquet" if keep_dir else None
+    if saved is not None and saved.exists():
+        return gpd.read_parquet(saved)
+    g = get()
+    if saved is not None:
+        keep_dir.mkdir(parents=True, exist_ok=True)
+        io.write_geoparquet(g, saved)
+    return g
+
+
+def _pause(seconds: float) -> None:
+    """Sleep, but end early when the fetch is stopped."""
+    _stop.wait(seconds)
+    _check_stop()
+
+
+def _each_tile(bbox_wgs, tile_deg: float, get, workers: int, keep_dir: Path | None,
+               stall_s: float = 0, wait_s: float = 0) -> list[gpd.GeoDataFrame]:
+    """`get(tile)` for every tile, `workers` at a time, returned in tile order without the
+    empty ones. Each finished tile is saved in `keep_dir`, so a run that stops partway
+    only asks for the tiles it still lacks.
+
+    A tile that fails doesn't cancel the others. When they are done, the failed ones are
+    asked for again after a wait that doubles each time, until `stall_s` seconds pass
+    without a single tile finishing (D65). A failure that waiting can't fix is raised at once."""
+    todo = tiles(bbox_wgs, tile_deg)
+    got: dict[tuple, gpd.GeoDataFrame] = {}
+    progress = time.monotonic()
+    hopeless = threading.Event()
+
+    def stalled() -> bool:
+        return time.monotonic() - progress >= stall_s  # >=: a Windows clock can stand still for 16 ms
+
+    def one(tb):
+        nonlocal progress
+        _check_stop()
+        if hopeless.is_set() or (failed_before and stalled()):
+            return None
+        try:
+            got[tb] = _kept(keep_dir, "_".join(f"{v:.6f}" for v in tb), lambda: get(tb))
+            progress = time.monotonic()
+        except Exception as e:  # noqa: BLE001 - raised below, once the other tiles are done
+            if not _may_pass(e):
+                hopeless.set()
+            failed_before.append(e)
+            return e
+        return None
+
+    failed_before: list[Exception] = []
+    while True:
+        with ThreadPoolExecutor(workers) as pool:
+            errors = [e for e in pool.map(one, [t for t in todo if t not in got]) if e is not None]
+        if len(got) == len(todo):
+            return [got[t] for t in todo if len(got[t])]
+        lasting = [e for e in errors if not _may_pass(e)]
+        if lasting or time.monotonic() + wait_s - progress >= stall_s:
+            raise (lasting or errors or failed_before)[-1]
+        _pause(wait_s)
+        wait_s *= 2
+
+
+def _arcgis_ids(sess, url, bbox_wgs, where: str, timeout, retries: int, retry_wait: float) -> list[int]:
+    """Sorted ids of the features in bbox_wgs that match `where`."""
+    params = {"geometry": ",".join(str(v) for v in bbox_wgs), "geometryType": "esriGeometryEnvelope",
+              "inSR": "4326", "spatialRel": "esriSpatialRelIntersects", "where": where,
+              "returnIdsOnly": "true", "f": "json"}
+    for attempt in range(retries + 1):
+        r = _get_retry(sess, url, params, timeout, retries, retry_wait)
+        if r.status_code != 500 or attempt == retries:
+            break
+        _pause(retry_wait)
+    r.raise_for_status()
+    body = r.json()
+    if "objectIds" not in body:  # an error, which must not read as "none"
+        raise RuntimeError(f"ArcGIS layer did not return a list of ids: {body.get('error') or body} [{url}]")
+    return sorted(body["objectIds"] or [])
+
+
 def arcgis_fetch_tiled(
     sess, url, bbox_wgs, out_fields, chunk, timeout, tile_deg, id_field,
-    retries: int = 0, retry_wait: float = 0,
+    retries: int = 0, retry_wait: float = 0, workers: int = 1, keep_dir: Path | None = None,
+    stall_s: float = 0, big: dict | None = None, precision: int | None = None,
 ) -> gpd.GeoDataFrame:
     """arcgis_fetch per tile, concatenated and deduped on id_field (a feature on a
-    tile boundary comes back from both adjoining tiles)."""
-    parts = []
-    for tb in tiles(bbox_wgs, tile_deg):
-        g = arcgis_fetch(sess, url, tb, out_fields, chunk, timeout, retries, retry_wait)
-        if len(g):
-            parts.append(g)
+    tile boundary comes back from both adjoining tiles).
+
+    `big` ({field, over}) names the shapes too large to send with every tile they touch.
+    The tiles leave them out, and each is fetched once by itself (D65)."""
+    where, big_ids = None, []
+    if big:
+        over = f"{big['field']} > {big['over']}"
+        where = f"{big['field']} <= {big['over']} OR {big['field']} IS NULL"
+        big_ids = _arcgis_ids(sess, url, bbox_wgs, over, timeout, retries, retry_wait)
+    parts = _each_tile(
+        bbox_wgs, tile_deg,
+        lambda tb: arcgis_fetch(sess, url, tb, out_fields, chunk, timeout, retries, retry_wait, where),
+        workers, keep_dir, stall_s, retry_wait)
+    for i in big_ids:
+        # the whole area as one tile, for the same saving and retries
+        shape = _each_tile(
+            bbox_wgs, math.inf,
+            lambda tb, i=i: arcgis_fetch(sess, url, tb, out_fields, 1, timeout, retries, retry_wait,
+                                         f"{id_field} = {i}", precision=precision),
+            1, keep_dir / f"big_{i}" if keep_dir else None, stall_s, retry_wait)
+        if not shape:
+            raise RuntimeError(f"incomplete download: shape {i} is missing [{url}]")
+        parts += shape
     if not parts:
         return gpd.GeoDataFrame({f: [] for f in out_fields}, geometry=[], crs="EPSG:4326")
     gdf = pd.concat(parts, ignore_index=True)
@@ -252,14 +478,17 @@ def arcgis_fetch_tiled(
 
 def arcgis_fetch_where(
     sess, url: str, where: str, out_fields: list[str], id_field: str, chunk: int, timeout: int,
-    retries: int = 0, retry_wait: float = 0,
+    retries: int = 0, retry_wait: float = 0, ids_first: bool = False,
 ) -> gpd.GeoDataFrame:
     """Fetch every feature matching `where` from an ArcGIS REST layer (EPSG:4326).
 
     Pages by `id_field` (id > last seen) rather than by offset, so a long download can't
     skip or repeat rows. ArcGIS reports failures as HTTP 200 with an `error` body; that
     raises here, and the total is checked against the server's own count, so a partial
-    download can never pass for a whole county."""
+    download can never pass for a whole county.
+
+    `ids_first` asks for the full id list up front and gives each page both a first and a last id.
+    Without them, a layer of millions of rows can time out on its largest counties (D56)."""
     def ask(params):
         r = _get_retry(sess, url, params, timeout, retries, retry_wait)
         if r.status_code == 500:
@@ -279,11 +508,19 @@ def arcgis_fetch_where(
     expected = int(counted["count"])
     if expected == 0:
         raise RuntimeError(f"no parcels match {where}")
+    ids = []
+    if ids_first:
+        listed = ask({"where": where, "returnIdsOnly": "true", "f": "json"})
+        ids = sorted((listed or {}).get("objectIds") or [])
+        if len(ids) != expected:
+            raise RuntimeError(f"incomplete id list: got {len(ids)} of {expected} parcels")
 
     fields = list(dict.fromkeys([id_field, *out_fields]))
-    parts, got, last, cur = [], 0, None, chunk
+    parts, got, last, cur = [], 0, ids[0] - 1 if ids else None, chunk
     while got < expected:
         page_where = where if last is None else f"({where}) AND {id_field} > {last}"
+        if ids:
+            page_where = f"({page_where}) AND {id_field} <= {ids[min(got + cur, expected) - 1]}"
         body = ask({"where": page_where, "outFields": ",".join(fields), "outSR": "4326",
                     "orderByFields": f"{id_field} ASC", "resultRecordCount": cur,
                     "returnGeometry": "true", "f": "geojson"})
@@ -332,15 +569,22 @@ def _county_name(sess: requests.Session, cfg: dict, fips: str, timeout: int) -> 
 # --- per-source acquisition -------------------------------------------------
 
 
+def _buffered_wgs(bounds_m, buffer_mi: float, cfg: dict) -> tuple:
+    """Working-CRS bounds grown by `buffer_mi`, as WGS84 bounds."""
+    minx, miny, maxx, maxy = bounds_m
+    buf = buffer_mi * M_PER_MILE
+    grown = box(minx - buf, miny - buf, maxx + buf, maxy + buf)
+    return tuple(gpd.GeoSeries([grown], crs=cfg["crs"]["working"]).to_crs(cfg["crs"]["wgs84"]).total_bounds)
+
+
 def _bbox_from_parcels(cfg: dict, root: Path):
-    """Parcels' total bounds + buffer, returned in both working and WGS84 CRS."""
+    """(WGS84 parcel bounds + buffer, row count). Also stores the tighter box the elevation
+    clip uses in cfg["clip"]["dem_bbox_wgs"]: slope never looks past a parcel's own land."""
     working = cfg["crs"]["working"]
     parcels = io.load_vector("parcels", cfg["raw"]["parcels"], root, to_crs=working)
-    minx, miny, maxx, maxy = parcels.total_bounds
-    buf = cfg["clip"]["bbox_buffer_mi"] * M_PER_MILE
-    bbox_m = box(minx - buf, miny - buf, maxx + buf, maxy + buf)
-    bbox_wgs = gpd.GeoSeries([bbox_m], crs=working).to_crs(cfg["crs"]["wgs84"]).total_bounds
-    return tuple(bbox_wgs), len(parcels)
+    clip = cfg["clip"]
+    clip["dem_bbox_wgs"] = _buffered_wgs(parcels.total_bounds, clip["dem_buffer_mi"], cfg)
+    return _buffered_wgs(parcels.total_bounds, clip["bbox_buffer_mi"], cfg), len(parcels)
 
 
 def _fetch_tiger(
@@ -352,7 +596,7 @@ def _fetch_tiger(
     fc = cfg["fetch"][source_key]
     url = fc["url_template"].format(state=fips[:2], fips=fips)
     tmp_zip = io.resolve_path(root, cfg["interim"]["dir"]) / f"_dl_{source_key}.zip"
-    _download(sess, url, tmp_zip, timeout, force)
+    _download(sess, url, tmp_zip, timeout, force, *_retry_args(cfg))
     tmp_dir = tmp_zip.with_suffix("")
     _unzip(tmp_zip, tmp_dir)
     shp = next(tmp_dir.rglob("*.shp"))
@@ -417,6 +661,7 @@ def _sda_query(sess, url, sql, fmt, timeout, retries: int = 0, wait: float = 0) 
     last = None
     r = None
     for attempt in range(retries + 1):
+        _check_stop()
         try:
             r = sess.post(url, json=payload, headers={"Accept": "application/json"}, timeout=timeout)
         except (requests.ConnectionError, requests.Timeout) as e:
@@ -440,6 +685,11 @@ def _sda_query(sess, url, sql, fmt, timeout, retries: int = 0, wait: float = 0) 
     return rows
 
 
+def _tile_dir(out_dir: Path) -> Path:
+    """Where a source's finished tiles wait until the whole layer is written."""
+    return out_dir.with_name(out_dir.name + "_tiles")
+
+
 def _tile_wkt(xmin, ymin, xmax, ymax) -> str:
     return f"POLYGON(({xmin} {ymin},{xmax} {ymin},{xmax} {ymax},{xmin} {ymax},{xmin} {ymin}))"
 
@@ -459,16 +709,17 @@ def _fetch_soils(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, 
     out_shp = out_dir / f"{fc['out_name']}.shp"
 
     # 1. map-unit polygons, per tile (a whole-bbox spatial query is large/slow)
-    frames = []
-    for (xmin, ymin, xmax, ymax) in tiles(bbox_wgs, fc["tile_deg"]):
+    def map_units(tb):
         sql = ("SELECT mupolygonkey, mukey, mupolygongeo.STAsText() AS wkt FROM mupolygon "
                "WHERE mupolygongeo.STIntersects("
-               f"geometry::STGeomFromText('{_tile_wkt(xmin, ymin, xmax, ymax)}', 4326)) = 1")
+               f"geometry::STGeomFromText('{_tile_wkt(*tb)}', 4326)) = 1")
         rows = _sda_query(sess, fc["post_url"], sql, fmt, timeout, retries, wait)
-        if rows:
-            df = pd.DataFrame(rows, columns=["POLYKEY", "MUKEY", "wkt"])
-            df["geometry"] = from_wkt(df["wkt"])
-            frames.append(gpd.GeoDataFrame(df.drop(columns="wkt"), geometry="geometry", crs="EPSG:4326"))
+        df = pd.DataFrame(rows, columns=["POLYKEY", "MUKEY", "wkt"])
+        return gpd.GeoDataFrame(df[["POLYKEY", "MUKEY"]], geometry=from_wkt(df["wkt"]), crs="EPSG:4326")
+
+    keep_dir = _tile_dir(out_dir)
+    frames = _each_tile(bbox_wgs, fc["tile_deg"], map_units, cfg["fetch"].get("workers", 1), keep_dir,
+                        cfg["fetch"].get("tile_stall_s", 0), wait)
     if frames:
         mupoly = pd.concat(frames, ignore_index=True).drop_duplicates("POLYKEY").sort_values("POLYKEY")
         mupoly = gpd.GeoDataFrame(mupoly, geometry="geometry", crs="EPSG:4326").reset_index(drop=True)
@@ -505,6 +756,7 @@ def _fetch_soils(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, 
     srows = _sda_query(sess, fc["post_url"], survey_sql, fmt, timeout, retries, wait)
     survey = [{"areasymbol": r[0], "areaname": r[1], "saverest": r[2]} for r in srows]
     (out_dir / fc["out_survey"]).write_text(json.dumps(survey, indent=2), encoding="utf-8")
+    shutil.rmtree(keep_dir, ignore_errors=True)
 
     return n, str(out_shp)
 
@@ -514,20 +766,26 @@ def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple
     tiled path when the source configures `tile_deg`, and applies `field_rename`
     (a joined layer's prefixed names collide when truncated to shapefile 10-char)."""
     fc = cfg["fetch"][source_key]
-    chunk = cfg["fetch"]["arcgis_chunk"]
+    chunk = fc.get("page_size", cfg["fetch"]["arcgis_chunk"])
     retries = cfg["fetch"].get("retries", 0)
     wait = cfg["fetch"].get("retry_wait_s", 0)
+    workers = cfg["fetch"].get("workers", 1)
+    if "timeout_s" in fc and isinstance(timeout, tuple):  # this site's own limit on a silent reply
+        timeout = (timeout[0], fc["timeout_s"])
+    out_dir = io.resolve_path(root, cfg["raw"][source_key]["dir"])
+    keep_dir = _tile_dir(out_dir)
     if fc.get("tile_deg"):
         gdf = arcgis_fetch_tiled(
             sess, fc["query_url"], bbox_wgs, fc["out_fields"], chunk, timeout,
-            fc["tile_deg"], fc["id_field"], retries, wait,
+            fc["tile_deg"], fc["id_field"], retries, wait, workers, keep_dir,
+            cfg["fetch"].get("tile_stall_s", 0), fc.get("big_shapes"), cfg["fetch"].get("arcgis_round_decimals"),
         )
     else:
-        gdf = arcgis_fetch(sess, fc["query_url"], bbox_wgs, fc["out_fields"], chunk, timeout, retries, wait)
+        gdf = arcgis_fetch(sess, fc["query_url"], bbox_wgs, fc["out_fields"], chunk, timeout, retries, wait,
+                           fc.get("where"), workers, cfg["fetch"].get("arcgis_round_decimals"))
     rename = fc.get("field_rename", {})
     if rename:
         gdf = gdf.rename(columns=rename)
-    out_dir = io.resolve_path(root, cfg["raw"][source_key]["dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
     out_shp = out_dir / f"{fc['out_name']}.shp"
     if len(gdf) == 0:
@@ -542,30 +800,98 @@ def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple
         pyogrio.write_dataframe(empty, out_shp, geometry_type=fc["geometry_type"])
     else:
         gdf.to_file(out_shp)
+    if fc.get("coverage"):  # the same server's outline of the area it has mapped (D54)
+        cov = arcgis_fetch(sess, fc["coverage"]["query_url"], bbox_wgs, fc["coverage"]["out_fields"], chunk,
+                           timeout, retries, wait)
+        io.write_geoparquet(cov, out_dir / cfg["raw"][source_key]["coverage_file"])
+    shutil.rmtree(keep_dir, ignore_errors=True)
     return len(gdf), str(out_shp)
 
 
+def _dem_file(n: int, w: int) -> str:
+    return f"USGS_13_n{n:02d}w{w:03d}.tif"
+
+
+def _clip_dem_tile(url: str, bbox_wgs, dest: Path, workers: int, retries: int = 0, wait_s: float = 0) -> bool:
+    """_read_dem_clip, tried again after a dropped connection. False if it never worked."""
+    tmp = dest.with_suffix(".tif.part")
+    for attempt in range(retries + 1):
+        try:
+            _read_dem_clip(url, bbox_wgs, tmp, workers)
+            tmp.replace(dest)
+            return True
+        except rasterio.errors.RasterioError:
+            tmp.unlink(missing_ok=True)
+            if attempt < retries:
+                time.sleep(wait_s)
+    return False
+
+
+def _read_dem_clip(url: str, bbox_wgs, tmp: Path, workers: int) -> None:
+    """Save the part of one remote 3DEP tile that covers the bbox, pixel for pixel.
+
+    The tiles are stored in 512-pixel blocks, so the clip is widened to whole blocks (they
+    are downloaded whole anyway) and only those blocks are read over the network."""
+    env = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "GDAL_HTTP_MAX_RETRY": "3",
+           "GDAL_HTTP_RETRY_DELAY": "1", "GDAL_HTTP_CONNECTTIMEOUT": "20",
+           "CPL_VSIL_CURL_CHUNK_SIZE": "65536"}
+    src = f"/vsicurl/{url}"
+
+    def plan(_):
+        with rasterio.Env(**env), rasterio.open(src) as r:
+            x0, y0, x1, y1 = io.bounds_to_crs(bbox_wgs, 4326, r.crs)
+            b, (px, py) = r.bounds, r.res  # at least one pixel, for a tile only the wider box reaches
+            w = from_bounds(min(max(x0, b.left), b.right - px), min(max(y0, b.bottom), b.top - py),
+                            max(min(x1, b.right), b.left + px), max(min(y1, b.top), b.bottom + py), r.transform)
+            bh, bw = r.block_shapes[0]
+            c0, r0 = int(w.col_off // bw) * bw, int(w.row_off // bh) * bh
+            c1 = min(math.ceil((w.col_off + w.width) / bw) * bw, r.width)
+            r1 = min(math.ceil((w.row_off + w.height) / bh) * bh, r.height)
+            full = Window(c0, r0, c1 - c0, r1 - r0)
+            profile = {**r.profile, "width": full.width, "height": full.height,
+                       "transform": r.window_transform(full), "num_threads": "all_cpus"}
+            return c0, r0, c1, r1, bh, profile
+
+    def strip(row):
+        _check_stop()
+        # a dataset can't be shared between threads; the file header is cached by GDAL
+        with rasterio.Env(**env), rasterio.open(src) as t:
+            return row, t.read(1, window=Window(c0, row, c1 - c0, min(bh, r1 - row)))
+
+    [(c0, r0, c1, r1, bh, profile)] = _map_web_reads(plan, [None], 1)
+    with rasterio.Env(**env), rasterio.open(tmp, "w", **profile) as out:
+        for row, a in _map_web_reads(strip, range(r0, r1, bh), workers):
+            out.write(a, 1, window=Window(0, row - r0, a.shape[1], a.shape[0]))
+
+
 def _fetch_dem(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, str]:
-    """Download the 3DEP tiles covering the bbox into a shared cache, hard-linked
-    into the county's dem dir."""
+    """The 3DEP elevation tiles covering bbox_wgs, each clipped to the parcels (D57). A full
+    tile already in the shared cache is hard-linked instead. If a clip can't be read, the
+    full tile is downloaded into that cache.
+
+    A tile the parcels don't reach still gets its nearest block: the slope step takes its
+    pixel size from the first tile, so the same tiles give the same slopes to the last digit."""
     fc = cfg["fetch"]["dem"]
     cache = io.resolve_path(root, fc["cache_dir"])
-    cache.mkdir(parents=True, exist_ok=True)
     out_dir = io.resolve_path(root, cfg["raw"]["dem"]["dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
-    tiles = dem_tiles(*bbox_wgs)
-    for n, w in tiles:
-        name = f"USGS_13_n{n:02d}w{w:03d}.tif"
-        cached = cache / name
-        if not (cached.exists() and cached.stat().st_size > 0):
-            _download(sess, fc["url_template"].format(n=n, w=w), cached, timeout, force)
-        link = out_dir / name
-        if not link.exists():
-            try:
-                os.link(cached, link)  # hard link — no extra disk
-            except OSError:
-                shutil.copy2(cached, link)
-    return len(tiles), str(out_dir)
+    bbox = cfg.get("clip", {}).get("dem_bbox_wgs") or bbox_wgs
+    names = dem_tiles(*bbox_wgs)
+    for n, w in names:
+        _check_stop()
+        name = _dem_file(n, w)
+        out, cached, url = out_dir / name, cache / name, fc["url_template"].format(n=n, w=w)
+        if out.exists():  # finished before an interruption
+            continue
+        if force or not (cached.exists() and cached.stat().st_size > 0):
+            if _clip_dem_tile(url, bbox, out, cfg["fetch"]["workers"], *_retry_args(cfg)):
+                continue
+            _download(sess, url, cached, timeout, force, *_retry_args(cfg))
+        try:
+            os.link(cached, out)  # hard link — no extra disk
+        except OSError:
+            shutil.copy2(cached, out)
+    return len(names), str(out_dir)
 
 
 def _user_parcels(cfg, root, sp) -> tuple[int, str]:
@@ -583,23 +909,88 @@ def _user_parcels(cfg, root, sp) -> tuple[int, str]:
     return n, f"user-supplied {ref.path.name} [{ref.layer}] {n} features crs={info.crs}"
 
 
+@lru_cache(maxsize=1)
+def town_counties() -> dict[str, list[str]]:
+    """{county fips: [town, ...]} for states that publish parcels by town (D53), spelled the
+    way each state's source spells them. Built from the Census 2020 town list."""
+    return json.loads(Path(__file__).with_name("town_counties.json").read_text(encoding="utf-8"))
+
+
+def _towns(fips: str) -> list[str]:
+    towns = town_counties().get(fips)
+    if not towns:
+        raise RuntimeError(f"no towns are listed for county {fips}")
+    return towns
+
+
+def _town_zip(sess, fc: dict, town: str, work: Path, timeout: int) -> tuple[gpd.GeoDataFrame, dict]:
+    """One town's zip: its parcel shapes joined to its assessor table."""
+    z = work / f"{town}.zip"
+    try:
+        _download(sess, fc["url_template"].format(town=town), z, timeout, True)
+        _unzip(z, work / town)
+        found = {}
+        for part in ("shapes", "table"):
+            hits = sorted((work / town).rglob(fc[part]["glob"]))
+            if len(hits) != 1:
+                raise RuntimeError(f"{town}: expected one {fc[part]['glob']} file, found {len(hits)}")
+            found[part] = hits[0]
+        polys = pyogrio.read_dataframe(found["shapes"], columns=fc["shapes"]["columns"])
+        table = pyogrio.read_dataframe(found["table"], columns=fc["table"]["columns"],
+                                       read_geometry=False)
+        absent = {*fc["table"]["columns"]} - {*table.columns} | {*fc["shapes"]["columns"]} - {*polys.columns}
+        if absent:
+            raise RuntimeError(f"{town}: columns missing from the file: {sorted(absent)}")
+        polys = polys[~polys[fc["shapes"]["type_field"]].isin(fc["shapes"]["drop_types"])]
+        return parcel_normalize.join_roll(polys.to_crs(4326), table, fc["join"])
+    finally:                                   # the zips hold owners' addresses: keep no copy
+        z.unlink(missing_ok=True)
+        shutil.rmtree(work / town, ignore_errors=True)
+
+
+def _fetch_town_zips(sess, cfg, root, fips, fc, timeout) -> tuple[gpd.GeoDataFrame, dict]:
+    """Every town file of a county (D54). One missing town stops the download, so a
+    partial county never passes for a whole one."""
+    work = io.resolve_path(root, cfg["interim"]["dir"]) / "_dl_towns"
+    try:
+        with ThreadPoolExecutor(fc["workers"]) as ex:
+            got = list(ex.map(lambda t: _town_zip(sess, fc, t, work, timeout), _towns(fips)))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    audit: dict = {"towns": len(got)}
+    for _, a in got:
+        for k, v in a.items():
+            audit[k] = audit.get(k, 0) + v
+    return pd.concat([g for g, _ in got], ignore_index=True), audit
+
+
 def _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force) -> tuple[int, str]:
-    """One county out of a statewide ArcGIS parcel layer (D41): download, normalize per
+    """One county out of a statewide source (D41, D54): download, normalize per
     `fetch.<key>.normalize`, write a GeoPackage. The normalize audit is the detail text."""
     out_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
     out = out_dir / f"{fc['out_name']}_{fips}.gpkg"
     if out.exists() and not force:
         return pyogrio.read_info(out)["features"], f"already downloaded: {out.name}"
-    name = ""
-    if "{county_name}" in fc["where"]:    # a layer keyed by plain county name
-        name = _county_name(sess, cfg, fips, timeout).split(" County, ")[0].replace("'", "''")
-    where = fc["where"].format(county=fips[2:], fips=fips, county_name=name)
-    gdf = arcgis_fetch_where(
-        sess, fc["query_url"], where, fc["out_fields"], fc["id_field"], fc["page_size"], timeout,
-        cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0))
+    joined: dict = {}
+    if fc["kind"] == "town_zips":
+        gdf, joined = _fetch_town_zips(sess, cfg, root, fips, fc, timeout)
+    else:
+        name = towns = ""
+        if "{county_name}" in fc["where"]:    # a layer keyed by plain county name
+            name = _county_name(sess, cfg, fips, timeout).split(" County, ")[0].replace("'", "''")
+        if "{towns}" in fc["where"]:          # a layer keyed by town (D53)
+            towns = ", ".join("'" + t.replace("'", "''") + "'" for t in _towns(fips))
+        where = fc["where"].format(county=fips[2:], fips=fips, county_name=name, towns=towns,
+                                   county_number=(fc.get("county_numbers") or {}).get(fips, ""))
+        gdf = arcgis_fetch_where(
+            sess, fc["query_url"], where, fc["out_fields"], fc["id_field"], fc["page_size"], timeout,
+            cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0),
+            ids_first=fc.get("ids_first", False))
     gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty]
     gdf, audit = parcel_normalize.normalize(gdf, fc.get("normalize"))
+    audit = {**joined, **audit}
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / AUDIT_NAME).write_text(json.dumps(audit, indent=2), encoding="utf-8")
     tmp = out_dir / f"_part_{out.stem}.tmp"
     tmp.unlink(missing_ok=True)
     pyogrio.write_dataframe(gdf, tmp, driver="GPKG", layer=out.stem)
@@ -612,14 +1003,14 @@ def _fetch_parcels(sess, cfg, root, fips, timeout, force) -> tuple[int, str]:
     if not sp.get("fetch"):            # BYO: nothing to download (D38)
         return _user_parcels(cfg, root, sp)
     fc = cfg["fetch"][sp["fetch"]]
-    if fc.get("kind") == "arcgis_state":
+    if fc.get("kind") in ("arcgis_state", "town_zips"):
         return _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force)
     url = fc["url_template"].format(collection_id=fc["collection_id"], fips=fips)
     out_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
     zip_path = io.resolve_path(root, cfg["interim"]["dir"]) / f"parcels_{fips}.zip"
     try:
-        _download(sess, url, zip_path, timeout, force)
+        _download(sess, url, zip_path, timeout, force, *_retry_args(cfg))
     except requests.HTTPError as e:
         raise RuntimeError(
             f"{plain_error(e)}. If it stays that way, get a parcel file from the county appraisal "
@@ -815,16 +1206,15 @@ def _fetch_tile(sess, cfg, tile: str, bbox_wgs, end: date, dest: Path, timeout: 
     chosen = built_check.pick_scenes(scenes, start, end, sc["images"], sc["max_cloud_pct"])
     comp = tr = crs = None
     used = []
-    with ThreadPoolExecutor(len(sc["bands"])) as pool:
-        for s in chosen:
-            urls = [f"{sc['bucket_url']}/{s['folder']}{sc['bands'][k]}.tif" for k in ("red", "green", "nir")]
-            got = list(pool.map(lambda u: _read_band(u, bbox_wgs), urls))
-            if got[0][0] is None:
-                break  # the tile does not reach this county's parcels
-            comp = comp or built_check.Composite(got[0][0].shape)
-            comp.add(*(g[0] for g in got))
-            tr, crs = got[0][1], got[0][2]
-            used.append(s["date"].isoformat())
+    for s in chosen:
+        urls = [f"{sc['bucket_url']}/{s['folder']}{sc['bands'][k]}.tif" for k in ("red", "green", "nir")]
+        got = list(_map_web_reads(lambda u: _read_band(u, bbox_wgs), urls, len(sc["bands"])))
+        if got[0][0] is None:
+            break  # the tile does not reach this county's parcels
+        comp = comp or built_check.Composite(got[0][0].shape)
+        comp.add(*(g[0] for g in got))
+        tr, crs = got[0][1], got[0][2]
+        used.append(s["date"].isoformat())
     if comp is None:
         return {}
     with rasterio.open(dest, "w", driver="GTiff", count=3, dtype="float32", compress="deflate", crs=crs,
@@ -862,10 +1252,48 @@ def missing_sources(cfg: dict, root: Path) -> list[str]:
     """Configured raw.* sources whose dir is absent or empty (in config order)."""
     out = []
     for name, spec in cfg["raw"].items():
-        d = io.resolve_path(root, spec["dir"])
-        if not (d.is_dir() and any(d.iterdir())):
+        if not _has_files(io.resolve_path(root, spec["dir"])):
             out.append(name)
     return out
+
+
+def _has_files(d: Path) -> bool:
+    return d.is_dir() and any(d.iterdir())
+
+
+def _staged(cfg: dict, root: Path, fips: str) -> tuple[dict, Path]:
+    """(config whose raw.* folders point into `.partial`, that folder). Each source is
+    written there and moved into place only once it is complete (D58), so a raw folder
+    with files in it is always a finished download."""
+    base = io.resolve_path(root, cfg["raw"]["parcels"]["dir"]).parent / ".partial"
+    raw = {n: {**spec, "dir": str(base / n)} for n, spec in cfg["raw"].items()}
+    return {**cfg, "raw": raw}, base
+
+
+def _publish(staged: Path, final: Path) -> None:
+    """Move a finished download into its raw folder, replacing files of the same name."""
+    if not _has_files(staged):
+        return
+    if not _has_files(final):  # first download: one rename, so it is all there or not at all
+        final.parent.mkdir(parents=True, exist_ok=True)
+        if final.is_dir():
+            final.rmdir()
+        staged.replace(final)
+        return
+    for src in sorted(staged.iterdir()):
+        dest = final / src.name
+        if dest.is_dir():
+            shutil.rmtree(dest)
+        src.replace(dest)
+    staged.rmdir()
+
+
+def _clear_old_partials(base: Path, max_age_days: float, everything: bool) -> None:
+    """Drop unfinished downloads that are too old to build on, or all of them."""
+    for d in base.iterdir() if base.is_dir() else ():
+        newest = io.newest_mtime(d)
+        if everything or newest is None or time.time() - newest > max_age_days * 86400:
+            shutil.rmtree(d, ignore_errors=True)
 
 
 # Non-parcels sources, each a callable(bbox_wgs) -> (count, detail). Keyed by the
@@ -889,32 +1317,39 @@ _FULL_ORDER = ("nfhl", "roads", "dem", "tiger_places", "tiger_tracts",
 
 
 def run_fetch(
-    cfg: dict, root: Path, fips: str, force: bool = False, only: list[str] | None = None
+    cfg: dict, root: Path, fips: str, force: bool = False, only: list[str] | None = None,
+    progress: Callable[[str], None] | None = None,
 ) -> dict:
     """Acquire raw sources for a county and write/merge the manifest.
 
     Full run (`only=None`): parcels first (they define the bbox), then every other
-    source. Subset run (`only=[...]`): parcels must already exist; compute the bbox
-    from them, fetch just the named sources, and MERGE those entries into any
-    existing manifest (so `run` can top up missing env layers on a manual county)."""
-    timeout = cfg["fetch"]["timeout_s"]
-    sess = _session(cfg)
-    sources: list[dict] = []
-    steps = _source_steps(sess, cfg, root, fips, timeout, force)
+    source. A source already on disk is kept unless `force`, so running it again after an
+    interruption picks up where it stopped. Subset run (`only=[...]`): parcels must already
+    exist; compute the bbox from them, fetch just the named sources, and MERGE those
+    entries into any existing manifest (so `run` can top up missing env layers on a manual
+    county).
 
-    def step(name, fn):
+    The sources after parcels come from different sites, so they download at the same time
+    (D58). `progress` gets one line per finished source, always on the calling thread."""
+    _stop.clear()
+    fc = cfg["fetch"]
+    timeout = (fc["connect_timeout_s"], fc["timeout_s"]) if "connect_timeout_s" in fc else fc["timeout_s"]
+    sess = _session(cfg)
+    staged_cfg, partial = _staged(cfg, root, fips)
+    _clear_old_partials(partial, fc.get("resume_days", 0), everything=force)
+    own_file = "parcels" in cfg and not parcel_source.spec(cfg).get("fetch")
+    done: dict[str, dict] = {}
+    names = list(dict.fromkeys(only)) if only is not None else ["parcels", *_FULL_ORDER]
+
+    manifest_path = io.resolve_path(root, cfg["interim"]["manifest"])
+    existing: dict = {}
+    if manifest_path.exists():
         try:
-            count, detail = fn()
-            entry = {"name": name, "status": "ok", "count": count, "detail": detail}
-            # stamp per-source download recency from the newest file mtime (not
-            # wall-clock — a --force-less skip downloads nothing; acs has no raw dir).
-            if name in cfg.get("raw", {}):
-                m = io.newest_mtime(io.resolve_path(root, cfg["raw"][name]["dir"]))
-                if m is not None:
-                    entry["acquired_at"] = datetime.fromtimestamp(m).strftime("%Y-%m-%dT%H:%M:%S")
-            sources.append(entry)
-        except Exception as e:  # noqa: BLE001 — record and continue so one failure isn't fatal
-            sources.append({"name": name, "status": "FAILED", "detail": plain_error(e)[:400]})
+            existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            existing = {}
+    before = {s["name"]: s for s in existing.get("sources", [])}
+    county_name = ""
 
     def lookup_name() -> str:
         try:
@@ -922,67 +1357,115 @@ def run_fetch(
         except requests.RequestException:  # only a label: never the reason a run stops
             return cfg.get("project", {}).get("county_name") or f"County {fips}"
 
-    manifest_path = io.resolve_path(root, cfg["interim"]["manifest"])
-    existing: dict = {}
-    if only is not None and manifest_path.exists():
+    def save() -> None:
+        """Rewrite the manifest after every source, so a stopped run still records what it has."""
+        now = {n: done[n] for n in names if n in done}
+        merged = {**before, **now} if only is not None or len(now) < len(names) else now
+        manifest = {"fips": fips, "county_name": county_name,
+                    "acquired_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "sources": list(merged.values())}
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = manifest_path.with_suffix(".json.part")
+        tmp.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        tmp.replace(manifest_path)
+
+    def final_dir(name: str) -> Path:
+        return io.resolve_path(root, cfg["raw"][name]["dir"])
+
+    def have(name: str, bbox_wgs) -> bool:
+        """Already downloaded, so there is nothing to do. `--only` asks for a source by
+        name, which fetches it again, except the two rasters that never did without --force."""
+        if force or name not in cfg.get("raw", {}) or not _has_files(final_dir(name)):
+            return False
+        if name == "parcels" and own_file:  # looked up where it is, every time
+            return False
+        if name == "dem":  # versions before D58 could leave only some of the tiles
+            return all((final_dir(name) / _dem_file(*t)).exists() for t in dem_tiles(*bbox_wgs))
+        return only is None or name == "canopy"
+
+    def fetch_one(name: str, fn: Callable[[], tuple[int | None, str]], bbox_wgs=None) -> dict:
         try:
-            existing = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            existing = {}
+            if have(name, bbox_wgs):
+                count, detail = before.get(name, {}).get("count"), "already downloaded"
+            else:
+                count, detail = fn()
+                if name in cfg.get("raw", {}):
+                    _publish(partial / name, final_dir(name))
+                    detail = str(detail).replace(str(partial / name), str(final_dir(name)))
+            entry = {"name": name, "status": "ok", "count": count, "detail": detail}
+            # stamp per-source download recency from the newest file mtime (not
+            # wall-clock — a --force-less skip downloads nothing; acs has no raw dir).
+            if name in cfg.get("raw", {}):
+                m = io.newest_mtime(final_dir(name))
+                if m is not None:
+                    entry["acquired_at"] = datetime.fromtimestamp(m).strftime("%Y-%m-%dT%H:%M:%S")
+            return entry
+        except Exception as e:  # noqa: BLE001 — record and continue so one failure isn't fatal
+            return {"name": name, "status": "FAILED", "detail": plain_error(e)[:400]}
+
+    def record(entry: dict) -> None:
+        done[entry["name"]] = entry
+        save()
+        if progress is not None:
+            label = (cfg.get("source_labels") or {}).get(entry["name"], entry["name"])
+            state = "ready" if entry["status"] == "ok" else f"failed ({entry['detail']})"
+            progress(f"  {len(done)} of {len(names)}: {label} {state}")
+
+    def rest(todo: list[str], bbox_wgs) -> None:
+        """Everything that needs the parcels' extent, several sources at a time."""
+        steps = _source_steps(sess, staged_cfg, root, fips, timeout, force)
+        pool = ThreadPoolExecutor(max(1, fc.get("source_workers", 1)))
+        running = set()
+        try:
+            for name in todo:
+                if name in steps:
+                    running.add(pool.submit(fetch_one, name, lambda n=name: steps[n](bbox_wgs), bbox_wgs))
+                else:
+                    record({"name": name, "status": "FAILED", "detail": f"unknown source '{name}'"})
+            while running:
+                finished, running = wait(running, return_when=FIRST_COMPLETED)
+                for f in finished:
+                    record(f.result())
+        except BaseException:  # Ctrl-C, or the dashboard page was closed
+            _stop.set()
+            raise
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)  # threads end at their next request
+            _stop.clear()
 
     if only is None:
         # parcels first — they define the county bbox everything else clips to.
-        step("parcels", lambda: _fetch_parcels(sess, cfg, root, fips, timeout, force))
-        parcels_ok = sources[-1]["status"] == "ok"
+        pcfg = cfg if own_file else staged_cfg  # the user's own file is read where it is (D38)
+        first = fetch_one("parcels", lambda: _fetch_parcels(sess, pcfg, root, fips, timeout, force))
         county_name = lookup_name()
-        if parcels_ok:
+        record(first)
+        if first["status"] == "ok":
             # A county fetched for the first time had no parcel file when its config was
             # resolved, so its projection was unknown. Fill it in for the rest of this
             # run (TX is pinned and never enters this branch).
             if isinstance(cfg.get("crs", {}).get("working"), str):
                 cfg["crs"]["working"], cfg["crs"]["working_basis"] = resolve_working_crs(cfg, fips, root)
             bbox_wgs, _ = _bbox_from_parcels(cfg, root)
-            for name in _FULL_ORDER:
-                step(name, lambda n=name: steps[n](bbox_wgs))
+            rest(list(_FULL_ORDER), bbox_wgs)
         else:
             for name in _FULL_ORDER:
-                sources.append({"name": name, "status": "skipped", "detail": "no parcels bbox"})
+                done[name] = {"name": name, "status": "skipped", "detail": "no parcels bbox"}
+            save()
     else:
         # subset: reuse the existing county name (avoid a network call) when merging.
         county_name = existing.get("county_name") or lookup_name()
         bbox_wgs, _ = _bbox_from_parcels(cfg, root)
-        for name in only:
-            if name in steps:
-                step(name, lambda n=name: steps[n](bbox_wgs))
-            else:
-                sources.append({"name": name, "status": "FAILED", "detail": f"unknown source '{name}'"})
+        rest(names, bbox_wgs)
 
+    if partial.is_dir() and not any(partial.iterdir()):
+        partial.rmdir()
     if cfg.get("project", {}).get("county_name") == f"County {fips}":
         cfg["project"]["county_name"] = county_name   # unknown until now; title this run's outputs
 
-    if only is not None and existing.get("sources"):
-        by_name = {s["name"]: s for s in existing["sources"]}
-        for s in sources:
-            by_name[s["name"]] = s  # replace re-fetched entries, keep the rest
-        merged = list(by_name.values())
-    else:
-        merged = sources
-
-    raw_dir = io.resolve_path(root, cfg["raw"]["parcels"]["dir"]).parent
-    manifest = {
-        "fips": fips,
-        "county_name": county_name,
-        "acquired_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "sources": merged,
-    }
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-
-    ok = sum(1 for s in sources if s["status"] == "ok")
+    sources = [done[n] for n in names]
     return {
         "county_name": county_name,
-        "raw_dir": str(raw_dir),
+        "raw_dir": str(io.resolve_path(root, cfg["raw"]["parcels"]["dir"]).parent),
         "total": len(sources),
-        "ok": ok,
+        "ok": sum(1 for s in sources if s["status"] == "ok"),
         "sources": sources,
     }

@@ -85,7 +85,7 @@ def _install(monkeypatch, calls):
         _touch(r, c, "scored")
         return ({"n": 1, "grades": {"A": 1, "B": 0, "C": 0}, "value_suspect": 0}, 0.1)
 
-    def fake_fetch(c, r, fips, force=False, only=None):
+    def fake_fetch(c, r, fips, force=False, only=None, progress=None):
         calls.append(("fetch", fips, force, only))
         d = pipeline.io.resolve_path(r, c["raw"]["parcels"]["dir"])
         d.mkdir(parents=True, exist_ok=True)
@@ -202,6 +202,25 @@ def test_enriched_missing_invalidates_scored_before_enrich(monkeypatch, tmp_path
     res = pipeline.run_pipeline(cfg, tmp_path, "48257", report=events.append)
     assert res["stages"] == {"filter": "reused", "enrich": "computed", "score": "computed"}
     assert calls == ["enrich", "score", "csv", "map", "pdf", "summary"]
+
+
+def test_old_scores_do_not_survive_a_run_that_stops_partway(monkeypatch, tmp_path, cfg):
+    """If a fresh run fails after filtering, the next run must not reuse the old scores."""
+    _install(monkeypatch, [])
+    d = pipeline.io.resolve_path(tmp_path, cfg["raw"]["parcels"]["dir"])
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "parcels.shp").write_text("x")
+    for k in ("filtered", "funnel", "enriched", "enrich_meta", "scored"):
+        _touch(tmp_path, cfg, k)
+
+    def stops(c, r):
+        left = {k for k in ("enriched", "enrich_meta", "scored")
+                if pipeline.io.resolve_path(r, c["interim"][k]).exists()}
+        assert not left, f"old files still there when filtering began: {left}"
+        raise RuntimeError("stopped")
+    monkeypatch.setattr(pipeline.filters, "run_filter", stops)
+    with pytest.raises(RuntimeError, match="stopped"):
+        pipeline.run_pipeline(cfg, tmp_path, "48257", fresh=True)
 
 
 def test_stale_filtered_recomputes_from_filter(monkeypatch, tmp_path, cfg):
@@ -358,7 +377,7 @@ def test_plain_error(err, text):
 
 
 def _failing_fetch(name, detail="example.gov answered with error 503"):
-    def fake(c, r, fips, force=False, only=None):
+    def fake(c, r, fips, force=False, only=None, progress=None):
         return {"county_name": "Test County, TX", "ok": 0, "total": 1, "raw_dir": "",
                 "sources": [{"name": name, "status": "FAILED", "detail": detail}]}
     return fake
