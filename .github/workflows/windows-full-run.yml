@@ -4,6 +4,8 @@
 # fail because one of those sites is down. It is an automated check on Windows Server, not a
 # person's PC, and it can't see the "Windows protected your PC" warning.
 #
+# It doesn't use a Texas county because the Texas parcel site refuses GitHub's machines.
+#
 # This log is public. Print counts only, and never upload the results: they hold owner names.
 name: windows full run
 
@@ -20,13 +22,19 @@ permissions:
 
 jobs:
   first-use:
+    strategy:
+      fail-fast: false
+      matrix:
+        county: ["30031", "55049"]  # Gallatin County, Montana, and Iowa County, Wisconsin
     runs-on: windows-latest
     timeout-minutes: 100
     steps:
       - name: Download the ZIP, start the launcher and run a county
         shell: pwsh
         env:
-          ZIP_URL: https://github.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}/archive/${{ github.event.pull_request.head.sha || github.sha }}.zip
+          # the same ZIP as the Download button, for exactly this version
+          ZIP_URL: ${{ github.api_url }}/repos/${{ github.repository }}/zipball/${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
           UV_PYTHON_PREFERENCE: only-managed  # ignore the Python that GitHub preinstalls
         run: |
           $ErrorActionPreference = 'Stop'
@@ -35,7 +43,8 @@ jobs:
           # a folder name with spaces, as many people have
           $downloads = Join-Path $env:USERPROFILE 'Downloads\land screener'
           New-Item -ItemType Directory -Force $downloads | Out-Null
-          Invoke-WebRequest $env:ZIP_URL -OutFile "$downloads\project.zip"
+          Invoke-WebRequest $env:ZIP_URL -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -OutFile "$downloads\project.zip"
+          Remove-Item Env:GH_TOKEN
           Expand-Archive "$downloads\project.zip" $downloads
           $project = (Get-ChildItem $downloads -Directory | Select-Object -First 1).FullName
 
@@ -61,9 +70,9 @@ jobs:
 
             Set-Location $project
             & "$env:USERPROFILE\.local\bin\uv.exe" run --no-project --with playwright==1.66.1 `
-              python scripts\check_dashboard.py --browser msedge --minutes 70 --report $env:GITHUB_STEP_SUMMARY
+              python scripts\check_dashboard.py --fips ${{ matrix.county }} --browser msedge --minutes 70 --report $env:GITHUB_STEP_SUMMARY
             if ($LASTEXITCODE) { throw 'The run failed. The message is above.' }
           } finally {
-            taskkill /T /F /PID $launcher.Id 2>$null
+            taskkill /T /F /PID $launcher.Id *>$null
             $global:LASTEXITCODE = 0
           }

@@ -175,8 +175,10 @@ The first run of a county downloads its data: 0.4 GB for Kaufman, TX and 1.4 GB 
 took under 2 minutes on a fast connection, and a slow one takes longer. If it stops partway, run it
 again and it carries on. Later runs reuse those files.
 
-The launcher has worked on a real Mac that already had uv. No one has confirmed the uv install
-step, or a full run on a Windows PC, yet.
+The launcher has worked on a real Mac that already had uv, but no one has confirmed the uv install
+step on a Mac. An automated check on a clean Windows machine downloaded the ZIP, started the
+launcher, let it install everything, and ran two real counties in the dashboard from start to
+finish, one in Montana and one in Wisconsin. No person has confirmed it on their own Windows PC yet.
 
 | You get, in `out/<county code>/` | What it's for |
 |---|---|

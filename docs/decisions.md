@@ -237,10 +237,12 @@ CSV still has every column.
   utilities, legal road access and whether the owner would sell. Scores, ranks and the CSV are
   unchanged.
 - **D60. An automated check does a whole first use on Windows.** It downloads the ZIP, starts the
-  launcher, lets it install everything, and runs Kaufman County in the dashboard with Microsoft
-  Edge. It runs when its own files change or when someone starts it, not on every change, because
-  it downloads hundreds of megabytes from public sites. It uses Windows Server and can't see the warning
-  Windows shows about downloaded files, so it doesn't replace a person trying it on their own PC.
+  launcher, lets it install everything, and runs two real counties, one in Montana and one in
+  Wisconsin, in the dashboard with Microsoft Edge. The Texas parcel site refuses GitHub's
+  machines, so Kaufman can't be used. It runs when its own files change or when someone starts
+  it, not on every change, because it downloads hundreds of megabytes from public sites. It uses
+  Windows Server and can't see the warning Windows shows about downloaded files, so it doesn't
+  replace a person trying it on their own PC.
 - **D61. Four more failures give a short message instead of a crash:** a damaged parcel file, an
   empty one, a county where no parcel passes the filters, and steps run out of order. Results
   are unchanged.

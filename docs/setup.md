@@ -10,7 +10,7 @@ your browser with nothing to install.
 | | Works on | Tested automatically |
 |---|---|---|
 | Mac | macOS 14 or newer on Apple silicon, macOS 15 or newer on Intel | Yes |
-| Windows | 64-bit Windows 10 or 11 on Intel or AMD | Yes, but no one has confirmed a full run on a real PC yet |
+| Windows | 64-bit Windows 10 or 11 on Intel or AMD | Yes, including two full county runs on a clean Windows Server machine. No person has confirmed it on their own PC yet |
 | Linux | Recent 64-bit versions, such as Ubuntu | Yes |
 
 ## The easy way: no commands to type

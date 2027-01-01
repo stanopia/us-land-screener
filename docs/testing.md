@@ -104,4 +104,6 @@ partway, the last good copy stays in place.
 - **If a public website has changed.** The tests never go online, so a renamed column on a
   government server only shows up in a real run.
 - **If it looks right.** A person still has to look at the map, the PDF and the dashboard.
-- **If a full run works on a Windows PC.** The tests pass there, but they use made-up files.
+- **If a full run works on your own Windows PC.** A separate check installed the tool on a clean
+  Windows Server machine and ran two real counties from start to finish (D60). No person has
+  confirmed it on their own PC yet.
