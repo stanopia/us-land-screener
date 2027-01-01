@@ -43,7 +43,8 @@ Python for you.
 > **Open Anyway**. Confirm if it asks again. You only need to do this once.
 
 The [setup guide](docs/setup.md#the-easy-way-no-commands-to-type) has every step, including the
-Windows warning. This route has worked on a real Mac. No one has confirmed it on a Windows PC yet.
+Windows warning. This route has worked on a real Mac that already had uv. No one has confirmed
+the uv install step or a Windows PC yet.
 
 **Prefer a terminal?**
 
