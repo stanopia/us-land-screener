@@ -18,7 +18,7 @@ def test_launch_command_shape():
     assert cmd == [
         "py", "-m", "streamlit", "run",
         str(Path(cli.__file__).with_name("ui_app.py")),
-        "--server.port", "8765", "--server.headless", "false",
+        "--server.address", "localhost", "--server.port", "8765", "--server.headless", "false",
     ]
 
 

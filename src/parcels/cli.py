@@ -515,6 +515,7 @@ def launch_command(port: int, headless: bool, python: str = sys.executable,
     `extra` appends config flags when the workspace has no .streamlit/config.toml."""
     script = Path(__file__).with_name("ui_app.py")
     return [python, "-m", "streamlit", "run", str(script),
+            "--server.address", "localhost",  # this computer only: results hold owner names
             "--server.port", str(port), "--server.headless", "true" if headless else "false",
             *(extra or [])]
 
