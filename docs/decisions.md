@@ -153,8 +153,8 @@ CSV still has every column.
   satellite half turns itself off where most land never turns green.
 - **D46. `parcels shortlist` lists the best-ranked parcels the checks didn't question.** About
   half the flags are false alarms, so they still don't change a score. Skipping a good parcel
-  costs little, because the next one takes its place. In Kaufman, by Claude's review of aerial
-  photos, 1 of the first 50 is built on instead of 15, and the average score is 78.9 instead of
+  costs little, because the next one takes its place. In Kaufman, using aerial photos read
+  with Claude's help, 1 of the first 50 is built on instead of 15, and the average score is 78.9 instead of
   80.0. In ranks 51 to 100, judged without seeing the flags, none of the 21 parcels that passed
   were built on, against 11 of all 50. Land no check could see is set aside. Your own verdict
   beats the checks.

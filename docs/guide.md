@@ -322,8 +322,8 @@ prop_id,verdict
 67890,built
 ```
 
-**How well it works.** Claude compared Kaufman parcels with aerial photos. These are not a
-person's checks, and the photos are from several dates.
+**How well it works.** Kaufman parcels were compared with aerial photos, using Claude as a tool to
+read them. No person has rechecked the calls, and the photos are from several dates.
 
 | | Already built on or being built |
 |---|---|

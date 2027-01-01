@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 650" width="1120" height="650" role="img" aria-labelledby="ti" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="ti">How the screener works: download public data, filter parcels, measure each one, score it, then write a map, list, PDF and summary</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7b8794"/></marker></defs>
+<rect x="1" y="1" width="1118" height="648" rx="16" fill="#fbfbf9" stroke="#d5dade"/>
+<rect x="28" y="76" width="262" height="546" rx="12" fill="#fff" stroke="#d5dade" stroke-width="1.5"/>
+<text x="48" y="112" font-size="20" font-weight="700" fill="#16202b" text-anchor="start">Free public data</text>
+<text x="48" y="150" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Parcels</text>
+<text x="48" y="172" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">State and county tax rolls</text>
+<text x="48" y="209" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Flood zones</text>
+<text x="48" y="231" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">FEMA</text>
+<text x="48" y="268" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Elevation</text>
+<text x="48" y="290" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">USGS</text>
+<text x="48" y="327" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Roads</text>
+<text x="48" y="349" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">TxDOT or Census</text>
+<text x="48" y="386" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Cities and population</text>
+<text x="48" y="408" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">Census</text>
+<text x="48" y="445" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Wetlands</text>
+<text x="48" y="467" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">US Fish and Wildlife</text>
+<text x="48" y="504" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Soils</text>
+<text x="48" y="526" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">USDA</text>
+<text x="48" y="563" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Tree cover</text>
+<text x="48" y="585" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">MRLC</text>
+<rect x="340" y="76" width="440" height="123" rx="12" fill="#fff" stroke="#d5dade" stroke-width="1.5"/>
+<circle cx="374" cy="110" r="17" fill="#a9cbf0"/>
+<text x="374" y="116" font-size="17" font-weight="700" fill="#16202b" text-anchor="middle">1</text>
+<text x="403" y="117" font-size="21" font-weight="700" fill="#16202b" text-anchor="start">Download</text>
+<text x="762" y="116" font-size="15" font-weight="400" fill="#55606c" text-anchor="end">Requests</text>
+<text x="360" y="153" font-size="16.5" font-weight="400" fill="#16202b" text-anchor="start">Get every source for one county, and stop if</text>
+<text x="360" y="177" font-size="16.5" font-weight="400" fill="#16202b" text-anchor="start">a required one is missing</text>
+<path d="M560 199V214" fill="none" stroke="#7b8794" stroke-width="2.500" marker-end="url(#a)"/>
+<rect x="340" y="217" width="440" height="123" rx="12" fill="#fff" stroke="#d5dade" stroke-width="1.5"/>
+<circle cx="374" cy="251" r="17" fill="#3b87e0"/>
+<text x="374" y="257" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<text x="403" y="258" font-size="21" font-weight="700" fill="#16202b" text-anchor="start">Filter</text>
+<text x="762" y="257" font-size="15" font-weight="400" fill="#55606c" text-anchor="end">GeoPandas</text>
+<text x="360" y="294" font-size="16.5" font-weight="400" fill="#16202b" text-anchor="start">Keep vacant and farm land of 10 to 200 acres;</text>
+<text x="360" y="318" font-size="16.5" font-weight="400" fill="#16202b" text-anchor="start">drop flood-prone, roadless and public land</text>
+<path d="M560 340V355" fill="none" stroke="#7b8794" stroke-width="2.500" marker-end="url(#a)"/>
+<rect x="340" y="358" width="440" height="123" rx="12" fill="#fff" stroke="#d5dade" stroke-width="1.5"/>
+<circle cx="374" cy="392" r="17" fill="#1f5fae"/>
+<text x="374" y="398" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<text x="403" y="399" font-size="21" font-weight="700" fill="#16202b" text-anchor="start">Measure</text>
+<text x="762" y="398" font-size="15" font-weight="400" fill="#55606c" text-anchor="end">Rasterio, Shapely</text>
+<text x="360" y="435" font-size="16.5" font-weight="400" fill="#16202b" text-anchor="start">Slope, distances, wetlands, soils, trees,</text>
+<text x="360" y="459" font-size="16.5" font-weight="400" fill="#16202b" text-anchor="start">growth and value next to similar land</text>
+<path d="M560 481V496" fill="none" stroke="#7b8794" stroke-width="2.500" marker-end="url(#a)"/>
+<rect x="340" y="499" width="440" height="123" rx="12" fill="#fff" stroke="#d5dade" stroke-width="1.5"/>
+<circle cx="374" cy="533" r="17" fill="#0d3b7a"/>
+<text x="374" y="539" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<text x="403" y="540" font-size="21" font-weight="700" fill="#16202b" text-anchor="start">Score</text>
+<text x="762" y="539" font-size="15" font-weight="400" fill="#55606c" text-anchor="end">pandas</text>
+<text x="360" y="576" font-size="16.5" font-weight="400" fill="#16202b" text-anchor="start">Ten factors add up to 100 points.</text>
+<text x="360" y="600" font-size="16.5" font-weight="400" fill="#16202b" text-anchor="start">Missing land data scores half and is flagged</text>
+<path d="M290 138H336" fill="none" stroke="#7b8794" stroke-width="2.500" marker-end="url(#a)"/>
+<rect x="830" y="76" width="262" height="300" rx="12" fill="#fff" stroke="#d5dade" stroke-width="1.5"/>
+<text x="850" y="112" font-size="20" font-weight="700" fill="#16202b" text-anchor="start">What you get</text>
+<text x="850" y="150" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Interactive map</text>
+<text x="850" y="172" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">Every scored parcel</text>
+<text x="850" y="209" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Top 50 list</text>
+<text x="850" y="231" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">Scores, warnings, links</text>
+<text x="850" y="268" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">One-page PDF</text>
+<text x="850" y="290" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">The best parcel, explained</text>
+<text x="850" y="327" font-size="17" font-weight="600" fill="#16202b" text-anchor="start">Run summary</text>
+<text x="850" y="349" font-size="15.5" font-weight="400" fill="#55606c" text-anchor="start">Counts and data dates</text>
+<rect x="830" y="400" width="262" height="222" rx="12" fill="#fff4e5" stroke="#f0c994" stroke-width="1.5"/>
+<text x="850" y="434" font-size="20" font-weight="700" fill="#6b3c00" text-anchor="start">Second look</text>
+<text x="850" y="468" font-size="17" font-weight="600" fill="#6b3c00" text-anchor="start">Building outlines</text>
+<text x="850" y="489" font-size="15.5" font-weight="400" fill="#6b3c00" text-anchor="start">and satellite images</text>
+<text x="850" y="522" font-size="17" font-weight="600" fill="#6b3c00" text-anchor="start">County tax roll</text>
+<text x="850" y="543" font-size="15.5" font-weight="400" fill="#6b3c00" text-anchor="start">comparison</text>
+<text x="850" y="580" font-size="15.5" font-weight="400" fill="#6b3c00" text-anchor="start">Separate checks that</text>
+<text x="850" y="601" font-size="15.5" font-weight="400" fill="#6b3c00" text-anchor="start">never change a score</text>
+<path d="M780 561H805V226H826" fill="none" stroke="#7b8794" stroke-width="2.500" marker-end="url(#a)"/>
+<path d="M805 511H826" fill="none" stroke="#7b8794" stroke-width="2.500" marker-end="url(#a)"/>
+<text x="28" y="46" font-size="24" font-weight="700" fill="#16202b" text-anchor="start">From public records to a ranked list</text>
+<text x="1092" y="46" font-size="16" font-weight="400" fill="#55606c" text-anchor="end">Run it from a Streamlit dashboard or the command line</text>
+</svg>
