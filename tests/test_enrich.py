@@ -1,4 +1,4 @@
-"""M3 offline tests for the pure enrich helpers (D7/D8/D13, shape)."""
+"""Offline tests for the pure enrich helpers (D7/D8/D13, shape)."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def test_owner_signal_d7_d13():
     assert out_of_state.tolist() == [False, True, False, False]  # null/blank not out-of-state
     assert no_mail.tolist() == [False, False, True, True]  # null/blank -> no_mail_state (D7)
     assert bool((hold_years == 0).all()) and bool(no_acq.all())  # D13: hold 0 + no_acq_date all
-    # home state is the county's (P5-M2a), not a hardcode: for OK, a TX address is out-of-state
+    # home state is the county's, not a hardcode: for OK, a TX address is out-of-state
     ok = enrich.owner_signal(df, {**cfg, "project": {"state_abbr": "OK"}})[0]
     assert ok.tolist() == [True, True, False, False]
     with pytest.raises(ValueError, match="state_abbr"):
@@ -48,7 +48,7 @@ def test_merge_flags_sorted_and_deduped():
     assert out == ["imp_zero_fallback;no_acq_date", "no_acq_date", "no_acq_date"]
 
 
-# --- Phase 2: wetlands overlay (vegetated-only include filter) ---------------
+# --- wetlands overlay (vegetated-only include filter) ---------------
 
 
 def _wet_cfg(include=None, empty_missing=True):
@@ -112,7 +112,7 @@ def test_wetland_pct_empty_layer_missing_vs_zero():
     assert (enrich.wetland_pct(surv, empty, _wet_cfg(empty_missing=False)) == 0.0).all()
 
 
-# --- Phase 2: canopy zonal mean (masks 254/255 only, 0 is valid) ------------
+# --- canopy zonal mean (masks 254/255 only, 0 is valid) ------------
 
 
 def _write_u8_tif(path, rows, crs="EPSG:32138", west=0.0, north=100.0, res=10.0):
@@ -151,7 +151,7 @@ def test_compute_canopy_pct_all_nodata_is_nan(tmp_path):
     assert s.isna().all()
 
 
-# --- Phase 2: soils (SSURGO aggregation + parcel overlay) --------------------
+# --- soils (SSURGO aggregation + parcel overlay) --------------------
 
 
 def test_aggregate_mu_ratings_weights_drops_notrated_and_gates():

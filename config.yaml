@@ -15,17 +15,17 @@ project:
   county_fips: "48257"      # set at runtime by resolve_county (do not rely on this)
   state_fips: "48"          # set at runtime (fips[:2])
   county_fips_3: "257"      # set at runtime (fips[2:])
-  state_abbr: TX            # set at runtime from src/parcels/us_states.json (P5-M2a)
+  state_abbr: TX            # set at runtime from src/parcels/us_states.json
 
 crs:
-  # P5-M2a (D37): the working CRS is chosen per county. `working: auto` =
+  # D37: the working CRS is chosen per county. `working: auto` =
   # county_working[fips] > state_working[state_fips] > a NAD83 UTM zone estimated
   # from the parcel file's extent (any US county, no lookup table, meters). EVERY
-  # Texas county is pinned to EPSG:32138 via state_working — the Phase 1 status quo
+  # Texas county is pinned to EPSG:32138 via state_working
   # (Kaufman byte-identical; Van Zandt too, which otherwise auto-resolves to 26915).
   # Do NOT narrow this to a Kaufman-only county_working entry: that would silently
   # re-project every other TX county. An explicit int here applies to all counties
-  # (the pre-M2a behavior). resolve_county records the choice in crs.working_basis;
+  # (one CRS everywhere). resolve_county records the choice in crs.working_basis;
   # an unresolvable CRS becomes a loud "unresolved: ..." string, never None.
   working: auto
   state_working: {"48": 32138}   # quote the key: YAML reads a bare 48 as an int
@@ -66,18 +66,18 @@ raw:
     dir: data/raw/{fips}/tiger_tracts
     glob: "*.shp"
     layer: null
-  wetlands:                 # USFWS NWI wetlands polygons (Phase 2)
+  wetlands:                 # USFWS NWI wetlands polygons
     kind: vector
     dir: data/raw/{fips}/wetlands
     glob: ["*.shp"]
     layer: null
     optional: true          # missing -> half points + flag; run continues, check-data WARNs
-  canopy:                   # NLCD Tree Canopy Cover raster (Phase 2)
+  canopy:                   # NLCD Tree Canopy Cover raster
     kind: raster
     dir: data/raw/{fips}/canopy
     glob: "*.tif"
     optional: true
-  soils:                    # USDA SSURGO map-unit polygons (Phase 2)
+  soils:                    # USDA SSURGO map-unit polygons
     kind: vector
     dir: data/raw/{fips}/soils
     glob: ["*.shp"]
@@ -94,9 +94,9 @@ interim:
   scored: data/interim/{fips}/scored.parquet
   enrich_meta: data/interim/{fips}/enrich_meta.json  # ACS vintages actually used, etc.
   manifest: data/raw/{fips}/manifest.json            # written by `fetch` (county name, sources)
-  # a pre-Phase-2/3 enriched.parquet lacks these columns; `run` treats it as stale and recomputes.
+  # an older enriched.parquet can lack these columns; `run` treats it as stale and recomputes.
   enriched_required_columns: [pct_wetland, pct_canopy, soil_rating, value_ratio]
-  # a pre-P4-M1 filtered.parquet lacks the mailing fields; `run` treats it as stale and recomputes
+  # an older filtered.parquet can lack the mailing fields; `run` treats it as stale and recomputes
   # filter (so `outreach` always has owner mail columns to read from scored.parquet).
   filtered_required_columns: [mail_addr, mail_line1, mail_line2, mail_zip]
   acs_cache_glob: "data/interim/{fips}/acs_*.json"   # acs_<vintage>.json
@@ -110,30 +110,30 @@ output:
   run_summary: out/{fips}/run_summary.json
   csv_decimals: 2           # sub-scores + total written to 2 decimals
 
-# --- field mapping: DATA MODEL name -> source column, per parcel source ------
+# --- field mapping: standard name -> source column, per parcel source ------
 # Keyed by parcel source (see the `parcels:` block). A value is a source column
 # name (str), null (the file has no such column -> blank in outputs; allowed only
 # for fields NOT in parcels.required_fields), or {value: X} (a constant, e.g.
 # tax_year for a file with no vintage column). Never guessed — author field_map.<source>
 # from `parcels profile --county <fips>`. Key ORDER is the byte-identical read contract.
 field_map:
-  stratmap:                     # TxGIO StratMap 2025 GDB (94,680 parcels; authored in M1)
+  stratmap:                     # TxGIO StratMap 2025 GDB (94,680 parcels in Kaufman)
     prop_id: Prop_ID
     geo_id: GEO_ID
     owner_name: OWNER_NAME
     mail_city: MAIL_CITY
     mail_state: MAIL_STAT       # source column is truncated "MAIL_STATE"
-    mail_addr: MAIL_ADDR        # full one-line mailing address (P4-M1); never blank in Kaufman
+    mail_addr: MAIL_ADDR        # full one-line mailing address; never blank in Kaufman
     mail_line1: MAIL_LINE1      # care-of / secondary line (often blank)
     mail_line2: MAIL_LINE2      # street line
     mail_zip: MAIL_ZIP          # mailing ZIP
     situs: SITUS_ADDR
-    stat_land_use: STAT_LAND_   # truncated "STAT_LAND_USE"; PTAD categories, see M1 report
+    stat_land_use: STAT_LAND_   # truncated "STAT_LAND_USE"; PTAD categories
     mkt_value: MKT_VALUE
     land_value: LAND_VALUE
     imp_value: IMP_VALUE
     legal_acres: LEGAL_AREA     # LGL_AREA_U == "Acres" on all rows
-    date_acq: DATE_ACQ          # int32 YYYYMMDD, but CONSTANT 20250101 — see M1 report (D13)
+    date_acq: DATE_ACQ          # int32 YYYYMMDD, but CONSTANT 20250101 (D13)
     tax_year: TAX_YEAR          # 2025 on all rows (dataset vintage)
   wisconsin:                    # Wisconsin Statewide Parcel Map V12, normalized by fetch.parcels_wi (D41)
     prop_id: STATEID            # county FIPS + PARCELID; PARCELID alone is only unique within a county
@@ -189,7 +189,7 @@ field_map:
     legal_acres: gisacres
     date_acq: null
     tax_year: DATA_YEAR         # no tax year is published: the year the state last refreshed the county
-  file:                         # bring-your-own template (P5-M2b): fill from `profile`, then run
+  file:                         # bring-your-own template: fill from `profile`, then run
     prop_id: null               # REQUIRED — map your parcel id column
     geo_id: null
     owner_name: null            # REQUIRED — the mailing/owner name column
@@ -214,11 +214,11 @@ check_data:
 
 profile:
   source: parcels               # default --source
-  id_field: prop_id             # DATA MODEL id (determinism / distinct count)
-  vintage_field: tax_year       # DATA MODEL vintage field
+  id_field: prop_id             # parcel id (determinism / distinct count)
+  vintage_field: tax_year       # tax roll year
   null_rate_fields: [stat_land_use, owner_name, mail_state, date_acq,
                      mkt_value, land_value, imp_value, legal_acres,
-                     mail_addr, mail_line2, mail_zip]   # mailing coverage (P4-M1); verify per county
+                     mail_addr, mail_line2, mail_zip]   # mailing coverage; verify per county
   schema_dump:
     sample_values: 3            # first N distinct non-null values per column
     top_values: 8              # N most frequent values per column
@@ -245,7 +245,7 @@ dedupe:
     - most_non_null               # keep the row with the most non-null attributes
     - mkt_value_desc              # then the higher market value
     - prop_id_asc                 # then the lowest prop_id (deterministic)
-  # D29 (P4-M1): the most_non_null completeness count EXCLUDES these outreach-only
+  # D29: the most_non_null completeness count EXCLUDES these outreach-only
   # fields, so adding owner mailing columns can't re-order which duplicate-polygon
   # row survives (keeps Kaufman byte-identical and every county's cleaning stable).
   non_null_exclude: [mail_addr, mail_line1, mail_line2, mail_zip]
@@ -277,7 +277,7 @@ exclusions:
       - UNIVERSITY
       - RAILROAD
       - UTILITY
-    # D3 (resolved 2026-09-17): populate from the M1 profile once the actual
+    # D3 (resolved 2026-09-17): populate from `parcels profile` once the actual
     # state land-use code list is known. Empty until then (like field_map).
     exempt_land_use_codes: []    # from `parcels profile`; do not guess
 
@@ -288,8 +288,8 @@ clip:
 
 # --- programmatic data acquisition (`parcels fetch`) ------------------------
 # Every URL/endpoint the fetch command uses, per source. Network lives only in
-# fetch.py and acs.py. All sources are free/keyless. Parcels are TX-only (TxGIO);
-# the rest are national. See Phase 1 of the upgrade plan.
+# fetch.py and acs.py. All sources are free/keyless. Parcels come from a statewide
+# source in TX, WI, MT and NC; the rest are national.
 fetch:
   # TxGIO's CloudFront WAF 403s non-browser requests, so use a realistic browser
   # User-Agent (fetch.py adds the matching Accept / Sec-Fetch-* headers).
@@ -381,7 +381,7 @@ fetch:
     keep_fields: [LINEARID, FULLNAME, RTTYP, MTFCC]
     out_name: roads             # same stem as fetch.roads so raw.roads.glob finds it
     vintage: 2024               # keep in sync with TIGER{year} in url_template
-  # --- Phase 2 environmental sources ------------------------------------------
+  # --- environmental sources ---------------------------------------------------
   wetlands:                     # USFWS National Wetlands Inventory (layer 0, polygons)
     # Whole-bbox paging on this service hangs/drops, so fetch in tiles and dedupe.
     query_url: "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer/0/query"
@@ -413,7 +413,7 @@ fetch:
     out_survey: survey_areas.json # areasymbol/areaname/saverest (soil-survey vintage)
     geometry_type: Polygon
 
-# --- road source (P5-M1, D36) ----------------------------------------------
+# --- road source (D36) ----------------------------------------------
 # Which road network feeds the frontage exclusion and the major-road distance/name.
 # TxDOT's Roadway Inventory is TX-only; every other state uses national Census
 # TIGER/Line roads (per-county file). One generic rule serves both: a segment is
@@ -428,7 +428,7 @@ roads:
   sources:
     txdot:
       label: TxDOT Roadway Inventory
-      fetch_kind: arcgis          # -> fetch.roads (unchanged since Phase 1)
+      fetch_kind: arcgis          # -> fetch.roads
       fetch_key: roads
       frontage_field: null        # the inventory is public roads only -> no frontage filter
       frontage_values: []
@@ -451,17 +451,17 @@ roads:
       # printed in run_summary notes / the PDF footer only when this source is active
       note: "road network is Census TIGER/Line 2024 (per-county): major = MTFCC S1100/S1200; frontage counts vehicular public roads only; roads across the county line are not included (D36)."
 
-# --- parcel source (P5-M2b, D38) -------------------------------------------
+# --- parcel source (D38) -------------------------------------------
 # Which parcel dataset the pipeline reads, mirroring the roads seam. `source: auto`
-# picks by project.state_fips: state_sources else default_source. TX uses TxGIO
-# StratMap (auto-fetched); elsewhere you bring your own file (drop a .gdb/.shp/.gpkg/
+# picks by project.state_fips: state_sources (auto-fetched) else default_source,
+# where you bring your own file (drop a .gdb/.shp/.gpkg/
 # .geojson into data/raw/<fips>/parcels/ and map its columns in field_map.<source>).
-# A commercial auto-fetch adapter (Regrid/ATTOM) drops into this seam later (M3).
+# A commercial auto-fetch adapter (Regrid/ATTOM) could be added here later.
 parcels:
   source: auto                  # auto | stratmap | file
   state_sources: {"48": stratmap, "55": wisconsin, "30": montana, "37": north_carolina}
   default_source: file          # outside TX: bring your own parcel file
-  # DATA MODEL fields every field_map.<source> must list (order = the read contract).
+  # the standard fields every field_map.<source> must list (order = the read contract).
   fields: [prop_id, geo_id, owner_name, mail_city, mail_state, mail_addr, mail_line1,
            mail_line2, mail_zip, situs, stat_land_use, mkt_value, land_value, imp_value,
            legal_acres, date_acq, tax_year]
@@ -548,18 +548,18 @@ enrich:
   # edge); inside_city is true when the representative point is within a place.
   distance_from: boundary           # boundary | representative_point
   inside_city_rule: rep_point_within  # rep_point_within | any_intersection
-  wetlands:                         # Phase 2: % of parcel area in vegetated wetlands
+  wetlands:                         # % of parcel area in vegetated wetlands
     type_field: WTYPE
     # Vegetated wetlands only = the Clean Water Act Section 404 development
     # constraint (D22); excludes open-water ponds/lakes/riverine. Match the
     # NWI WETLAND_TYPE exactly; verify the values on a new county with `profile`.
     include_types: ["Freshwater Emergent Wetland", "Freshwater Forested/Shrub Wetland"]
     empty_layer_is_missing: true    # a whole-county empty layer is a fetch failure, not "0%"
-  canopy:                           # Phase 2: mean tree-canopy % per parcel (zonal, like slope)
+  canopy:                           # mean tree-canopy % per parcel (zonal, like slope)
     # MRLC's GeoServer tags the GeoTIFF nodata=0, but 0 is a valid 0% canopy -> mask
     # only the TCC non-processing / no-data classes, never 0.
     nodata_values: [254, 255]
-  soils:                            # Phase 2: worse-of-two SSURGO limitation rating
+  soils:                            # worse-of-two SSURGO limitation rating
     ratings_csv: data/raw/{fips}/soils/mu_ratings.csv     # written by fetch
     survey_json: data/raw/{fips}/soils/survey_areas.json  # written by fetch (vintage)
     mukey_field: MUKEY
@@ -570,8 +570,8 @@ enrich:
 # --- Census ACS (the only network call, in acs.py) -------------------------
 # D2/CUT #3 (2026-09-17): the keyless ACS API now requires a key for every query,
 # so acs.py downloads the official, keyless table-based Summary File instead. That
-# format starts at 2021 (no 2020 5-year), so the growth base is 2021, not the
-# SPEC's 2020. Set CENSUS_API_KEY and switch back to the API for the true 2020 base.
+# format starts at 2021 (no 2020 5-year), so the growth base is 2021, not
+# the intended 2020. Set CENSUS_API_KEY and switch back to the API for the true 2020 base.
 acs:
   summary_file_base: https://www2.census.gov/programs-surveys/acs/summary_file
   base_url: https://api.census.gov/data      # keyed API path (unused under cut #3)
@@ -604,7 +604,7 @@ owner:
 # --- scoring (each sub-score is linear between two thresholds, then clamped) -
 scoring:
   weights:                      # max points per factor (sum = 100). Reweighted for the
-                                # Phase 3 value factor (D25); load-time assert checks the sum.
+                                # value factor (D25); load-time assert checks the sum.
     flat: 14
     road: 16
     city: 16
@@ -628,7 +628,7 @@ scoring:
   growth:
     # D15 (resolved 2026-09-18): the keyless Summary File has no
     # 2020 5-year table, so growth is measured over a 3-year window (2021->2024),
-    # not the SPEC's 4-year (2020->2024). pct_full is LEFT at 25 unchanged — the
+    # not the intended 4-year (2020->2024). pct_full is LEFT at 25 unchanged — the
     # growth factor is intentionally a bit harder. Outputs footnote
     # the actual ACS window. (Set CENSUS_API_KEY for the true 2020 base.)
     pct_zero: 0                 # <= 0% -> 0
@@ -639,10 +639,10 @@ scoring:
   owner:
     out_of_state_pts: 6         # out-of-state mailing address
     hold_pts: 0                 # D13: hold is unusable (constant DATE_ACQ) -> 0 pts. Formalized
-                                # at Phase 2 (D21) so out_of_state_pts + hold_pts == weights.owner (6).
+                                # (D21) so out_of_state_pts + hold_pts == weights.owner (6).
     hold_years_full: 15
-  # --- environmental factors (Phase 2) ---------------------------------------
-  # Weights are added to scoring.weights at M4 (the reweight + re-baseline gate).
+  # --- environmental factors ---------------------------------------
+  # Their weights are in scoring.weights above.
   missing_data_factor: 0.5      # missing env layer for a parcel -> half that factor's points + flag
   wetlands:
     pct_full: 0                 # 0% wetland share -> full points
@@ -655,7 +655,7 @@ scoring:
   soils:
     rating_full: 0.0            # SSURGO "Not limited" (0.0) -> full points
     rating_zero: 1.0            # "Very limited" (1.0) -> 0 points (worse-of-two)
-  value:                        # Phase 3: appraisal-peer under-appraisal factor (weight added at M2)
+  value:                        # appraised value compared with similar land nearby
     ratio_full: 0.5             # appraised at <= 50% of the peer-median $/acre -> full points (valued below its neighbors)
     ratio_zero: 1.0             # at/above the peer median -> 0
 
@@ -676,7 +676,7 @@ offer:
   show: false                   # true puts the range in the PDF and dashboard too (D47);
                                 # the CSVs always carry offer_low / offer_high
 
-# --- valuation: the comparable-value benchmark behind the 10th factor (Phase 3) --
+# --- valuation: the comparable-value benchmark behind the 10th factor ------------
 # Free appraisal-peer model (no new data, offline): a parcel's appraised $/acre vs
 # the median of nearby comparable vacant/ag parcels. `source` selects an entry in
 # valuation.SOURCES; a paid sales-comp adapter is a drop-in later (same output
@@ -759,7 +759,7 @@ shortlist:
   set_aside: out/{fips}/set_aside.csv     # better-ranked parcels passed over, and why
   reviews: data/reviews/{fips}.csv        # your own verdicts: prop_id,verdict (open or built)
 
-# --- owner mailing list (`parcels outreach`) — Phase 4 (D30) ----------------
+# --- owner mailing list (`parcels outreach`) (D30) ---------------------------
 # A mail-merge CSV for the top-N ranked owners, built ONLY from the public
 # appraisal roll already in the pipeline (no skip tracing, no third-party lookup).
 # It carries owner PII (names + mailing addresses), so the file is written under
@@ -789,10 +789,8 @@ ranking:
 
 # --- flags -----------------------------------------------------------------
 flags:
-  known: [no_acq_date, value_suspect]   # SPEC-fixed names
-  # D11 (resolved 2026-09-17): additional fallback-flag names are finalized in the
-  # M2 report once we see which fallbacks actually fire. Candidates implied by the
-  # resolved decisions (not yet active):
+  known: [no_acq_date, value_suspect]   # set by the main scoring steps
+  # D11 (resolved 2026-09-17): other flags are set where a fallback is used, such as:
   #   no_mail_state    (D7 — mailing state is null)
   #   tract_no_base    (D8 — tract base-year population 0/null)
   #   imp_zero_fallback (null state land-use -> used the imp_value == 0 fallback)
@@ -803,7 +801,7 @@ funnel:
 
 # --- map -------------------------------------------------------------------
 map:
-  simplify_tolerance_m: 10      # tune in M6 to keep the file <= max_bytes
+  simplify_tolerance_m: 10      # keeps the file <= max_bytes
   max_bytes: 31457280           # 30 MB
   # D10 (resolved 2026-09-17): one self-contained HTML file with data embedded,
   # using CDN JS/CSS + online basemap tiles (needs a connection to view).
@@ -812,15 +810,15 @@ map:
 # --- run -------------------------------------------------------------------
 run:
   # D12 (resolved 2026-09-17): reuse interim parquet when present for fast reruns;
-  # `run --fresh` forces a full recompute. Timing (crit 13) and the byte-identical
-  # check (crit 12) are both run on a full recompute (interim cleared first).
+  # `run --fresh` forces a full recompute. Timing and the byte-identical
+  # check are both run on a full recompute (interim cleared first).
   reuse_interim: true
-  # D33 (P4-M3): the county whose top50.csv is the committed byte-identical baseline
+  # D33: the county whose top50.csv is the committed byte-identical baseline
   # (tests/fixtures/kaufman_top50_baseline.sha256). `run --refetch` on it is refused
   # without --allow-rebaseline, so an accidental refresh can't silently break the gate.
   baseline_fips: "48257"
 
-# --- auto-refresh schedule (`parcels schedule`) — Phase 4 (D34) --------------
+# --- auto-refresh schedule (`parcels schedule`) (D34) -------------------------
 # GENERATE-ONLY: emits a wrapper script + a launchd plist (and prints a cron line)
 # that periodically run `parcels freshness` and, only when it reports stale data
 # (exit 1), `parcels run --refetch`. Installing the schedule is left to the user
@@ -833,13 +831,13 @@ schedule:
   out_dir: out/{fips}/schedule  # gitignored; wrapper.sh + plist + a README land here
   label: com.parcels.refresh.{fips}   # launchd job label
 
-# --- data-staleness warnings (`parcels freshness`) — Phase 4 (D31/D32) -------
+# --- data-staleness warnings (`parcels freshness`) (D31/D32) ------------------
 # ADVISORY ONLY: never changes scoring, the funnel, or top50.csv. Surfaced in
 # run_summary.json (`staleness`), the run/export printout, `parcels freshness`,
 # the dashboard banner, and one clause on the PDF's vintage line. Two notions of
 # "old":
 #  * DOWNLOAD RECENCY — days since the raw files were fetched: the manifest's
-#    per-source acquired_at (recorded by `fetch` from P4-M2 on), else the newest
+#    per-source acquired_at (recorded by `fetch`), else the newest
 #    file mtime under the source dir (approximate — hand-extracted archives keep
 #    the publisher's dates), else unknown.
 #  * DATA VINTAGE — what the source represents: a year (aged from Jan 1 of that
@@ -870,7 +868,7 @@ ui:
   port: 8501
   map_height_px: 640
   table_height_px: 560
-  # top-50 columns to show, in order (DATA MODEL / CSV names). A decision-focused
+  # top-50 columns to show, in order (CSV names). A decision-focused
   # subset — the full data-model set (sub-scores, raw soil ratings, etc.) stays in
   # the exported CSV (export_csv.CSV_COLUMNS). Any listed here but missing from the
   # CSV are reported in the UI, never dropped silently. `offer.show` adds the offers.
@@ -878,7 +876,7 @@ ui:
                   situs, stat_land_use, mkt_value, value_per_acre, nearest_city, dist_city_mi, nearest_major_road,
                   dist_major_road_mi, flags, maps_url]
   search_columns: [prop_id, owner_name, situs, nearest_city]   # free-text filter targets
-  # columns for the "Data sources & vintages" expander (P4-M2); any missing are reported, not dropped.
+  # columns for the "Data sources & vintages" expander; any missing are reported, not dropped.
   freshness_columns: [source, status, vintage, vintage_basis, vintage_age_months,
                       acquired_at, acquired_basis, download_age_days]
   funnel_labels:                # human labels for the funnel stages

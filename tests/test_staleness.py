@@ -1,4 +1,4 @@
-"""Offline tests for the data-staleness assessment (P4-M2).
+"""Offline tests for the data-staleness assessment.
 
 `assess` is pure and tested against a fixed `today`; `collect` is tested on a
 tmp_path with synthetic manifest / survey / enrich_meta files. A shipped-config

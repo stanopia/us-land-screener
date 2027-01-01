@@ -1,4 +1,4 @@
-"""M0 smoke test: the CLI loads and exposes every command."""
+"""Smoke test: the CLI loads and exposes every command."""
 
 from __future__ import annotations
 

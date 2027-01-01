@@ -1,4 +1,4 @@
-"""CLI-level tests for the packaging plumbing (P4-M4): global --root/--config, the
+"""CLI-level tests for the packaging plumbing: global --root/--config, the
 packaged-config fallback + stderr notice, `parcels init`, --version, and how the
 schedule wrapper invokes the CLI. No network; no real install (run_pipeline faked).
 """

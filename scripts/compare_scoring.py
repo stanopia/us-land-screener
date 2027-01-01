@@ -1,5 +1,5 @@
 """Re-baseline gate: compare a county's scored parcels before vs after a scoring
-change (Phase 2's 9-factor reweight, or Phase 3's 10-factor value factor), and
+change (a new factor or new weights), and
 write out/<fips>/<phase>_compare.md (+ .json) for review BEFORE the
 byte-identical baseline hash is updated.
 
@@ -106,7 +106,7 @@ def compare(before, after, shared, new, top_n: int = 20, n_movers: int = 10) -> 
                   "left": sorted(old_ids - new_ids)},
         "movers": movers,
     }
-    if "s_value" in a.columns:  # Phase 3 value factor detail
+    if "s_value" in a.columns:  # value factor detail
         sv = a["s_value"]
         vr = a["value_ratio"] if "value_ratio" in a.columns else pd.Series(dtype=float)
         out["value_factor"] = {

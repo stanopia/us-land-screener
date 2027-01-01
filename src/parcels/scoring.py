@@ -2,7 +2,7 @@
 
 Sub-score functions take numbers and return a number (no I/O), so they test
 offline. Each is linear between two config thresholds and clamped to [0, weight].
-Scores are kept full-precision here; the M5 CSV rounds to 2 dp. See M4.
+Scores are kept full-precision here; the CSV rounds to 2 dp.
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ def s_owner(out_of_state, hold_years, cfg) -> float:
     return pts
 
 
-# --- environmental sub-scores (Phase 2; wired into score_all at M4) ---------
+# --- environmental sub-scores ------------------------------------------------
 
 
 def _env_score(x, at_full, at_zero, weight, cfg) -> float:
@@ -100,7 +100,7 @@ def s_soils(rating, cfg) -> float:
 
 def s_value(ratio, cfg) -> float:
     # appraised/peer ratio <= ratio_full (well under peers) -> full; >= ratio_zero -> 0;
-    # missing (too few peers or unusable own value) -> half points (D24-style). Phase 3.
+    # missing (too few peers or unusable own value) -> half points (as in D24).
     c = cfg["scoring"]["value"]
     return _env_score(ratio, c["ratio_full"], c["ratio_zero"], cfg["scoring"]["weights"]["value"], cfg)
 
@@ -172,7 +172,7 @@ def score_all(g: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     suspect = [is_value_suspect(v, m, cfg) for v, m in zip(g["value_per_acre"], g["mkt_value"])]
     g["value_suspect"] = suspect
     ratio_in = g["value_ratio"].where(~pd.Series(suspect, index=g.index))
-    # environmental factors (Phase 2) + value (Phase 3)
+    # environmental factors + value
     g["s_wetlands"] = g["pct_wetland"].map(lambda x: s_wetlands(x, cfg))
     g["s_soils"] = g["soil_rating"].map(lambda x: s_soils(x, cfg))
     g["s_canopy"] = g["pct_canopy"].map(lambda x: s_canopy(x, cfg))

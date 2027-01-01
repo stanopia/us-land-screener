@@ -1,4 +1,4 @@
-"""Offline tests for the appraisal-peer valuation model (Phase 3). Synthetic
+"""Offline tests for the appraisal-peer valuation model. Synthetic
 parcels in the working CRS (meters); the only I/O is a tmp_path parcels_clean.
 """
 

@@ -1,8 +1,8 @@
 """profile: parcel count, vintage (tax_year), and per-field null rates.
 
-The field map (DATA MODEL name -> source column) lives in config and is authored
+The field map (standard name -> source column) lives in config and is authored
 from evidence. When it is incomplete, profile dumps the raw schema (bootstrap
-mode) so the map can be written; it never guesses a mapping. See M1.
+mode) so the map can be written; it never guesses a mapping.
 """
 
 from __future__ import annotations
@@ -235,7 +235,7 @@ def run_profile(cfg: dict, root: Path, source: str | None, rows: int | None, sch
         L.append("\n  null-rate table (nulls include blank/whitespace):")
         tbl = null_rate_table(df, fm, cfg["profile"]["null_rate_fields"])
         L.append(tbl.to_string(index=False))
-        # land-use token distribution (evidence for the M2 use-filter / D14)
+        # land-use token distribution (evidence for the use filter, D14)
         lu = fm.get("stat_land_use")
         if isinstance(lu, str) and lu in df.columns:
             L.append(f"\n  land-use tokens (stat_land_use={lu}, comma-split, top 20):")

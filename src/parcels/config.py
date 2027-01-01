@@ -267,7 +267,7 @@ def validate_parcels(cfg: dict) -> None:
     if not pc:
         return
     if "parcels" in cfg.get("field_map", {}):
-        raise ValueError("field_map.parcels is retired; rename it to field_map.stratmap (P5-M2b)")
+        raise ValueError("field_map.parcels is retired; rename it to field_map.stratmap")
     sources = pc.get("sources") or {}
     if not sources:
         raise ValueError("parcels.sources must define at least one profile")
@@ -281,7 +281,7 @@ def validate_parcels(cfg: dict) -> None:
             raise ValueError(f"parcels.state_sources[{st!r}]={name!r} is not a defined source")
     fields = set(pc.get("fields") or [])
     if not fields:
-        raise ValueError("parcels.fields must list the DATA MODEL field names")
+        raise ValueError("parcels.fields must list the standard field names")
     if not set(pc.get("required_fields") or []) <= fields:
         raise ValueError("parcels.required_fields must be a subset of parcels.fields")
     if not set(pc.get("numeric_fields") or []) <= fields:
@@ -380,7 +380,7 @@ def resolve_county(
     proj["state_fips"] = fips[:2]
     proj["county_fips_3"] = fips[2:]
     proj["county_name"] = _county_name(cfg, fips, root)
-    proj["state_abbr"] = load_state_abbrs().get(fips[:2])   # None if unknown (P5-M2a)
+    proj["state_abbr"] = load_state_abbrs().get(fips[:2])   # None if unknown
     apply_source_overrides(out)
     if "crs" in out:  # per-county working CRS (D37); TX hits state_working before any disk read
         out["crs"]["working"], out["crs"]["working_basis"] = resolve_working_crs(out, fips, root)

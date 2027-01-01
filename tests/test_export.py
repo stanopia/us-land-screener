@@ -1,5 +1,4 @@
-"""M5 offline tests: the top-50 CSV builder (criterion 9) and the run summary
-reconcile (criterion 4). No I/O to the real dataset; small synthetic inputs.
+"""Offline tests: the top-50 CSV builder and the run summary totals. No I/O to the real dataset; small synthetic inputs.
 """
 
 from __future__ import annotations
@@ -56,7 +55,7 @@ def test_build_top50_shape_offers_and_maps(scoring_cfg):
     out = export_csv.build_top50(_scored_gdf(), scoring_cfg)
     # exact columns, in order
     assert list(out.columns) == export_csv.CSV_COLUMNS
-    # rank 1..n, score non-increasing (criterion 9)
+    # rank 1..n, score non-increasing
     assert list(out["rank"]) == [1, 2, 3]
     assert out["score"].is_monotonic_decreasing
     # ten sub-scores sum to total within 0.1 on every row
@@ -94,7 +93,7 @@ def test_summary_reconciles(tmp_path, scoring_cfg):
     }
     path, s = summary.run_summary(cfg, tmp_path)
     assert path.exists()
-    # criterion 4: funnel reconciles, grades sum to scored
+    # funnel reconciles, grades sum to scored
     f = s["funnel"]
     assert all(b["remaining"] == a["remaining"] - b["removed"] for a, b in zip(f, f[1:]))
     assert sum(s["grades"].values()) == s["scored"] == 3

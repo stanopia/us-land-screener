@@ -1,4 +1,4 @@
-"""Offline tests for the owner mailing-list export (P4-M1).
+"""Offline tests for the owner mailing-list export.
 
 `build_mailing_list` is pure, so these use tiny synthetic scored frames with
 FICTIONAL owners/addresses (never real PII). A PII guard test asserts the
@@ -143,7 +143,7 @@ def test_cli_outreach_stale_scored_exits_2(monkeypatch, tmp_path):
 
 
 def test_street_mailing_fields_never_in_public_outputs():
-    """The P4-M1 street-level fields must not appear in the top-50 CSV or UI table."""
+    """The street-level fields must not appear in the top-50 CSV or UI table."""
     cfg = load_config(find_config())
     leaked_csv = set(outreach.MAIL_ONLY_COLUMNS) & set(export_csv.CSV_COLUMNS)
     leaked_ui = set(outreach.MAIL_ONLY_COLUMNS) & set(cfg["ui"]["table_columns"])

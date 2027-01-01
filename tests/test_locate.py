@@ -1,4 +1,4 @@
-"""Offline tests for config/workspace discovery (P4-M4).
+"""Offline tests for config/workspace discovery.
 
 `locate()` is pure over (cwd, env, root, config); these assert the in-repo path is
 unchanged, the packaged-default fallback fires only when nothing is found, `--root`

@@ -26,7 +26,7 @@ def test_null_rate_table_counts():
 
 
 def _parcels(fmkey="pm"):
-    # a minimal parcels-source block so parcel_source.spec/field_map resolve (P5-M2b)
+    # a minimal parcels-source block so parcel_source.spec/field_map resolve
     return {"source": "s", "default_source": "s",
             "sources": {"s": {"label": "Src", "fetch": None, "field_map": fmkey}}}
 
@@ -86,7 +86,7 @@ def test_run_profile_bootstrap_then_complete(tmp_path, tiny_gdf, helpers):
     code, text = profile.run_profile(cfg, tmp_path, source=None, rows=None, schema=False)
     assert code == 1
     assert "incomplete" in text and "OWNER" in text  # schema dump shows the raw column
-    assert "parcel source: s" in text                # the added source line (P5-M2b)
+    assert "parcel source: s" in text                # the added source line
     # complete map -> exit 0 with table
     cfg["field_map"]["stratmap"] = {
         "prop_id": "PROP_ID",

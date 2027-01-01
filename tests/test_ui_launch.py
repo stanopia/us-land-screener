@@ -41,7 +41,7 @@ def test_ui_shells_out_to_streamlit(tmp_path, monkeypatch):
     assert calls["env"][cli.CONFIG_ENV] == str((tmp_path / "config.yaml").resolve())
     assert "--server.port" in calls["cmd"] and "8501" in calls["cmd"]
     assert calls["cmd"][:4] == [cli.sys.executable, "-m", "streamlit", "run"]
-    # no .streamlit/config.toml in this workspace -> telemetry/email flags appended (P4-M4)
+    # no .streamlit/config.toml in this workspace -> telemetry/email flags appended
     assert "--browser.gatherUsageStats" in calls["cmd"]
 
 

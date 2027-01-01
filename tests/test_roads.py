@@ -1,4 +1,4 @@
-"""Offline tests for the road-source seam (P5-M1, D36): source selection, the
+"""Offline tests for the road-source seam (D36): source selection, the
 per-source frontage/major subsets (TxDOT's is the byte-identical legacy `isin`),
 and load_roads raising on a source/schema mismatch. No network."""
 

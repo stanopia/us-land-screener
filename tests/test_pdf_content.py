@@ -1,6 +1,6 @@
-"""M7 offline tests (criterion 11): the pure pdf_content function and parcel
+"""Offline tests: the pure pdf_content function and parcel
 selection. No PDF bytes are parsed here (no pypdf); the page-count and legibility
-checks are done on the real output / by Stan.
+checks are done by a person on the real output.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def test_page_leads_with_the_appraisal_unless_offers_are_turned_on(scoring_cfg):
 def test_vintage_and_disclaimer(scoring_cfg):
     c = export_pdf.pdf_content(_scored(False).iloc[0], scoring_cfg)
     assert c["vintage"] == 2025  # the row's tax_year, not a hardcode
-    assert c["source_vintage"] == 2025 and c["source_label"] == "StratMap"  # P5-M2b (was stratmap_vintage)
+    assert c["source_vintage"] == 2025 and c["source_label"] == "StratMap"
     dl = c["disclaimer"].lower()
     assert "not an appraisal" in dl and "offer to purchase" in dl
     assert "comps" in dl or "comparable" in dl
@@ -115,7 +115,7 @@ def test_render_pdf_ignores_the_machines_matplotlib_style(monkeypatch, tmp_path)
 def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style, load):
     """Layout regression: the footer must keep the notes block, the italic
     disclaimer, and the footer box from colliding or overflowing even under a
-    heavy note load. Phase 2/3 added notes until the fixed-position notes ran into
+    heavy note load. Notes were added until the fixed-position notes ran into
     the disclaimer; the flowed layout must survive more notes than Kaufman has.
     Renders offline (Agg) and measures text extents -- no PDF bytes parsed."""
     import matplotlib.pyplot as plt
@@ -128,8 +128,8 @@ def test_footer_notes_and_disclaimer_do_not_overlap(scoring_cfg, pdf_style, load
         "no_acq_date flags every parcel by design: the StratMap source carries a "
         "constant snapshot acquisition date (D13), so the hold component is 0 for all.",
         summary.vacancy_note(["imp_zero_fallback"] * 2008 + [""] * 828, 2836),
-        "tract_growth_pct spans a 3-year ACS window (2021->2024), not the SPEC's "
-        "4-year; the growth threshold is unchanged (D15).",
+        "tract_growth_pct spans a 3-year ACS window (2021->2024), not a "
+        "4-year one; the growth threshold is unchanged (D15).",
         "wetlands: no data for this county, so it scored half points and each parcel "
         "is flagged (D24).",
         "soils: no data for this county, so it scored half points and each parcel "
