@@ -246,3 +246,10 @@ CSV still has every column.
   once, never sleeps and holds only invented parcels. The dashboard is built for one person on
   their own computer, and its files hold owner names. `scripts/build_sample_county.py` builds a
   made-up county, so anyone can try the real dashboard with no download.
+- **D64. The demo can show a real county, scanned ahead of time.** `scripts/build_county_page.py`
+  turns a finished run into a page that filters and re-ranks in the browser, over public-domain
+  USGS aerial photos. It uses Kaufman County because Texas releases that parcel data as CC0. Owner
+  names, mailing and site addresses, parcel numbers and the out-of-state-owner points are left
+  out, so its scores use the other nine factors, and its grade cutoffs are set to match the
+  tool's totals for each grade. A true live scan of a whole county is not
+  practical in a browser: the downloads are 1 to 2 GB.
