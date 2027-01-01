@@ -58,7 +58,7 @@ Below the weights, each factor has its own limits. For example, `slope_zero_pct:
 10% slope earns nothing.
 
 You can feel the effect first with the sliders on the
-[demo page](https://stanopia.github.io/us-land-screener/demo/).
+[demo page](https://us-land-screener.pages.dev/).
 
 ## 2. Look for different land
 
