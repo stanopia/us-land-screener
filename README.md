@@ -271,6 +271,26 @@ parcel.
 | Work with data | [What the results say](analysis/FINDINGS.md), the [test against later development](analysis/outcome_check/RESULTS.md), 15 [SQL queries](analysis/queries) and a [sample Excel workbook](analysis/sample/land_sample.xlsx) built from made-up parcels |
 | Write code | [How to build on it](docs/build-on-it.md): add a factor, a state or real sale prices |
 
+## What I learned
+
+**What surprised me most:** all the factors that come into play. The score uses ten, from slope to
+soils, and it still leaves out zoning, utilities and title.
+
+**What I'd do differently:** get paid data sources. Free records have no Texas sale prices or
+purchase dates, and they missed buildings on 3 of the top 10 parcels.
+
+The evidence also overturned some assumptions:
+
+| Assumed | What the evidence showed | What changed |
+|---|---|---|
+| No building value means vacant land | 3 of the top 10 were built on. The county's own tax roll had cleared all three, because it shared the same blind spot | A photo-based check, and a shortlist that passes over what it questions |
+| Ten factors beat one simple rule | Distance to a city alone did as well or better in all three counties tested | The claims, not the weights. Scores are leads, and the failed tests are published |
+| Land valued below its neighbors is a bargain | It also sold for less, and was less likely to be developed | The wording. Whether it should count for less is still open |
+| A broken download announces itself | One was saved as "no wetlands", and a missing flood map read as "no flood risk" | Counts must match, files must be complete, and gaps are flagged |
+| Passing tests mean it works | The strictest test passed the whole time 3 of the top 10 were built on | A made-up county with scores worked out by hand, and checks against the real world |
+
+[The full version](docs/lessons.md) has the numbers, two more lessons and what is still open.
+
 ## Who made this
 
 I'm Stan Dubernard. Questions or corrections? Message me on
