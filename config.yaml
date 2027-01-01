@@ -673,6 +673,8 @@ value:
 offer:
   low_pct: 0.30                 # offer_low  = round(0.30 * mkt_value)
   high_pct: 0.40                # offer_high = round(0.40 * mkt_value)
+  show: false                   # true puts the range in the PDF and dashboard too (D47);
+                                # the CSVs always carry offer_low / offer_high
 
 # --- valuation: the comparable-value benchmark behind the 10th factor (Phase 3) --
 # Free appraisal-peer model (no new data, offline): a parcel's appraised $/acre vs
@@ -862,10 +864,9 @@ ui:
   # top-50 columns to show, in order (DATA MODEL / CSV names). A decision-focused
   # subset — the full data-model set (sub-scores, raw soil ratings, etc.) stays in
   # the exported CSV (export_csv.CSV_COLUMNS). Any listed here but missing from the
-  # CSV are reported in the UI, never dropped silently.
+  # CSV are reported in the UI, never dropped silently. `offer.show` adds the offers.
   table_columns: [rank, prop_id, grade, score, gis_acres, owner_name, mail_state,
-                  situs, stat_land_use, mkt_value, value_per_acre, offer_low,
-                  offer_high, nearest_city, dist_city_mi, nearest_major_road,
+                  situs, stat_land_use, mkt_value, value_per_acre, nearest_city, dist_city_mi, nearest_major_road,
                   dist_major_road_mi, flags, maps_url]
   search_columns: [prop_id, owner_name, situs, nearest_city]   # free-text filter targets
   # columns for the "Data sources & vintages" expander (P4-M2); any missing are reported, not dropped.

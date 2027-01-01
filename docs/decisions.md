@@ -407,3 +407,10 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   (ground that never turned green). **Advisory only**: it writes `out/{fips}/built_check.csv`,
   adds a dashboard column, and never feeds scoring, flags, the funnel or the top 50. The
   satellite half switches itself off where most land never greens up. No new dependencies.
+- **D47** (drafted 2026-12-31) **for people who buy or sell land**. The PDF and dashboard no
+  longer lead with 30% to 40% of appraised value, which reads as a lowball price. The PDF shows
+  the tax appraisal beside the median of similar land nearby, and what to check next.
+  `offer.show: true` brings the range back. The CSVs, scores, ranks and flags are unchanged. The
+  double-click launchers offer to install uv, so a first run needs no typed commands. The demo
+  page adds Kaufman County totals and the map already in the README, and still holds no single
+  real parcel.

@@ -13,6 +13,25 @@ your browser with nothing to install.
 | Windows | 64-bit Windows 10 or 11 on Intel or AMD | Yes, but no one has confirmed a full run on a real PC yet |
 | Linux | Recent 64-bit versions, such as Ubuntu | Yes |
 
+## The easy way: no commands to type
+
+1. **Get the project.** [Download the ZIP](https://github.com/stanopia/us-land-screener/archive/refs/heads/main.zip).
+   On a Mac, double-click it to unzip it. On Windows, right-click it and choose **Extract All**.
+2. **Double-click the launcher** in the unzipped folder: `Launch Parcels Screener.command` on a
+   Mac, or `Launch Parcels Screener.bat` on Windows.
+3. **Say that you trust it.** Your computer warns about files from the internet:
+   - **Mac:** close the warning. Open **System Settings**, then **Privacy & Security**, scroll
+     down and click **Open Anyway**. Apple [explains this step](https://support.apple.com/en-us/102445).
+   - **Windows:** if a blue box appears, click **More info**, then **Run anyway**.
+4. **Press `y`** when a window asks to install uv. Setup takes a few minutes the first time.
+5. Your browser opens the dashboard. Go to [Your first county](#your-first-county).
+
+Keep the small window open while you use the app, and close it to quit. Next time, just
+double-click the launcher again.
+
+This setup is new, so if a step looks different for you, please
+[tell us](https://github.com/stanopia/us-land-screener/issues), or use the steps below.
+
 ## Mac
 
 1. **Open Terminal.** Press Command and Space, type `Terminal`, and press Return.

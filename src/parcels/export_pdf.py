@@ -2,7 +2,8 @@
 
 The page is a single matplotlib figure (Agg backend, no network, no basemap
 tiles) -> exactly one PDF page: a locator plot (parcel, roads, flood, city
-limit), a stats table, sub-score bars, the illustrative offer with $/acre, the
+limit), a stats table, sub-score bars, the appraised value beside similar land
+(plus the illustrative offer when `offer.show` is on, D47), what to check next, the
 data vintage, and a disclaimer. Page facts come from the pure `pdf_content`
 function (numbers in, dict out) so they unit-test offline. See M7.
 """
@@ -18,6 +19,7 @@ import matplotlib
 matplotlib.use("Agg")  # headless, no display, no network
 
 import matplotlib.pyplot as plt  # noqa: E402
+import pandas as pd  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
@@ -64,6 +66,9 @@ def pdf_content(row: Mapping, cfg: dict) -> dict:
     acres = float(row["gis_acres"])
     lo = int(round(cfg["offer"]["low_pct"] * mkt))
     hi = int(round(cfg["offer"]["high_pct"] * mkt))
+    show_offer = bool(cfg["offer"].get("show", False))
+    peer_vpa, peer_n = row.get("comp_median_vpa"), row.get("comp_n")
+    has_peers = row.get("value_ratio") is not None and not pd.isna(row.get("value_ratio"))
     return {
         "prop_id": str(row["prop_id"]),
         "mkt_value": mkt,
@@ -72,15 +77,18 @@ def pdf_content(row: Mapping, cfg: dict) -> dict:
         "offer_low_per_acre": lo / acres if acres else None,
         "offer_high_per_acre": hi / acres if acres else None,
         "value_per_acre": mkt / acres if acres else None,
+        "show_offer": show_offer,
+        "peer_value_per_acre": float(peer_vpa) if has_peers else None,
+        "peer_n": int(peer_n) if has_peers else None,
         "acres": acres,
         "grade": str(row["grade"]),
         "score": float(row["score"]),
         "vintage": int(row["tax_year"]),
         **_source_vintage(cfg),
         "disclaimer": (
-            "Illustrative offer at 30-40% of appraised market value. Not an appraisal "
-            "or an offer to purchase; excludes comparable-sales (comps) analysis -- the "
-            "value factor compares appraisals of nearby vacant parcels, not sale prices."
+            ("Illustrative offer at 30-40% of appraised market value. " if show_offer else "")
+            + "A screening lead, not an appraisal or an offer to purchase. Comparisons use tax "
+            "appraisals of nearby vacant parcels, not comparable sales (comps)."
         ),
     }
 
@@ -202,15 +210,38 @@ def _draw_table(ax, row, content) -> None:
             cell.set_text_props(fontweight="bold")
 
 
+NEXT_CHECKS = (
+    "Before you act: look at a recent aerial photo (the tax roll can miss new buildings), then check\n"
+    "zoning, utilities, title and legal road access. Base any price on recent local sales."
+)
+
+
+def _value_lines(content) -> tuple[str, str]:
+    """Pure: the footer's headline and second line. The offer range is a config choice
+    (D47); by default the page compares the appraisal with similar land instead."""
+    if content["show_offer"]:
+        return (
+            f"Illustrative offer:  {_money(content['offer_low'])} - {_money(content['offer_high'])}"
+            f"   (30-40% of {_money(content['mkt_value'])} appraised)",
+            f"Per acre:  {_money(content['offer_low_per_acre'])} - "
+            f"{_money(content['offer_high_per_acre'])} /acre"
+            f"   (appraised {_money(content['value_per_acre'])}/acre)",
+        )
+    headline = (f"Appraised for taxes at {_money(content['mkt_value'])}"
+                f"   ({_money(content['value_per_acre'])} an acre)")
+    if content["peer_value_per_acre"] is None:
+        return headline, "Too little similar land nearby, or too few usable values, to compare it with."
+    return headline, (f"{content['peer_n']} similar parcels nearby: median tax appraisal of "
+                      f"{_money(content['peer_value_per_acre'])} an acre")
+
+
 def _draw_footer(ax, content, notes) -> None:
-    """Offer, per-acre, the vintage+notes block, then the disclaimer — flowed
+    """Value headline, second line, next checks, the vintage+notes block, then the disclaimer — flowed
     top-down so each block sits just below the *measured* bottom of the one above
     it. The number of wrapped note lines varies by county (D24 env/comp gaps add
     notes), so pinning blocks at fixed y-fractions collided the notes into the
     disclaimer; measuring keeps them clear whatever the note count."""
     ax.axis("off")
-    lo, hi = content["offer_low"], content["offer_high"]
-    lopa, hipa = content["offer_low_per_acre"], content["offer_high_per_acre"]
 
     # Agg renderer is available before savefig; extents are deterministic here
     # because render_pdf sets fixed gridspec margins (no tight/constrained layout).
@@ -221,14 +252,14 @@ def _draw_footer(ax, content, notes) -> None:
         y0_disp = artist.get_window_extent(renderer).y0
         return float(ax.transAxes.inverted().transform((0.0, y0_disp))[1]) - gap
 
-    offer = ax.text(0.0, 1.0,
-            f"Illustrative offer:  {_money(lo)} - {_money(hi)}"
-            f"   (30-40% of {_money(content['mkt_value'])} appraised)",
-            fontsize=12, fontweight="bold", va="top", transform=ax.transAxes)
-    per_acre = ax.text(0.0, _below(offer, 0.05),
-            f"Per acre:  {_money(lopa)} - {_money(hipa)} /acre"
-            f"   (appraised {_money(content['value_per_acre'])}/acre)",
-            fontsize=10, va="top", transform=ax.transAxes)
+    headline, second = _value_lines(content)
+    # parse_math off: matplotlib reads the text between two dollar signs as a formula
+    head_t = ax.text(0.0, 1.0, headline, fontsize=12, fontweight="bold", va="top",
+                     parse_math=False, transform=ax.transAxes)
+    second_t = ax.text(0.0, _below(head_t, 0.035), second, fontsize=10, va="top",
+                       parse_math=False, transform=ax.transAxes)
+    checks_t = ax.text(0.0, _below(second_t, 0.04), NEXT_CHECKS, fontsize=9, va="top",
+                       linespacing=1.35, transform=ax.transAxes)
 
     # small print: vintage + notes, each wrapped so nothing runs off the page.
     # P4-M2 parametrizes the previously-hardcoded "(StratMap 2025)"; the data-freshness
@@ -247,8 +278,8 @@ def _draw_footer(ax, content, notes) -> None:
         wrapped = "\n".join("\n".join(textwrap.wrap(s, width=width)) for s in small)
         style = dict(fontsize=size, color="#444444", va="top", linespacing=1.35,
                      transform=ax.transAxes)
-        notes_t = ax.text(0.0, _below(per_acre, 0.06), wrapped, **style)
-        disc_t = ax.text(0.0, _below(notes_t, 0.06),
+        notes_t = ax.text(0.0, _below(checks_t, 0.045), wrapped, **style)
+        disc_t = ax.text(0.0, _below(notes_t, 0.04),
                          "\n".join(textwrap.wrap(disclaimer, width=width)),
                          style="italic", **style)
         return notes_t, disc_t
@@ -269,8 +300,8 @@ def _page_grid(fig):
     The footer row (row 2) is tall enough for the vintage line + wrapped notes +
     the disclaimer without overlap; the 17-row table row is kept ~unchanged."""
     return fig.add_gridspec(
-        3, 2, height_ratios=[1.0, 0.95, 1.0], hspace=0.18, wspace=0.22,
-        left=0.07, right=0.93, top=0.90, bottom=0.05,
+        3, 2, height_ratios=[0.97, 0.95, 1.08], hspace=0.18, wspace=0.22,
+        left=0.07, right=0.93, top=0.90, bottom=0.035,
     )
 
 

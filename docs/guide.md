@@ -83,10 +83,10 @@ A small **Terminal window opens and stays open — that window is the server**;
 leave it open while you use the app and close it (or press Ctrl-C) to quit. Your
 browser opens automatically at `http://localhost:8501`.
 
-- The launcher lives in the repo, so macOS won't quarantine it. (Only if you ever
-  receive it from a zip/download would Gatekeeper prompt — then right-click →
-  **Open** once. If Finder says it can't be executed, run
-  `chmod +x "Launch Parcels Screener.command"` once.)
+- If uv isn't installed, the launcher offers to install it first.
+- A copy from `git clone` opens straight away. A copy from the ZIP needs your OK once. The
+  [setup guide](setup.md#the-easy-way-no-commands-to-type) shows where to click.
+- If Finder says the file can't be executed, run `chmod +x "Launch Parcels Screener.command"` once.
 - Only one instance at a time (it uses port 8501 — close the other window first).
 - **Don't click while a run is in progress** — a run is interrupted between stages.
 - The **first run of a new county downloads ~1–2 GB** (DEM tiles) and can take
@@ -182,14 +182,18 @@ your file stay on your computer: git ignores `out/` and `data/`.
 
 | File | What |
 |------|------|
-| `out/<fips>/top50.csv` | Ranked top 50 with all sub-scores, offers, flags, lat/lon, and a Google Maps link per parcel. |
+| `out/<fips>/top50.csv` | Ranked top 50 with all sub-scores, flags, 30% and 40% of appraised value (`offer_low`, `offer_high`), lat/lon, and a Google Maps link per parcel. |
 | `out/<fips>/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the ten sub-scores, toggle layers (flood, city, roads). |
-| `out/<fips>/parcel_01.pdf` | One-page brief for the best offer-able parcel: locator plot, stats, sub-score bars, illustrative offer with $/acre, vintage, disclaimer. |
+| `out/<fips>/parcel_01.pdf` | One-page brief for the best offer-able parcel: locator plot, stats, sub-score bars, appraised value beside similar land, what to check next, vintage, disclaimer. |
 | `out/<fips>/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
 | `out/<fips>/parcels_public.csv` | *(only after `parcels export-public`)* Every scored parcel without owner names or addresses. Parcel IDs and locations are still in it. |
 | `out/<fips>/parcel_checks.csv` | *(only after `parcels check-roll`)* Land-use check, building value and last deed date from the county roll. No owner names or addresses. |
 | `out/<fips>/built_check.csv` | *(only after `parcels check-built`)* Which scored parcels already look built on, why, and a map link. No owner names or addresses. |
 | `out/<fips>/owner_mailing_list.csv` | *(only after `parcels outreach`)* Mail-merge list of the top owners from the **public appraisal roll** — full mailing address plus `review_reason`/`dup_of_rank` aids. No skip tracing. |
+
+**About `offer_low` and `offer_high`.** They are 30% and 40% of the appraised value: arithmetic,
+not a suggested price. The PDF and dashboard leave them out unless you set `offer.show: true` in
+`config.yaml` (D47). Base any price on recent local sales.
 
 **`out/` and `data/` are git-ignored.** Owner names and mailing addresses appear
 in `top50.csv`, `map.html`, the PDF, and `owner_mailing_list.csv`; those are

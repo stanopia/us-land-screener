@@ -4,7 +4,7 @@
 what the screener produces, without any real person's details. The scoring and layout come
 from the screener's own code.
 
-![One-page report for an invented parcel: locator plot, ten factor scores, facts table and illustrative offer](sample-report.png)
+![One-page report for an invented parcel: locator plot, ten factor scores, facts table and appraised value](sample-report.png)
 
 | File | What it is |
 |---|---|
@@ -17,7 +17,7 @@ you explore this made-up county and change the weights in your browser.
 A real run also writes an interactive map. The [Kaufman County picture](../images/kaufman-map.png)
 shows real results without owner details, and the [case study](../case-study.md) explains them.
 
-Scores are screening leads, not appraisals. The offer line is arithmetic on the appraised
-value, not a recommended price.
+Scores are screening leads, not appraisals. In the CSV, `offer_low` and `offer_high` are 30%
+and 40% of the appraised value. They are arithmetic, not a recommended price.
 
 To rebuild these files: `uv run python scripts/build_sample_report.py`

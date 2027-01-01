@@ -263,6 +263,9 @@ def _show_results(cfg: dict, root: Path) -> None:
         query=query, search_columns=cfg["ui"]["search_columns"],
     )
     columns = list(cfg["ui"]["table_columns"])
+    if cfg["offer"].get("show", False):  # off by default (D47)
+        at = columns.index("value_per_acre") + 1
+        columns[at:at] = ["offer_low", "offer_high"]
     if "built_check" in filtered.columns:  # only after `parcels check-built` (D45)
         columns.insert(columns.index("prop_id") + 1, "built_check")
         st.caption("**built_check**: `looks_built` means check a photo first; "
