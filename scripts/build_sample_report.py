@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -160,6 +161,7 @@ def build(docs: Path) -> None:
     pdf = out / "sample-report.pdf"
     export_pdf.render_pdf(g.loc[[row.name]], row, roads, flood, places,
                           export_pdf.pdf_content(row, cfg), notes, cfg, pdf)
+    shutil.copyfile(pdf, demo.parent / pdf.name)  # the demo page links to its own copy
     subprocess.run(["pdftoppm", "-png", "-r", "130", "-singlefile", str(pdf),
                     str(out / "sample-report")], check=True)
 

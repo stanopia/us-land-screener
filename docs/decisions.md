@@ -241,3 +241,8 @@ CSV still has every column.
   asked for by exact ID range, because the largest counties timed out, and a FEMA flood shape too
   big to send is asked for again with coordinates rounded to about 4 inches.
   The $3,000 value floor is unchanged, though it rejects 1,473 of Madison County's 1,680 values.
+
+- **D63. The public demo is a light page plus a video, not a hosted dashboard.** The page opens at
+  once, never sleeps and holds only invented parcels. The dashboard is built for one person on
+  their own computer, and its files hold owner names. `scripts/build_sample_county.py` builds a
+  made-up county, so anyone can try the real dashboard with no download.
