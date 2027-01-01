@@ -23,7 +23,7 @@ from urllib.parse import quote, quote_plus
 
 import pandas as pd
 
-from . import built_check, io, staleness
+from . import built_check, io, shortlist, staleness
 from .config import CONFIG_ENV, ROOT_ENV, Locations, locate  # noqa: F401 (re-exported)
 
 _TX_COUNTIES_PATH = Path(__file__).with_name("tx_counties.json")
@@ -346,6 +346,7 @@ class Dashboard:
     flag_counts: dict[str, int]
     caveats: list[Caveat]
     staleness: dict | None
+    shortlist: pd.DataFrame | None = None  # only after `parcels shortlist` (D46)
 
 
 def load_dashboard(cfg: dict, root: Path, today: date | None = None) -> Dashboard | None:
@@ -369,6 +370,11 @@ def load_dashboard(cfg: dict, root: Path, today: date | None = None) -> Dashboar
 
     if "built_check" in cfg:  # a workspace config copied before D45 has no such block
         top50 = built_check.add_to_view(top50, io.resolve_path(root, cfg["built_check"]["out"]))
+
+    short = shortlist.load(cfg, root, top50) if "shortlist" in cfg else None
+    if short is not None:  # "n/a" -> NA, as for the top 50
+        for col in ("offer_low", "offer_high"):
+            short[col] = pd.to_numeric(short[col], errors="coerce").astype("Int64")
 
     acquired_at, sources = None, None
     if paths["manifest"].exists():
@@ -398,5 +404,6 @@ def load_dashboard(cfg: dict, root: Path, today: date | None = None) -> Dashboar
         top50=top50,
         flag_counts=counts,
         caveats=caveats(counts, glossary, min(len(top50), total)),
+        shortlist=short,
         staleness=staleness.report(cfg, root, today=today, tax_year=s.get("tax_year")),
     )
