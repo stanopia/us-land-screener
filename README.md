@@ -244,7 +244,7 @@ The tool flags gaps on each parcel instead of hiding them. The main ones:
 - **No ownership length in the score.** The Texas data has no real purchase dates. The
   Kaufman roll check lists the last deed date where there is one, but a deed isn't
   always a sale.
-- **Missingwetland, soil, tree or comparison data earns half points** and a flag, so a
+- **Missing wetland, soil, tree or comparison data earns half points** and a flag, so a
   gap doesn't read as bad land.
 
 </details>

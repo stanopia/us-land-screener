@@ -1,6 +1,6 @@
 # A whole first use on a clean Windows machine: download the ZIP, start the launcher, let it
 # install uv and Python, then run a real county in the dashboard with Microsoft Edge.
-# It downloads 1 to 2 GB from public sites, so it doesn't run on every change, and it can
+# It downloads hundreds of megabytes from public sites, so it doesn't run on every change, and it can
 # fail because one of those sites is down. It is an automated check on Windows Server, not a
 # person's PC, and it can't see the "Windows protected your PC" warning.
 #

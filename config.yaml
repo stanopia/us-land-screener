@@ -1168,7 +1168,7 @@ staleness:
     parcels:      {vintage_key: fetch.parcels.vintage, url_key: fetch.parcels.url_template, max_vintage_age_months: 18}   # StratMap is annual (~mid-year)
     nfhl:         {}                                            # FEMA updates continuously: recency only
     roads:        {}                                            # TxDOT "current" inventory: recency only
-    dem:          {download_max_age_days: null}                 # 3DEP rarely re-versioned, 1-2 GB: never nag
+    dem:          {download_max_age_days: null}                 # 3DEP rarely re-versioned: never nag
     tiger_places: {vintage_key: fetch.tiger_places.vintage, url_key: fetch.tiger_places.url_template, max_vintage_age_months: 36}
     tiger_tracts: {vintage_key: fetch.tiger_tracts.vintage, url_key: fetch.tiger_tracts.url_template, max_vintage_age_months: 132}  # decennial
     wetlands:     {}                                            # NWI: recency only

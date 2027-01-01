@@ -214,7 +214,7 @@ def tiles(bbox_wgs, tile_deg: float) -> list[tuple[float, float, float, float]]:
     return out
 
 
-def _arcgis_pages(sess, url, base: dict, offset: int, stop_at: int | None, chunk: int, timeout,
+def _arcgis_pages(sess, url, base: dict, offset: int, stop_at: float | None, chunk: int, timeout,
                   retries: int, retry_wait: float, precision: int | None = None) -> tuple[list[dict], bool]:
     """(features, more) from `offset` up to `stop_at`, or one page when stop_at is None.
     Halves the page size on HTTP 500 (large-geometry transfer limit). A single record that
@@ -284,8 +284,9 @@ def arcgis_fetch(
     }
     if where:
         base["where"] = where
-    feats, more = _arcgis_pages(sess, url, base, 0, None, chunk, timeout, retries, retry_wait, precision)
-    if more and workers > 1:
+    first = None if workers > 1 else math.inf   # one page, then share out the rest; or all of them in turn
+    feats, more = _arcgis_pages(sess, url, base, 0, first, chunk, timeout, retries, retry_wait, precision)
+    if more:
         r = _get_retry(sess, url, {**base, "returnCountOnly": "true", "f": "json"}, timeout, retries, retry_wait)
         r.raise_for_status()
         total = r.json().get("count")
@@ -298,10 +299,6 @@ def arcgis_fetch(
                 feats.extend(page)
         if len(feats) != total:
             raise RuntimeError(f"incomplete download: got {len(feats)} of {total} features [{url}]")
-    while more and workers <= 1:
-        page, more = _arcgis_pages(sess, url, base, len(feats), None, chunk, timeout, retries, retry_wait,
-                                   precision)
-        feats.extend(page)
     if not feats:
         return gpd.GeoDataFrame({f: [] for f in out_fields}, geometry=[], crs="EPSG:4326")
     gdf = gpd.GeoDataFrame.from_features(feats, crs="EPSG:4326")
