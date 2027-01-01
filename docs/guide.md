@@ -170,9 +170,9 @@ come from Census TIGER/Line. One real county per state has been run from start t
 | Wisconsin | Iowa (55049) | 4,576 | 4,477 |
 | Montana | Gallatin (30031) | 2,130 | 1,832 |
 | North Carolina | Johnston (37101) | 2,748 | 76 |
-| Vermont | Windham (50025) | 800 | 387 |
+| Vermont | Windham (50025) | 773 | 377 |
 | Massachusetts | Franklin (25011) | 1,902 | 1,417 |
-| Connecticut | New London (09011) | 1,405 | 250 |
+| Connecticut | New London (09011) | 1,395 | 247 |
 | Florida | Madison (12079) | 1,680 | 1,473 |
 
 Parcels with no usable value stay in the ranking. They carry `value_suspect` and
@@ -195,6 +195,8 @@ Parcels with no usable value stay in the ranking. They carry `value_suspect` and
   between towns. Many sit below the tool's floor of $3,000 an acre, which was set for Texas,
   and count as no usable value. Some towns don't list building values separately. The tool can't tell which parcels
   there are vacant, so it leaves them out and the run summary names the towns.
+- **Town-owned land in Vermont and Connecticut** is left out like city and county land. The
+  owner name has to contain TOWN OF, VILLAGE OF or BOROUGH OF.
 - **Massachusetts** downloads one file per town. Land in the state's forest, farm and
   recreation tax programs (Chapter 61, 61A and 61B) is assessed on its use, so its value is
   left blank. Towns can be on different tax years, and the run summary says so.

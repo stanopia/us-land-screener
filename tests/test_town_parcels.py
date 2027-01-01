@@ -254,3 +254,11 @@ def test_land_without_a_flood_map_is_noted(tmp_path, scoring_cfg):
     assert "doesn't cover 2 of the 3" in summary.flood_note(cfg, tmp_path)
     path.write_text(json.dumps({"n": 100, "unmapped": 1}), encoding="utf-8")
     assert summary.flood_note(cfg, tmp_path) is None
+
+
+def test_town_land_is_excluded_only_where_towns_are_the_local_government(scoring_cfg):
+    owners = gpd.GeoDataFrame({"owner_name": ["Town of Example", "EXAMPLE VILLAGE LLC", "BOROUGH OF EXAMPLE"],
+                               "stat_land_use": ["M"] * 3}, geometry=[_sq(0), _sq(1), _sq(2)], crs=26986)
+    for fips, want in (("50025", [True, False, True]), ("09011", [True, False, True]), ("48257", [False] * 3)):
+        cfg, _ = resolve_county(scoring_cfg, fips, root=None)
+        assert list(filters.gov_owner_mask(owners, cfg)) == want

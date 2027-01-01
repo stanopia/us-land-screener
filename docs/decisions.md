@@ -182,6 +182,11 @@ CSV still has every column.
   so the building value is treated as unknown, not as zero, and those parcels aren't screened.
   Reading the zeros as real would have let houses through as vacant land. The value floor is
   unchanged, and 387 of Windham County's 800 parcels fall below it.
+- **D53a. Town, village and borough land is left out in Vermont and Connecticut.** There, towns
+  are the local government, as cities and counties are elsewhere. This removed 27 parcels in
+  Windham County, Vermont, and 10 in New London County, Connecticut, 3 of them in a top 50. The
+  words are set for those two states only, so no other state changes. Stan approved this on
+  January 1, 2027.
 - **D54. Massachusetts parcels download one town file at a time.** One missing town stops the
   run, so part of a county can't pass for all of it. When several tax records share one shape,
   their values are added up. Land in the Chapter 61 programs is assessed on its use, so its

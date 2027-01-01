@@ -352,6 +352,7 @@ exclusions:
       - UNIVERSITY
       - RAILROAD
       - UTILITY
+    extra_terms: []              # one state's own terms, set in its source's overrides (D53a)
     # D3 (resolved 2026-09-17): populate from `parcels profile` once the actual
     # state land-use code list is known. Empty until then (like field_map).
     exempt_land_use_codes: []    # from `parcels profile`; do not guess
@@ -766,6 +767,7 @@ parcels:
       acq_note: "Purchase dates: they are not read from the Connecticut data, so no parcel earns points for long ownership."
       overrides:
         filters: {use_codes: [Vacant land, Farm or forest]}
+        exclusions: {gov_owner: {extra_terms: [TOWN OF, VILLAGE OF, BOROUGH OF]}}   # D53a
         # The Census replaced Connecticut's eight counties with planning regions in 2022
         acs: {match_by_tract_number_from: 2022}
         fetch:
@@ -793,6 +795,7 @@ parcels:
       acq_note: "Purchase dates: the Vermont parcel data has none, so no parcel earns points for long ownership."
       overrides:
         filters: {use_codes: [M, W, F]}   # miscellaneous (mostly open land), woodland, farm
+        exclusions: {gov_owner: {extra_terms: [TOWN OF, VILLAGE OF, BOROUGH OF]}}   # D53a
         staleness:
           sources:
             parcels: {vintage_key: fetch.parcels_vt.vintage, url_key: null, max_vintage_age_months: 30}

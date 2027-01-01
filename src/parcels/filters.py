@@ -178,9 +178,8 @@ def frontage_mask(
 def gov_owner_mask(gdf: gpd.GeoDataFrame, cfg: dict) -> pd.Series:
     """Owner name matches a gov regex term (word boundaries) OR exempt land-use."""
     go = cfg["exclusions"]["gov_owner"]
-    rx = re.compile(
-        r"\b(?:" + "|".join(re.escape(t) for t in go["regex_terms"]) + r")\b", re.IGNORECASE
-    )
+    terms = [*go["regex_terms"], *(go.get("extra_terms") or [])]
+    rx = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in terms) + r")\b", re.IGNORECASE)
     owner = gdf["owner_name"].fillna("").astype(str)
     name_hit = owner.str.contains(rx)
     exempt = go.get("exempt_land_use_codes") or []
