@@ -226,3 +226,9 @@ CSV still has every column.
   value is left blank instead of passing for a market value. The first real run also showed
   that FEMA has no digital flood map for Franklin County, which had read as "no flood risk".
   Every run now warns when 5% or more of the parcels have no flood map.
+- **D55. Connecticut is screened by its eight old counties.** The Census switched to planning
+  regions in 2022, so population is matched by tract number, and roads come from 2021, the last
+  year published by county. Towns word land use their own way, so a short list of word rules
+  sorts it into vacant, farm or forest, and other. A parcel drawn in several pieces with one
+  identical record is joined into one. Towns without appraised values are named, not
+  filled in from assessed values. A few values that look far too high are left as published.

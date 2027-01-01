@@ -14,8 +14,10 @@ Pure: a frame in, a frame + audit out. No network, no files. Steps run in this o
   need_values     a numeric column with no value above 0 anywhere -> stop with an error
   year_of         the latest year in an ArcGIS date column -> one constant year column
   extract         a regex group from a text column -> a new column (no match = null)
-  sum             required columns added up (null if any is null)
+  classify        text columns -> one label: the first rule whose regex matches, else null
+  sum             required columns added up (null if any is null), plus optional ones if present
   blank_where     a copy of a column, null on rows whose other column matches a regex
+  merge_parts     pieces of one parcel that carry the same record -> one multi-part shape
   blank_groups    names the towns where a column is empty on every parcel, or on most (audit only)
 """
 
@@ -59,7 +61,8 @@ def normalize(gdf, spec: dict | None):
     """Return (normalized copy, audit dict). An unknown step or column raises."""
     spec = spec or {}
     unknown = set(spec) - {"drop_ids", "numeric", "fill_difference", "need_values", "year_of",
-                           "join", "extract", "sum", "blank_where", "blank_groups"}
+                           "join", "extract", "classify", "sum", "blank_where", "blank_groups",
+                           "merge_parts"}
     if unknown:
         raise ValueError(f"unknown normalize steps: {sorted(unknown)}")
     out = gdf.copy()
@@ -72,6 +75,16 @@ def normalize(gdf, spec: dict | None):
         drop = (label | ids.isna()).astype(bool)
         audit["dropped_non_parcels"] = audit.get("dropped_non_parcels", 0) + int(drop.sum())
         out = out.loc[~drop].reset_index(drop=True)
+
+    mp = spec.get("merge_parts")
+    if mp:
+        # only when every column but the row number agrees: one record drawn in several pieces
+        by = [c for c in out.columns if c not in (out.geometry.name, mp["row_id"])]
+        part = out.duplicated(by, keep=False) & ~out.geometry.to_wkb().duplicated(keep=False)
+        if part.any():
+            merged = out[part].dissolve(by=by, dropna=False, aggfunc="first").reset_index()
+            audit["pieces_merged"] = int(part.sum() - len(merged))
+            out = pd.concat([out[~part], merged[out.columns]], ignore_index=True)
 
     unreadable = {}
     for col in spec.get("numeric") or []:
@@ -90,8 +103,23 @@ def normalize(gdf, spec: dict | None):
         out[col] = out[col].where(~fill, diff)
         audit.setdefault("filled_by_difference", {})[col] = int(fill.sum())
 
+    for col, e in (spec.get("classify") or {}).items():
+        text = out[e["from"][0]].fillna("").astype(str).str.strip()
+        for c in e["from"][1:]:
+            text = text + "|" + out[c].fillna("").astype(str).str.strip()
+        label = pd.Series(None, index=out.index, dtype=object)
+        for name, regex in e["rules"]:
+            hit = text.str.contains(regex, case=False, regex=True) & label.isna()
+            label = label.mask(hit, name)
+        out[col] = label.where(label.notna(), None)
+        audit.setdefault("classified", {})[col] = {str(k): int(v) for k, v in
+                                                   out[col].value_counts().sort_index().items()}
+
     for col, f in (spec.get("sum") or {}).items():
         total = out[f["of"]].sum(axis=1, min_count=len(f["of"]), skipna=False)
+        for c in f.get("plus_if_present") or []:
+            audit.setdefault("optional_part_blank", {})[c] = int((out[c].isna() & total.notna()).sum())
+            total = total + out[c].fillna(0)
         out[col] = total
 
     for col, b in (spec.get("blank_where") or {}).items():

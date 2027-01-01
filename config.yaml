@@ -208,6 +208,24 @@ field_map:
     legal_acres: null           # LOT_SIZE mixes square feet and acres
     date_acq: null
     tax_year: FY                # fiscal year, which differs by town
+  connecticut:                  # Connecticut CAMA and Parcel Layer 2025 (D55)
+    prop_id: CAMA_Link          # town code + assessor id; Parcel_ID is blank in some towns
+    geo_id: Parcel_ID
+    owner_name: Owner           # "Current Owner" where a town withholds names
+    mail_city: Mailing_City
+    mail_state: Mailing_State
+    mail_addr: Mailing_Address
+    mail_line1: null
+    mail_line2: Mailing_Address
+    mail_zip: Mailing_Zip
+    situs: Location
+    stat_land_use: LAND_CLASS   # sorted from each town's own wording by fetch.parcels_ct.normalize
+    mkt_value: MKT_VALUE        # appraised land + buildings + outbuildings
+    land_value: Appraised_Land  # market value even for farm and forest land in the PA 490 tax program
+    imp_value: IMP_VALUE        # appraised buildings + outbuildings
+    legal_acres: Land_Acres
+    date_acq: null
+    tax_year: {value: 2025}     # the 2025 collection; keep in sync with fetch.parcels_ct.vintage
   vermont:                      # Vermont standardized parcels + grand list (D53)
     prop_id: SPAN               # the state's parcel number
     geo_id: PARCID
@@ -425,6 +443,36 @@ fetch:
       # Chapter 61 (forest), 61A (farm) and 61B (recreation) land is assessed on its use
       blank_where: {MKT_VALUE: {from: TOTAL_VAL, column: LAND_USE, regex: '(?:^|,)[678]'}}
       need_values: [MKT_VALUE, IMP_VALUE]
+  parcels_ct:                   # Connecticut CAMA and Parcel Layer, 2025 collection (D55)
+    kind: arcgis_state
+    query_url: "https://services3.arcgis.com/3FL1kr7L4LvwA2Kb/arcgis/rest/services/Connecticut_CAMA_and_Parcel_Layer_2025/FeatureServer/0/query"
+    where: "Town_Name IN ({towns})"   # the layer has planning regions, not the eight counties
+    id_field: OBJECTID
+    page_size: 2000
+    out_fields: [Town_Name, CAMA_Link, Parcel_ID, Location, Owner, Mailing_Address, Mailing_City,
+                 Mailing_State, Mailing_Zip, Appraised_Land, Appraised_Building, Appraised_Outbuilding,
+                 Valuation_Year, Land_Acres, State_Use, State_Use_Description]
+    out_name: ct_parcels
+    vintage: 2025
+    normalize:
+      drop_ids: {column: CAMA_Link, values: []}
+      merge_parts: {row_id: OBJECTID}
+      numeric: [Appraised_Land, Appraised_Building, Appraised_Outbuilding, Land_Acres]
+      # Towns use their own codes and wording, so read both as "code|wording"; first match wins
+      classify:
+        LAND_CLASS:
+          from: [State_Use, State_Use_Description]
+          rules:
+            - [Exempt, '^9\d\d|exempt|\bstate\b|\bmunic|\btown\b|non-?\s?p|nprof|charit|church|cemet']
+            - [Condo, 'condo']
+            - [Other use, 'util|\belec|solar|sand ?& ?grav|golf|water co|watershed|mob(?:ile)? ho?m|\bmhp\b|\bpark']
+            - [Farm or forest, 'forest|wood|wdl|till|pasture|orchard|farm|open sp|op\. sp|\b490\b|use assess|swamp|swmp|nursery']
+            - [Vacant land, '\bvac|undev|acln|unbuild|develop']
+      sum:
+        IMP_VALUE: {of: [Appraised_Building], plus_if_present: [Appraised_Outbuilding]}
+        MKT_VALUE: {of: [Appraised_Land, Appraised_Building], plus_if_present: [Appraised_Outbuilding]}
+      blank_groups: {by: Town_Name, column: MKT_VALUE, what: appraised values, mostly: 0.5}
+      need_values: [MKT_VALUE, IMP_VALUE]
   parcels_vt:                   # Vermont statewide standardized parcels, VCGI (D53)
     # Fields: maps.vcgi.vermont.gov/gisdata/metadata/CadastralParcels_VTPARCELS.htm
     kind: arcgis_state
@@ -556,7 +604,7 @@ roads:
 parcels:
   source: auto                  # auto | stratmap | file
   state_sources: {"48": stratmap, "55": wisconsin, "30": montana, "37": north_carolina,
-                  "25": massachusetts, "50": vermont}
+                  "25": massachusetts, "09": connecticut, "50": vermont}
   default_source: file          # outside TX: bring your own parcel file
   # the standard fields every field_map.<source> must list (order = the read contract).
   fields: [prop_id, geo_id, owner_name, mail_city, mail_state, mail_addr, mail_line1,
@@ -649,6 +697,33 @@ parcels:
           flag_glossary:
             no_acq_date: "On every parcel: they are not read from the Massachusetts data, so no parcel earns points for long ownership."
             value_suspect: "Market value is missing or below the configured floor. Land in the state's Chapter 61 tax programs has none, so this is common here. The parcel stays in the ranking."
+    connecticut:
+      label: Connecticut CAMA and Parcel Layer
+      fetch: parcels_ct
+      field_map: connecticut
+      vintage_label: Connecticut statewide parcels
+      note: "Connecticut appraisals date from each town's last revaluation, which can be up to five years old. Towns word land use their own way, so the tool sorts it into vacant, farm or forest, exempt and other. Some towns hide every owner's name."
+      acq_note: "Purchase dates: they are not read from the Connecticut data, so no parcel earns points for long ownership."
+      overrides:
+        filters: {use_codes: [Vacant land, Farm or forest]}
+        # The Census replaced Connecticut's eight counties with planning regions in 2022
+        acs: {match_by_tract_number_from: 2022}
+        fetch:
+          tiger_roads:
+            url_template: "https://www2.census.gov/geo/tiger/TIGER2021/ROADS/tl_2021_{fips}_roads.zip"
+            vintage: 2021
+        roads:
+          sources:
+            tiger:
+              label: Census TIGER/Line roads 2021
+              note: "from the 2021 Census road map (TIGER/Line), the last one by county in Connecticut. Major means interstates and U.S. and state highways. Roads across the county line are not included."
+        staleness:
+          sources:
+            parcels: {vintage_key: fetch.parcels_ct.vintage, url_key: null, max_vintage_age_months: 30}
+        ui:
+          flag_glossary:
+            no_acq_date: "On every parcel: they are not read from the Connecticut data, so no parcel earns points for long ownership."
+            imp_zero_fallback: "The town's land-use wording doesn't say the land is vacant, so the parcel counts as vacant because the tax roll shows no building value. The roll can miss recent construction, so check a recent aerial photo."
     vermont:
       label: Vermont standardized parcels
       fetch: parcels_vt

@@ -159,6 +159,7 @@ come from Census TIGER/Line. One real county per state has been run from start t
 | North Carolina | Johnston (37101) | 2,748 | 76 |
 | Vermont | Windham (50025) | 800 | 387 |
 | Massachusetts | Franklin (25011) | 1,902 | 1,417 |
+| Connecticut | New London (09011) | 1,405 | 250 |
 
 Parcels with no usable value stay in the ranking. They carry `value_suspect` and
 `no_comps`, score half points on value, and show no offer.
@@ -186,6 +187,11 @@ Parcels with no usable value stay in the ranking. They carry `value_suspect` and
 - **Land with no digital flood map** can't be checked for flooding. FEMA has none for
   Franklin County, Massachusetts. The run summary warns when at least 5% of the parcels are
   affected, in any state.
+- **Connecticut** replaced its counties with planning regions in 2022. The tool still uses the
+  eight old counties and matches the newer Census figures to them. Avon, Bozrah, Redding,
+  Sherman and Woodbridge publish no appraised values, so nothing there is screened. Some towns
+  hide every owner's name. A few land values in Marlborough and Colebrook look about 100 times
+  too high, and the tool shows them as published.
 
 ## Screen a county in any other state (bring your own parcels)
 

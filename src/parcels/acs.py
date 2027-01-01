@@ -43,6 +43,12 @@ def fetch_vintage(cfg: dict, root: Path, vintage: int) -> dict[str, float | None
 
     fips = str(cfg["project"]["county_fips"])
     prefix = f"1400000US{fips}"  # summary level 140 (tract) within the county
+    # D55: Connecticut's tracts kept their numbers but moved to new county codes in 2022.
+    # Tract numbers are unique across the state, so match on those from that year on.
+    renumbered = cfg["acs"].get("match_by_tract_number_from")
+    by_number = renumbered is not None and vintage >= renumbered
+    if by_number:
+        prefix = f"1400000US{fips[:2]}"
     resp = requests.get(_sf_url(cfg, vintage), timeout=180, stream=True)
     resp.raise_for_status()
     resp.encoding = resp.encoding or "utf-8"  # .dat has no charset header
@@ -52,6 +58,8 @@ def fetch_vintage(cfg: dict, root: Path, vintage: int) -> dict[str, float | None
             continue
         parts = line.split("|")
         geoid = parts[0].split("US")[-1]  # 48257XXXXXX (11-digit tract geoid)
+        if by_number:
+            geoid = fips + geoid[-6:]
         try:
             est = float(parts[1])
         except (IndexError, ValueError):
