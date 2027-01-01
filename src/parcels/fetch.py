@@ -392,7 +392,7 @@ def _each_tile(bbox_wgs, tile_deg: float, get, workers: int, keep_dir: Path | No
     hopeless = threading.Event()
 
     def stalled() -> bool:
-        return time.monotonic() - progress > stall_s
+        return time.monotonic() - progress >= stall_s  # >=: a Windows clock can stand still for 16 ms
 
     def one(tb):
         nonlocal progress
@@ -416,7 +416,7 @@ def _each_tile(bbox_wgs, tile_deg: float, get, workers: int, keep_dir: Path | No
         if len(got) == len(todo):
             return [got[t] for t in todo if len(got[t])]
         lasting = [e for e in errors if not _may_pass(e)]
-        if lasting or time.monotonic() + wait_s - progress > stall_s:
+        if lasting or time.monotonic() + wait_s - progress >= stall_s:
             raise (lasting or errors or failed_before)[-1]
         _pause(wait_s)
         wait_s *= 2

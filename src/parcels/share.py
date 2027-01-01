@@ -47,6 +47,6 @@ def run_share(cfg: dict, root: Path) -> Path:
         export_map.run_export_map(cfg, root, shared_to=d / "map.html")
         export_pdf.run_export_pdf(cfg, root, shared_to=d / "parcel_01.pdf")
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-            for f in sorted(d.iterdir()):
+            for f in sorted(d.iterdir(), key=lambda f: f.name):  # Windows paths sort without case
                 z.write(f, f.name)
     return path

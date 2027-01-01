@@ -178,6 +178,21 @@ def test_tiles_give_up_when_nothing_finishes(monkeypatch):
     assert clock[0] <= 80  # not 20 s for every tile, over and over
 
 
+def test_no_stall_time_means_no_second_try_even_if_the_clock_stands_still(monkeypatch):
+    monkeypatch.setattr(fetch.time, "monotonic", lambda: 0.0)
+    asked = []
+
+    def get(tb):
+        asked.append(tb)
+        if len(asked) == 4:
+            raise requests.ConnectionError("dropped")
+        return _tile(tb)
+
+    with pytest.raises(requests.ConnectionError):
+        fetch._each_tile(BBOX, 0.1, get, 1, None)
+    assert len(asked) == 4
+
+
 def test_a_failure_that_waiting_cannot_fix_is_raised_at_once(monkeypatch):
     monkeypatch.setattr(fetch, "_pause", lambda s: pytest.fail("waited"))
     asked = []
