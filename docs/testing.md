@@ -3,7 +3,7 @@
 [![Tests](https://github.com/stanopia/us-land-screener/actions/workflows/tests.yml/badge.svg)](https://github.com/stanopia/us-land-screener/actions/workflows/tests.yml)
 
 Every change runs the tests on Mac, Windows and Linux. They use made-up parcels and no
-internet connection, so anyone can run them in under a minute:
+internet connection, so anyone can run them in about a minute:
 
 ```bash
 uv run pytest -q
@@ -15,9 +15,9 @@ Measured on January 1, 2027, on Linux:
 
 | | |
 |---|---:|
-| Tests | 464: 463 passed, 1 skipped |
+| Tests | More than 500. All pass, except 1 that is skipped |
 | Code run by the tests | 93%, counting both outcomes of each decision |
-| Least covered file | The dashboard page, 80% |
+| Least covered file | The dashboard page, 77% |
 
 The skipped test needs the real Kaufman County files, which hold owner names and are never
 published. It checks that Kaufman's top 50 stays the same to the last byte, and it is run by
@@ -31,8 +31,8 @@ shows which code ran, not that it's right. The checks below matter more.
 
 | Kind | Tests | What it covers | Run only these |
 |---|---:|---|---|
-| Unit | 261 | One function or module, such as the points for a 6% slope | `uv run pytest -m unit` |
-| Integration | 180 | Parts working together through real files or the command line, with made-up downloads | `uv run pytest -m integration` |
+| Unit | About 285 | One function or module, such as the points for a 6% slope | `uv run pytest -m unit` |
+| Integration | About 205 | Parts working together through real files or the command line, with made-up downloads | `uv run pytest -m integration` |
 | End to end | 23 | The whole tool: a county goes in, and the map, CSV, PDF and dashboard come out | `uv run pytest -m e2e` |
 
 ## Sample in, expected result out

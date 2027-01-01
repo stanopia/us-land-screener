@@ -114,7 +114,7 @@ and filter is in [`config.yaml`](config.yaml), so you can change them without wr
 
 ## How it's tested
 
-More than 450 automated tests run offline on Mac, Windows and Linux for every change:
+More than 500 automated tests run offline on Mac, Windows and Linux for every change:
 
 | Kind | What it checks |
 |---|---|
@@ -196,8 +196,8 @@ on at least one real county, not on every county.
 | North Carolina | Johnston | 2,748 | 97% | 13 of 100 counties publish no usable values, so the tool stops there with a message. No tax year is published |
 | Montana | Gallatin | 2,130 | 14% | Farm and grazing land is valued on what it produces. The mailing list is turned off |
 | Wisconsin | Iowa | 4,576 | 2% | No market value is published for farmland |
-| Connecticut | New London | 1,395 | 82% | Five towns publish no appraised values, so nothing there is screened |
-| Vermont | Windham | 773 | 51% | Many values fall below the tool's $3,000 an acre floor. Some towns don't list building values, so they aren't screened |
+| Connecticut | New London | 1,405 | 82% | Five towns publish no appraised values, so nothing there is screened |
+| Vermont | Windham | 800 | 52% | Many values fall below the tool's $3,000 an acre floor. Some towns don't list building values, so they aren't screened |
 | Massachusetts | Franklin | 1,902 | 25% | Farm and forest land in state tax programs has no market value. Some areas have no digital flood map |
 | Florida | Madison | 1,680 | 12% | Rural land there is mostly valued near $2,000 an acre, below the tool's floor. Building value is worked out, not published |
 
