@@ -9,7 +9,7 @@ D26 point to numbered design decisions in the [decision log](decisions.md).
 
 ```bash
 uv tool install --python 3.12 .            # `parcels` on your PATH; update later with `uv tool upgrade parcels`
-# reproducible install pinned to uv.lock (byte-identical outputs are only guaranteed this way):
+# reproducible install pinned to uv.lock (identical output files are only expected this way, and on the same operating system):
 uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/parcels-constraints.txt
 uv tool install --python 3.12 -c /tmp/parcels-constraints.txt .
 # pipx alternative (not lock-pinned): pipx install --python python3.12 .
