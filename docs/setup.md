@@ -20,8 +20,9 @@ your browser with nothing to install.
 2. **Double-click the launcher** in the unzipped folder: `Launch Parcels Screener.command` on a
    Mac, or `Launch Parcels Screener.bat` on Windows.
 3. **Say that you trust it.** Your computer warns about files from the internet:
-   - **Mac:** close the warning. Open **System Settings**, then **Privacy & Security**, scroll
-     down and click **Open Anyway**. Apple [explains this step](https://support.apple.com/en-us/102445).
+   - **Mac:** the warning only offers **Done** and **Move to Trash**. Click **Done**. Open
+     **System Settings**, then **Privacy & Security**, scroll down and click **Open Anyway**.
+     Confirm if it asks again. You only need to do this once. Apple [explains this step](https://support.apple.com/en-us/102445).
    - **Windows:** if a blue box appears, click **More info**, then **Run anyway**.
 4. **Press `y`** when a window asks to install uv. Setup takes a few minutes the first time.
 5. Your browser opens the dashboard. Go to [Your first county](#your-first-county).
