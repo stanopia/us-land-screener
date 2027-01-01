@@ -380,6 +380,7 @@ fetch:
   arcgis_round_decimals: 6      # degrees (about 0.1 m); only for a single shape the server can't send in full
   retries: 3                    # retry a request on a dropped connection / 502-4 (NWI drops)
   retry_wait_s: 5
+  tile_stall_s: 180             # keep asking for failed map tiles until none has finished for this long (D65)
   county_ref_url: "https://www2.census.gov/geo/docs/reference/codes2020/national_county2020.txt"
   parcels:                      # TxGIO StratMap 2025 Land Parcels (per-county zip)
     collection_id: "0fa04328-872e-481c-b453-126a74777593"
@@ -593,6 +594,8 @@ fetch:
     out_fields: [OBJECTID, ATTRIBUTE, WETLAND_TYPE]  # the service dropped its "Wetlands." prefixes in 2026
     id_field: OBJECTID                # dedupe key across overlapping tiles
     tile_deg: 0.1
+    timeout_s: 60                     # a normal tile takes under 10 s, so a longer silence is a dropped request
+    big_shapes: {field: Shape_Length, over: 300000}  # m around; a whole river system can be one shape (D65)
     field_rename:                     # shapefile names (<= 10 chars) the enrich stage reads
       OBJECTID: NWI_OID
       WETLAND_TYPE: WTYPE
@@ -1246,7 +1249,7 @@ ui:
     no_mail_state: "The owner's mailing state is blank, so the parcel earns no out-of-state points."
     tract_no_base: "The census tract had no population in the starting year, so growth can't be measured and scores 0."
     wetland_grade_cap: "More than half the parcel is wetland, so it can't grade above C."
-    no_wetland_data: "There is no wetland map for this county, so wetland scored half points."
+    no_wetland_data: "No wetland data was available for this parcel, so wetland scored half points."
     no_canopy_data: "There is no tree-cover data here, so tree cover scored half points."
     no_soil_data: "Too little of the parcel has a soil rating, so soil scored half points."
     no_comps: "There were too few similar parcels nearby, or this parcel's own value wasn't usable, so value scored half points."

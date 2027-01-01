@@ -131,7 +131,8 @@ re-fetches just those.
 
 ### If a download stops
 
-Run the same command again. Every source that finished is kept, and wetlands, soils and
+A map tile that fails is asked for again a few times while the others carry on (D65). If a
+source still fails, run the same command again. Every source that finished is kept, and wetlands, soils and
 elevation also keep the map tiles they had finished (D58). `fetch` skips sources you already
 have, and `fetch --force` downloads them again. Unfinished pieces wait in
 `data/raw/<fips>/.partial/` and are dropped after 7 days (`fetch.resume_days`).
@@ -424,7 +425,9 @@ line. It **installs nothing** — `INSTALL.md` beside the files shows the one
   a parcel >50% vegetated wetland is grade-capped at C (`wetland_grade_cap`).
 - **Missing environmental layer → half points.** If a county lacks a fetched
   wetlands/canopy/soils layer, that factor scores half (not 0) and the row is
-  flagged `no_*_data` (D24) — a data gap must not read as bad land.
+  flagged `no_*_data` (D24) — a data gap must not read as bad land. When a whole layer is
+  missing, the run summary, dashboard, map and PDF all say the results are provisional (D65).
+  Run the county again and only the missing layer is downloaded, then everything is rescored.
 - **Value factor is a noisy lead-finder, not a valuation.** TX is non-disclosure,
   so there are no free sale comps; the value factor compares a parcel's appraised
   $/acre to the median of nearby comparable vacant parcels (D25–D28). A low ratio

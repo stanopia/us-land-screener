@@ -55,6 +55,26 @@ def flood_note(cfg: dict, root: Path) -> str | None:
             "so a 0% flood share there means unknown. Check the town's paper flood map.")
 
 
+def provisional_note(cfg: dict, meta: dict) -> str | None:
+    """Say that the grades aren't final when a whole land-data layer is missing (D65)."""
+    missing = [n for n, info in (meta.get("env") or {}).items() if info.get("status") != "ok"]
+    if not missing:
+        return None
+    labels = cfg.get("source_labels") or {}
+    names = " and ".join(labels.get(n, n) for n in missing)
+    return (f"Provisional results: this county was scored without its data for {names}, so every parcel "
+            "got half points there and grades may change. Run this county again to fill it in. If that "
+            "keeps failing, the source may be down or may not cover this county.")
+
+
+def read_enrich_meta(cfg: dict, root: Path) -> dict:
+    """What the enrich step recorded, or {} (missing file, bad JSON, or no path for it)."""
+    try:
+        return json.loads(io.resolve_path(root, cfg["interim"]["enrich_meta"]).read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
 def parcel_audit(cfg: dict, root: Path) -> dict:
     """What the parcel download changed or couldn't find (fetch writes it), or {}."""
     d = (cfg.get("raw", {}).get("parcels") or {}).get("dir")
@@ -75,11 +95,7 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
 
     # Prefer the vintages enrich actually used (enrich_meta.json); fall back to
     # inferring from cached filenames only if that manifest is missing.
-    meta: dict = {}
-    try:
-        meta = json.loads(io.resolve_path(root, cfg["interim"]["enrich_meta"]).read_text(encoding="utf-8"))
-    except (OSError, ValueError, KeyError):  # missing file, bad JSON, or no enrich_meta path
-        meta = {}
+    meta = read_enrich_meta(cfg, root)
     acs_window = None
     if "acs_base" in meta and "acs_current" in meta:
         acs_window = {"base": int(meta["acs_base"]), "current": int(meta["acs_current"])}
@@ -110,13 +126,14 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
             "a little low."
         )
 
-    # environmental factors: status per source; missing ones scored half (D24)
+    # environmental factors: a missing layer makes the results provisional (above the
+    # other notes); single parcels without data get a note. Both scored half (D24)
+    provisional = provisional_note(cfg, meta)
+    if provisional:
+        notes.insert(0, provisional)
     env = meta.get("env", {})
     for name, info in env.items():
-        if info.get("status") != "ok":
-            notes.append(f"{name.capitalize()}: no data for this county, so every parcel scored "
-                         "half points on it.")
-        elif info.get("n_missing"):
+        if info.get("status") == "ok" and info.get("n_missing"):
             notes.append(f"{name.capitalize()}: {info['n_missing']} parcels had no data, so they "
                          "scored half points on it.")
 
@@ -175,6 +192,7 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
         "env": env,
         "valuation": val,
         "limits": LIMITS,
+        "provisional": bool(provisional),
         "notes": notes,
         "staleness": freshness,
     }
@@ -188,7 +206,7 @@ def format_summary(s: dict) -> str:
     for st in s["funnel"]:
         lines.append(f"  {st['stage']:14s} remaining={st['remaining']:>7}  removed={st['removed']:>7}")
     g = s["grades"]
-    lines.append(f"scored={s['scored']}  A={g['A']} B={g['B']} C={g['C']}  value_suspect={s['value_suspect']}")
+    lines.append(f"scored={s['scored']}  A={g['A']} B={g['B']} C={g['C']}{'  (PROVISIONAL)' if s.get('provisional') else ''}  value_suspect={s['value_suspect']}")
     if s["acs_growth_window"]:
         w = s["acs_growth_window"]
         lines.append(f"ACS growth window: {w['base']} -> {w['current']} (5-year)")

@@ -225,6 +225,17 @@ def test_load_dashboard_assembles_everything(tmp_path):
     assert dash.staleness is None  # cfg has no staleness block
 
 
+def test_load_dashboard_lifts_the_provisional_note_out_of_the_notes(tmp_path):
+    _write_outputs(tmp_path)
+    assert ui_model.load_dashboard(_cfg_resolved(), tmp_path).provisional is None
+    path = tmp_path / "out/48257/run_summary.json"
+    s = json.loads(path.read_text(encoding="utf-8"))
+    s.update(provisional=True, notes=["Provisional results: ...", *s["notes"]])
+    path.write_text(json.dumps(s), encoding="utf-8")
+    dash = ui_model.load_dashboard(_cfg_resolved(), tmp_path)
+    assert dash.provisional == "Provisional results: ..." and dash.notes[0].startswith("a uniform")
+
+
 def test_load_dashboard_reads_manifest_when_present(tmp_path):
     _write_outputs(tmp_path, with_manifest=True)
     dash = ui_model.load_dashboard(_cfg_resolved(), tmp_path)

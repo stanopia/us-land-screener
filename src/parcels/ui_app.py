@@ -204,6 +204,8 @@ def _show_results(cfg: dict, root: Path) -> None:
         bits.append(f"last run {dash.generated_at:%Y-%m-%d %H:%M}")
     st.caption(" · ".join(bits))
 
+    if dash.provisional:
+        st.error(dash.provisional)
     st.info(summary.LIMITS)
 
     headings = cfg["ui"].get("column_labels") or {}

@@ -86,6 +86,18 @@ class _Stopped(Exception):
 _stop = threading.Event()  # set when a fetch is interrupted, so its threads end at their next request
 
 
+class _ServerError(RuntimeError):
+    """An ArcGIS "500" sent in the body of an HTTP 200: worth asking again later."""
+
+
+def _may_pass(e: Exception) -> bool:
+    """True for a failure that can clear up by itself (a dropped connection, a busy server)."""
+    if isinstance(e, requests.HTTPError):
+        return e.response is not None and e.response.status_code >= 500
+    return isinstance(e, (_ServerError, requests.ConnectionError, requests.Timeout,
+                          requests.exceptions.ChunkedEncodingError, requests.exceptions.JSONDecodeError))
+
+
 def _check_stop() -> None:
     if _stop.is_set():
         raise _Stopped("stopped")
@@ -112,7 +124,7 @@ def check_fetched(cfg: dict, root: Path, fips: str, stats: dict) -> list[str]:
             "Downloads that finished are kept."]))
     return [
         f"warning: {name(s)} was not downloaded ({s['detail']}); "
-        + ("parcels score half points on it and are flagged" if s["name"] in absent
+        + ("parcels score half points on it, so the grades are provisional. Run again to fill it in" if s["name"] in absent
            else "using the copy already on this computer")
         for s in failed if s["name"] in cfg["raw"]]
 
@@ -284,8 +296,9 @@ def _arcgis_pages(sess, url, base: dict, offset: int, stop_at: float | None, chu
             if err.get("code", 0) >= 500 and precision and not rounded:
                 rounded = True
                 continue
-            raise RuntimeError(f"ArcGIS query failed ({err.get('code')}): {err.get('message')} "
-                               f"{err.get('details') or ''} [{url}]")
+            failure = _ServerError if err.get("code", 0) >= 500 else RuntimeError
+            raise failure(f"ArcGIS query failed ({err.get('code')}): {err.get('message')} "
+                          f"{err.get('details') or ''} [{url}]")
         page = gj.get("features", [])
         feats.extend(page)
         offset += len(page)
@@ -346,35 +359,115 @@ def arcgis_fetch(
     return gdf[keep]
 
 
-def _each_tile(bbox_wgs, tile_deg: float, get, workers: int, keep_dir: Path | None) -> list[gpd.GeoDataFrame]:
+def _kept(keep_dir: Path | None, name: str, get) -> gpd.GeoDataFrame:
+    """`get()`, saved in `keep_dir` so that a run started again doesn't ask for it twice."""
+    saved = keep_dir / f"{name}.parquet" if keep_dir else None
+    if saved is not None and saved.exists():
+        return gpd.read_parquet(saved)
+    g = get()
+    if saved is not None:
+        keep_dir.mkdir(parents=True, exist_ok=True)
+        io.write_geoparquet(g, saved)
+    return g
+
+
+def _pause(seconds: float) -> None:
+    """Sleep, but end early when the fetch is stopped."""
+    _stop.wait(seconds)
+    _check_stop()
+
+
+def _each_tile(bbox_wgs, tile_deg: float, get, workers: int, keep_dir: Path | None,
+               stall_s: float = 0, wait_s: float = 0) -> list[gpd.GeoDataFrame]:
     """`get(tile)` for every tile, `workers` at a time, returned in tile order without the
     empty ones. Each finished tile is saved in `keep_dir`, so a run that stops partway
-    only asks for the tiles it still lacks."""
-    def one(tb):
-        _check_stop()
-        saved = keep_dir / ("_".join(f"{v:.6f}" for v in tb) + ".parquet") if keep_dir else None
-        if saved is not None and saved.exists():
-            return gpd.read_parquet(saved)
-        g = get(tb)
-        if saved is not None:
-            keep_dir.mkdir(parents=True, exist_ok=True)
-            io.write_geoparquet(g, saved)
-        return g
+    only asks for the tiles it still lacks.
 
-    with ThreadPoolExecutor(workers) as pool:
-        return [g for g in pool.map(one, tiles(bbox_wgs, tile_deg)) if len(g)]
+    A tile that fails doesn't cancel the others. When they are done, the failed ones are
+    asked for again after a wait that doubles each time, until `stall_s` seconds pass
+    without a single tile finishing (D65). A failure that waiting can't fix is raised at once."""
+    todo = tiles(bbox_wgs, tile_deg)
+    got: dict[tuple, gpd.GeoDataFrame] = {}
+    progress = time.monotonic()
+    hopeless = threading.Event()
+
+    def stalled() -> bool:
+        return time.monotonic() - progress > stall_s
+
+    def one(tb):
+        nonlocal progress
+        _check_stop()
+        if hopeless.is_set() or (failed_before and stalled()):
+            return None
+        try:
+            got[tb] = _kept(keep_dir, "_".join(f"{v:.6f}" for v in tb), lambda: get(tb))
+            progress = time.monotonic()
+        except Exception as e:  # noqa: BLE001 - raised below, once the other tiles are done
+            if not _may_pass(e):
+                hopeless.set()
+            failed_before.append(e)
+            return e
+        return None
+
+    failed_before: list[Exception] = []
+    while True:
+        with ThreadPoolExecutor(workers) as pool:
+            errors = [e for e in pool.map(one, [t for t in todo if t not in got]) if e is not None]
+        if len(got) == len(todo):
+            return [got[t] for t in todo if len(got[t])]
+        lasting = [e for e in errors if not _may_pass(e)]
+        if lasting or time.monotonic() + wait_s - progress > stall_s:
+            raise (lasting or errors or failed_before)[-1]
+        _pause(wait_s)
+        wait_s *= 2
+
+
+def _arcgis_ids(sess, url, bbox_wgs, where: str, timeout, retries: int, retry_wait: float) -> list[int]:
+    """Sorted ids of the features in bbox_wgs that match `where`."""
+    params = {"geometry": ",".join(str(v) for v in bbox_wgs), "geometryType": "esriGeometryEnvelope",
+              "inSR": "4326", "spatialRel": "esriSpatialRelIntersects", "where": where,
+              "returnIdsOnly": "true", "f": "json"}
+    for attempt in range(retries + 1):
+        r = _get_retry(sess, url, params, timeout, retries, retry_wait)
+        if r.status_code != 500 or attempt == retries:
+            break
+        _pause(retry_wait)
+    r.raise_for_status()
+    body = r.json()
+    if "objectIds" not in body:  # an error, which must not read as "none"
+        raise RuntimeError(f"ArcGIS layer did not return a list of ids: {body.get('error') or body} [{url}]")
+    return sorted(body["objectIds"] or [])
 
 
 def arcgis_fetch_tiled(
     sess, url, bbox_wgs, out_fields, chunk, timeout, tile_deg, id_field,
     retries: int = 0, retry_wait: float = 0, workers: int = 1, keep_dir: Path | None = None,
+    stall_s: float = 0, big: dict | None = None, precision: int | None = None,
 ) -> gpd.GeoDataFrame:
     """arcgis_fetch per tile, concatenated and deduped on id_field (a feature on a
-    tile boundary comes back from both adjoining tiles)."""
+    tile boundary comes back from both adjoining tiles).
+
+    `big` ({field, over}) names the shapes too large to send with every tile they touch.
+    The tiles leave them out, and each is fetched once by itself (D65)."""
+    where, big_ids = None, []
+    if big:
+        over = f"{big['field']} > {big['over']}"
+        where = f"{big['field']} <= {big['over']} OR {big['field']} IS NULL"
+        big_ids = _arcgis_ids(sess, url, bbox_wgs, over, timeout, retries, retry_wait)
     parts = _each_tile(
         bbox_wgs, tile_deg,
-        lambda tb: arcgis_fetch(sess, url, tb, out_fields, chunk, timeout, retries, retry_wait),
-        workers, keep_dir)
+        lambda tb: arcgis_fetch(sess, url, tb, out_fields, chunk, timeout, retries, retry_wait, where),
+        workers, keep_dir, stall_s, retry_wait)
+    for i in big_ids:
+        # the whole area as one tile, for the same saving and retries
+        shape = _each_tile(
+            bbox_wgs, math.inf,
+            lambda tb, i=i: arcgis_fetch(sess, url, tb, out_fields, 1, timeout, retries, retry_wait,
+                                         f"{id_field} = {i}", precision=precision),
+            1, keep_dir / f"big_{i}" if keep_dir else None, stall_s, retry_wait)
+        if not shape:
+            raise RuntimeError(f"incomplete download: shape {i} is missing [{url}]")
+        parts += shape
     if not parts:
         return gpd.GeoDataFrame({f: [] for f in out_fields}, geometry=[], crs="EPSG:4326")
     gdf = pd.concat(parts, ignore_index=True)
@@ -625,7 +718,8 @@ def _fetch_soils(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, 
         return gpd.GeoDataFrame(df[["POLYKEY", "MUKEY"]], geometry=from_wkt(df["wkt"]), crs="EPSG:4326")
 
     keep_dir = _tile_dir(out_dir)
-    frames = _each_tile(bbox_wgs, fc["tile_deg"], map_units, cfg["fetch"].get("workers", 1), keep_dir)
+    frames = _each_tile(bbox_wgs, fc["tile_deg"], map_units, cfg["fetch"].get("workers", 1), keep_dir,
+                        cfg["fetch"].get("tile_stall_s", 0), wait)
     if frames:
         mupoly = pd.concat(frames, ignore_index=True).drop_duplicates("POLYKEY").sort_values("POLYKEY")
         mupoly = gpd.GeoDataFrame(mupoly, geometry="geometry", crs="EPSG:4326").reset_index(drop=True)
@@ -676,12 +770,15 @@ def _fetch_arcgis(sess, cfg, root, fips, source_key, bbox_wgs, timeout) -> tuple
     retries = cfg["fetch"].get("retries", 0)
     wait = cfg["fetch"].get("retry_wait_s", 0)
     workers = cfg["fetch"].get("workers", 1)
+    if "timeout_s" in fc and isinstance(timeout, tuple):  # this site's own limit on a silent reply
+        timeout = (timeout[0], fc["timeout_s"])
     out_dir = io.resolve_path(root, cfg["raw"][source_key]["dir"])
     keep_dir = _tile_dir(out_dir)
     if fc.get("tile_deg"):
         gdf = arcgis_fetch_tiled(
             sess, fc["query_url"], bbox_wgs, fc["out_fields"], chunk, timeout,
             fc["tile_deg"], fc["id_field"], retries, wait, workers, keep_dir,
+            cfg["fetch"].get("tile_stall_s", 0), fc.get("big_shapes"), cfg["fetch"].get("arcgis_round_decimals"),
         )
     else:
         gdf = arcgis_fetch(sess, fc["query_url"], bbox_wgs, fc["out_fields"], chunk, timeout, retries, wait,

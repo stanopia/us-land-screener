@@ -9,7 +9,7 @@ import geopandas as gpd
 import pandas as pd
 from shapely.geometry import box
 
-from parcels import export_map
+from parcels import export_map, summary
 
 
 def _mini_scored() -> gpd.GeoDataFrame:
@@ -55,3 +55,18 @@ def test_build_map_top50_outline_layer(scoring_cfg):
     html = m.get_root().render()
     assert "Top 50 (outlined)" in html
     assert html.count("bindPopup") == 2  # parcels-by-grade + top-50 both clickable
+
+
+def test_a_missing_land_layer_is_called_provisional(scoring_cfg):
+    ok, gone = {"status": "ok", "n_missing": 3}, {"status": "missing: no files", "n_missing": 9}
+    assert summary.provisional_note(scoring_cfg, {}) is None
+    assert summary.provisional_note(scoring_cfg, {"env": {"wetlands": ok, "soils": ok}}) is None
+    note = summary.provisional_note(scoring_cfg, {"env": {"wetlands": gone, "soils": ok, "canopy": gone}})
+    assert "Provisional" in note and "Wetlands and Tree cover" in note and "Run this county again" in note
+    html = export_map.build_map(_mini_scored(), None, None, None, scoring_cfg, note).get_root().render()
+    assert note in html
+    assert "Provisional" not in export_map.build_map(_mini_scored(), None, None, None, scoring_cfg).get_root().render()
+    s = {"county": "X", "tax_year": 1, "funnel": [], "grades": dict.fromkeys("ABC", 0), "scored": 0,
+         "value_suspect": 0, "acs_growth_window": None}
+    assert "PROVISIONAL" in summary.format_summary({**s, "provisional": True})
+    assert "PROVISIONAL" not in summary.format_summary({**s, "provisional": False})

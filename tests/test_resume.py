@@ -144,6 +144,96 @@ def test_finished_tiles_survive_a_failure(tmp_path):
     assert [g.geometry.iloc[0].bounds for g in got] == [box(*t).bounds for t in fetch.tiles(BBOX, 0.1)]
 
 
+def _tile(tb):
+    return gpd.GeoDataFrame({"K": ["7"]}, geometry=[box(*tb)], crs=4326)
+
+
+def test_a_failed_tile_is_asked_for_again_and_the_others_carry_on(monkeypatch):
+    waits, asked = [], []
+    monkeypatch.setattr(fetch, "_pause", waits.append)
+
+    def get(tb):
+        asked.append(tb)
+        if tb == first and asked.count(first) < 3:
+            raise requests.ConnectionError("dropped")
+        return _tile(tb)
+
+    first = fetch.tiles(BBOX, 0.1)[0]
+    got = fetch._each_tile(BBOX, 0.1, get, 1, None, stall_s=60, wait_s=5)
+    assert len(got) == 6 and len(asked) == 8  # only the failed tile is repeated
+    assert waits == [5, 10]
+
+
+def test_tiles_give_up_when_nothing_finishes(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(fetch.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(fetch, "_pause", lambda s: clock.__setitem__(0, clock[0] + s))
+
+    def get(tb):
+        clock[0] += 20
+        raise requests.ConnectionError("down")
+
+    with pytest.raises(requests.ConnectionError):
+        fetch._each_tile(BBOX, 0.1, get, 1, None, stall_s=60, wait_s=5)
+    assert clock[0] <= 80  # not 20 s for every tile, over and over
+
+
+def test_a_failure_that_waiting_cannot_fix_is_raised_at_once(monkeypatch):
+    monkeypatch.setattr(fetch, "_pause", lambda s: pytest.fail("waited"))
+    asked = []
+
+    def get(tb):
+        asked.append(tb)
+        raise RuntimeError("no such column")
+
+    with pytest.raises(RuntimeError, match="no such column"):
+        fetch._each_tile(BBOX, 0.1, get, 1, None, stall_s=60)
+    assert len(asked) == 1
+
+
+class _GiantLayer:
+    """Ten small shapes and one (id 99) that the server can only send alone and rounded."""
+
+    def __init__(self, giant=True):
+        self.giant, self.asked = giant, []
+
+    def get(self, url, params=None, timeout=None):
+        where = params["where"]
+        self.asked.append(where)
+        if params.get("returnIdsOnly"):
+            assert where == "LEN > 300"
+            return _Resp({"objectIds": [99] if self.giant else None})
+        if where == "ID = 99":
+            if params["resultOffset"] == 0 and "geometryPrecision" not in params:
+                return _Resp({"error": {"code": 500, "message": "too large"}})
+            ids = [99]
+        else:
+            assert where == "LEN <= 300 OR LEN IS NULL"
+            ids = range(10)
+        ids = ids[params["resultOffset"]:][:params["resultRecordCount"]]
+        return _Resp({"features": [{"type": "Feature", "properties": {"ID": i},
+                                    "geometry": {"type": "Point", "coordinates": [i, i]}} for i in ids]})
+
+
+@pytest.mark.parametrize("giant", [True, False])
+def test_giant_shapes_are_fetched_once_by_themselves(tmp_path, giant):
+    layer = _GiantLayer(giant)
+    got = fetch.arcgis_fetch_tiled(layer, "http://x", BBOX, ["ID"], 8, 5, 0.1, "ID", keep_dir=tmp_path / "t",
+                                   big={"field": "LEN", "over": 300}, precision=6)
+    assert list(got["ID"]) == [*range(10), *([99] if giant else [])]
+    assert layer.asked.count("ID = 99") == (3 if giant else 0)  # in full, rounded, "any more?"; not per tile
+
+
+def test_an_error_is_not_read_as_no_giant_shapes():
+    class Broken:
+        def get(self, *a, **k):
+            return _Resp({"error": {"code": 400, "message": "no such field"}})
+
+    with pytest.raises(RuntimeError, match="no such field"):
+        fetch.arcgis_fetch_tiled(Broken(), "http://x", BBOX, ["ID"], 8, 5, 0.1, "ID",
+                                 big={"field": "LEN", "over": 300})
+
+
 @pytest.fixture
 def run(tmp_path, monkeypatch):
     """run_fetch with two made-up sources whose downloads the test controls."""

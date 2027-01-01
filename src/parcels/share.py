@@ -20,7 +20,7 @@ map.html        every scored parcel, by grade (open it in a browser, online)
 top50.csv       the {n} best-ranked parcels
 parcel_01.pdf   one page on the best parcel with a usable value
 
-{limits}
+{provisional}{limits}
 
 offer_low and offer_high in the table are 30% and 40% of the tax appraisal. They are arithmetic,
 not a suggested price.
@@ -37,9 +37,11 @@ def run_share(cfg: dict, root: Path) -> Path:
     out = io.resolve_path(root, cfg["output"]["dir"])
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"share_{cfg['project']['county_fips']}.zip"
+    provisional = summary.provisional_note(cfg, summary.read_enrich_meta(cfg, root))
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
-        text = README.format(county=cfg["project"]["county_name"], n=len(table), limits=summary.LIMITS)
+        text = README.format(county=cfg["project"]["county_name"], n=len(table), limits=summary.LIMITS,
+                             provisional=f"{provisional}\n\n" if provisional else "")
         (d / "READ ME FIRST.txt").write_text(text, encoding="utf-8")
         table.to_csv(d / "top50.csv", index=False, lineterminator="\n")
         export_map.run_export_map(cfg, root, shared_to=d / "map.html")

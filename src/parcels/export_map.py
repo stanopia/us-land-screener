@@ -60,17 +60,19 @@ def _prep(gdf: gpd.GeoDataFrame, tol_m: float, wgs: int, ndigits: int = 5) -> gp
     return g
 
 
-def _legend_html(counts: dict) -> str:
+def _legend_html(counts: dict, provisional: str | None = None) -> str:
     rows = "".join(
         f'<div><span style="background:{GRADE_COLORS[k]};width:12px;height:12px;'
         f'display:inline-block;margin-right:6px;border:1px solid #555"></span>'
         f'{k} (&ge;{lbl}) — {counts.get(k, 0)}</div>'
         for k, lbl in (("A", 70), ("B", 50), ("C", 0))
     )
+    warn = (f'<div style="max-width:230px;margin-bottom:6px;color:#a01c1c"><b>{provisional}</b></div>'
+            if provisional else "")
     return (
         '<div style="position:fixed;bottom:24px;left:24px;z-index:9999;background:white;'
         'padding:10px 12px;border:1px solid #999;border-radius:4px;font:12px/1.5 sans-serif;'
-        'box-shadow:0 1px 4px rgba(0,0,0,.3)"><b>Grade</b>' + rows
+        'box-shadow:0 1px 4px rgba(0,0,0,.3)">' + warn + '<b>Grade</b>' + rows
         + f'<div style="max-width:230px;margin-top:6px;font-size:11px;line-height:1.35">{summary.LIMITS}</div></div>'
     )
 
@@ -81,6 +83,7 @@ def build_map(
     places: gpd.GeoDataFrame | None,
     roads: gpd.GeoDataFrame | None,
     cfg: dict,
+    provisional: str | None = None,
 ) -> folium.Map:
     wgs = cfg["crs"]["wgs84"]
     tol = cfg["map"]["simplify_tolerance_m"]
@@ -160,7 +163,7 @@ def build_map(
 
     folium.LayerControl(collapsed=False).add_to(m)
     counts = scored["grade"].value_counts().to_dict()
-    m.get_root().html.add_child(folium.Element(_legend_html(counts)))
+    m.get_root().html.add_child(folium.Element(_legend_html(counts, provisional)))
     return m
 
 
@@ -184,7 +187,8 @@ def run_export_map(cfg: dict, root: Path, *, shared_to: Path | None = None) -> t
 
     roads = roads_mod.major_subset(roads_mod.load_roads(cfg, root, working), roads_mod.spec(cfg))
 
-    m = build_map(scored, flood, places, roads, cfg)
+    m = build_map(scored, flood, places, roads, cfg,
+                  summary.provisional_note(cfg, summary.read_enrich_meta(cfg, root)))
     path = shared_to or io.resolve_path(root, cfg["output"]["map"])
     path.parent.mkdir(parents=True, exist_ok=True)
     m.save(str(path))

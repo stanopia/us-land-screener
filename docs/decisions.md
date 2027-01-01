@@ -263,3 +263,11 @@ CSV still has every column.
   out, so its scores use the other nine factors, and its grade cutoffs are set to match the
   tool's totals for each grade. A true live scan of a whole county is not
   practical in a browser: the downloads are 0.4 to 1.4 GB.
+- **D65. Giant wetland shapes are downloaded once, and a missing layer makes results provisional.**
+  In Iowa County, WI, one river system is a single shape with a 7,400-mile outline (about 33 MB). The
+  wetlands site sent it again with every map tile it touches, and ran out of time. Shapes more
+  than 300 km around are now left out of the tiles and fetched one by one. A failed tile no longer
+  cancels the rest: it is asked for again until nothing has finished for 3 minutes. If a land
+  layer is still missing, D24's half points stay, but the run summary, dashboard, map, PDF and
+  shared copy call the results provisional and say to run the county again. Scores made with
+  all the data don't change.

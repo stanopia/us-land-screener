@@ -346,14 +346,15 @@ def _page_grid(fig):
     )
 
 
-def render_pdf(parcel, row, roads, flood, places, content, notes, cfg, path: Path) -> None:
+def render_pdf(parcel, row, roads, flood, places, content, notes, cfg, path: Path,
+               provisional: bool = False) -> None:
     # Matplotlib's own defaults, not the machine's matplotlibrc: a wider local font
     # wraps the footer past the bottom of its box.
     with plt.style.context("default"):
-        _render_page(parcel, row, roads, flood, places, content, notes, cfg, path)
+        _render_page(parcel, row, roads, flood, places, content, notes, cfg, path, provisional)
 
 
-def _render_page(parcel, row, roads, flood, places, content, notes, cfg, path: Path) -> None:
+def _render_page(parcel, row, roads, flood, places, content, notes, cfg, path: Path, provisional) -> None:
     fig = plt.figure(figsize=(8.5, 11))
     gs = _page_grid(fig)
     color = GRADE_FILL.get(content["grade"], "#888888")
@@ -368,6 +369,10 @@ def _render_page(parcel, row, roads, flood, places, content, notes, cfg, path: P
                                   transform=fig.transFigure, facecolor=color, edgecolor="none"))
     fig.text(0.9005, 0.9355, content["grade"], fontsize=20, fontweight="bold",
              color=GRADE_TEXT.get(content["grade"], "white"), ha="center", va="center")
+
+    if provisional:
+        fig.text(0.07, 0.902, "PROVISIONAL: some land data is missing, so this score may change. See the small print.",
+                 fontsize=9, fontweight="bold", color="#a01c1c", va="center")
 
     _draw_locator(fig.add_subplot(gs[0, 0]), parcel, roads, flood, places,
                   color)
@@ -401,7 +406,7 @@ def run_export_pdf(cfg: dict, root: Path, *, shared_to: Path | None = None) -> t
         places = places[places["LSAD"] != pc["cdp_lsad"]]
     roads = roads_mod.major_subset(roads_mod.load_roads(cfg, root, working), roads_mod.spec(cfg))
 
-    notes = summary.build_summary(cfg, root)["notes"]
+    s = summary.build_summary(cfg, root)
     path = shared_to or io.resolve_path(root, cfg["output"]["pdf"])
-    render_pdf(parcel, row, roads, flood, places, content, notes, cfg, path)
+    render_pdf(parcel, row, roads, flood, places, content, s["notes"], cfg, path, s["provisional"])
     return path, content
