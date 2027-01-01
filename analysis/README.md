@@ -12,6 +12,13 @@ into the database or workbook.
 scores against 265 real land sales in two North Carolina counties. The full
 score had no link with price in either one.
 
+## Download the sample workbook
+
+**[Download land_sample.xlsx](https://github.com/stanopia/us-land-screener/raw/main/analysis/sample/land_sample.xlsx)**
+(0.5 MB). It has eight pivot tables, two charts, the data behind them and a glossary.
+Every parcel in it is made up, so use it to see how the analysis works, not for its numbers.
+The real results are in [FINDINGS.md](FINDINGS.md).
+
 ## Build the files
 
 From the repository folder:
@@ -63,3 +70,15 @@ Use a Python that has LibreOffice's `uno` module. The pivots cover
 grades by city (share and count), score by size, factor strength by grade, data
 warnings and the screening funnel. If the county checks are loaded, there are two
 more, for land use and last deed.
+
+`sample/land_sample.xlsx` is this step's output for the two made-up counties. Rebuild it
+after changing the score or the workbook, and never put real parcels in it.
+
+## Redraw the findings charts
+
+```bash
+uv run python analysis/findings_charts.py
+```
+
+It reads the county totals in `images/kaufman_totals.json`. Add `--db` to recount them from
+a database of one real county.

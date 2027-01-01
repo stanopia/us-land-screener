@@ -1,6 +1,7 @@
 """analysis/: the database and workbook load cleanly and can never hold owner details."""
 
 import json
+import re
 import sqlite3
 import sys
 import zipfile
@@ -124,3 +125,44 @@ def test_query_returns_rows(tmp_path, sql):
     con = sqlite3.connect(_build(_write(tmp_path, 500)))  # enough parcels per city for query 7
     assert con.execute(sql.read_text()).fetchall()
     con.close()
+
+
+def test_committed_workbook_is_made_up_data_only():
+    """The workbook people download must never be built from a real county."""
+    with zipfile.ZipFile(ANALYSIS / "sample" / "land_sample.xlsx") as z:
+        parts = {n: z.read(n).decode("utf-8") for n in z.namelist() if n.endswith(".xml")}
+    shared = re.findall(r"<t(?: [^>]*)?>([^<]*)</t>", parts["xl/sharedStrings.xml"])
+    warning = "MADE-UP SAMPLE DATA. For practice only. Do not quote these numbers."
+    assert warning in shared
+    assert set(build_db.PARCEL_COLUMNS) & set(shared)  # the headers were read
+    assert not set(PII) & set(shared)
+    # every parcel ID, in the sheets and in the copies that the pivots keep
+    sheet = re.search(r'<sheet name="Parcels" sheetId="(\d+)"', parts["xl/workbook.xml"])[1]
+    body = parts[f"xl/worksheets/sheet{sheet}.xml"]
+    col = next(m[1] for m in re.finditer(r'<c r="([A-Z]+)1"[^>]*><v>(\d+)</v>', body) if shared[int(m[2])] == "prop_id")
+    cells = re.findall(rf'<c r="{col}\d+"([^>]*)><v>([^<]*)</v>', body)[1:]
+    ids = [shared[int(v)] if 't="s"' in attrs else v for attrs, v in cells]
+    assert len(ids) == 600 and all(i.startswith("SAMPLE-") for i in ids)
+    caches = [re.search(r'<cacheField name="prop_id".*?</cacheField>', t, re.S)
+              for n, t in parts.items() if "pivotCacheDefinition" in n]
+    cached = [v for c in caches if c for v in re.findall(r'<[sn] v="([^"]*)"', c[0])]
+    assert cached and all(v.startswith("SAMPLE-") for v in cached)
+    assert not any("Kaufman" in t for t in parts.values())
+
+
+def test_findings_quote_the_charted_totals():
+    totals = json.loads((ANALYSIS / "images" / "kaufman_totals.json").read_text(encoding="utf-8"))
+    text = " ".join((ANALYSIS / "FINDINGS.md").read_text(encoding="utf-8").split())
+    share, kept = totals["pct_of_max_points_by_grade"], totals["still_in_top_20_without"]
+    growth, city = share["Population growth"], share["Close to a city"]
+    assert f"A parcels average {growth['A']:.0f}% of the growth points and {city['A']:.0f}% of the city" in text
+    assert f"C parcels average {growth['C']:.0f}% and {city['C']:.0f}%" in text
+    assert kept["Population growth"] == kept["Appraised below its peers"] == min(kept.values()) == 4
+    assert f"{totals['parcels']:,} scored parcels" in text
+
+
+def test_findings_charts_refuse_made_up_data(out):
+    import findings_charts
+
+    with pytest.raises(SystemExit, match="real county"):
+        findings_charts.count(_build(out))
