@@ -84,6 +84,8 @@ and run a real county from start to finish. This needs no code changes.
 - If the state has one statewide ArcGIS layer, copy the Wisconsin, Montana or North
   Carolina entry under `fetch:` (`kind: arcgis_state`). Its `normalize` steps clean the
   columns, and `need_values` stops the run when a county publishes no usable values.
+- If the layer is keyed by town, list each county's towns in `src/parcels/town_counties.json`
+  and use `{towns}` in `where`, as Vermont does.
 - A source that works another way needs a new function in `src/parcels/fetch.py`.
 - Put state-only settings in the source's `overrides`, so other states don't change.
 - If the state restricts mailings from its owner data, set `outreach_blocked`.

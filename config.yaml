@@ -189,6 +189,24 @@ field_map:
     legal_acres: gisacres
     date_acq: null
     tax_year: DATA_YEAR         # no tax year is published: the year the state last refreshed the county
+  vermont:                      # Vermont standardized parcels + grand list (D53)
+    prop_id: SPAN               # the state's parcel number
+    geo_id: PARCID
+    owner_name: OWNER1
+    mail_city: CITYGL
+    mail_state: STGL
+    mail_addr: ADDRGL1
+    mail_line1: ADDRGL2
+    mail_line2: ADDRGL1
+    mail_zip: ZIPGL
+    situs: E911ADDR
+    stat_land_use: CAT          # grand list category, e.g. M, W (woodland), F (farm), R1, R2
+    mkt_value: REAL_FLV         # full listed value, before any Current Use reduction
+    land_value: LAND_LV
+    imp_value: IMP_VALUE        # IMPRV_LV, blank where a town doesn't split land from buildings
+    legal_acres: ACRESGL
+    date_acq: null
+    tax_year: GLYEAR
   file:                         # bring-your-own template: fill from `profile`, then run
     prop_id: null               # REQUIRED — map your parcel id column
     geo_id: null
@@ -358,6 +376,28 @@ fetch:
       # On 2026-12-31 about a dozen counties (e.g. Union, Hoke, Sampson) had no usable values here
       need_values: [parval, improvval]
       year_of: {DATA_YEAR: transfdate}
+  parcels_vt:                   # Vermont statewide standardized parcels, VCGI (D53)
+    # Fields: maps.vcgi.vermont.gov/gisdata/metadata/CadastralParcels_VTPARCELS.htm
+    kind: arcgis_state
+    query_url: "https://services1.arcgis.com/BkFxaEFNwHqX3tAw/ArcGIS/rest/services/FS_VCGI_OPENDATA_Cadastral_VTPARCELS_poly_standardized_parcels_SP_v1/FeatureServer/0/query"
+    where: "TOWN IN ({towns})"  # src/parcels/town_counties.json lists each county's towns
+    id_field: OBJECTID
+    page_size: 2000
+    out_fields: [SPAN, PARCID, PROPTYPE, TOWN, GLYEAR, OWNER1, ADDRGL1, ADDRGL2, CITYGL, STGL, ZIPGL,
+                 E911ADDR, CAT, ACRESGL, REAL_FLV, LAND_LV, IMPRV_LV]
+    out_name: vt_parcels
+    vintage: 2025               # grand list year
+    normalize:
+      drop_ids:
+        - {column: PROPTYPE, values: [ROW_ROAD, ROW_RAIL, ROW_TRAIL, WATER]}
+        - {column: SPAN, values: []}   # shapes with no parcel number have no tax record either
+      numeric: [ACRESGL, REAL_FLV, LAND_LV, IMPRV_LV, GLYEAR]
+      # A town that doesn't split land from buildings reports 0 for both. Those zeros would
+      # make every house there look vacant, so the building value is unknown, not zero.
+      sum: {SPLIT: {of: [LAND_LV, IMPRV_LV]}}
+      blank_where: {IMP_VALUE: {from: IMPRV_LV, column: SPLIT, regex: '^0(?:\.0)?$'}}
+      blank_groups: {by: TOWN, column: IMP_VALUE, what: separate building values, mostly: 0.5}
+      need_values: [REAL_FLV, IMP_VALUE]
   nfhl:                         # FEMA NFHL flood hazard zones (layer 28)
     query_url: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query"
     out_fields: [SFHA_TF]
@@ -466,7 +506,8 @@ roads:
 # A commercial auto-fetch adapter (Regrid/ATTOM) could be added here later.
 parcels:
   source: auto                  # auto | stratmap | file
-  state_sources: {"48": stratmap, "55": wisconsin, "30": montana, "37": north_carolina}
+  state_sources: {"48": stratmap, "55": wisconsin, "30": montana, "37": north_carolina,
+                  "50": vermont}
   default_source: file          # outside TX: bring your own parcel file
   # the standard fields every field_map.<source> must list (order = the read contract).
   fields: [prop_id, geo_id, owner_name, mail_city, mail_state, mail_addr, mail_line1,
@@ -536,6 +577,22 @@ parcels:
           flag_glossary:
             no_acq_date: "On every parcel: they are not read from the North Carolina data, so no parcel earns points for long ownership."
             imp_zero_fallback: "On every parcel: North Carolina land-use codes differ by county, so a parcel counts as vacant when the tax roll shows no building value. The roll can miss recent construction, so check a recent aerial photo."
+    vermont:
+      label: Vermont standardized parcels
+      fetch: parcels_vt
+      field_map: vermont
+      vintage_label: Vermont statewide parcels
+      note: "Vermont values are each town's own, set at its last reappraisal, so they can sit well below today's prices and aren't comparable between towns. Farm and forest land is shown at full listed value, before any Current Use tax reduction."
+      acq_note: "Purchase dates: the Vermont parcel data has none, so no parcel earns points for long ownership."
+      overrides:
+        filters: {use_codes: [M, W, F]}   # miscellaneous (mostly open land), woodland, farm
+        staleness:
+          sources:
+            parcels: {vintage_key: fetch.parcels_vt.vintage, url_key: null, max_vintage_age_months: 30}
+        ui:
+          flag_glossary:
+            no_acq_date: "On every parcel: the Vermont parcel data has none, so no parcel earns points for long ownership."
+            value_suspect: "Listed value is missing or below the configured floor, which was set for Texas. Much rural land in Vermont is listed below it, so this is common here. The parcel stays in the ranking."
     file:
       label: user-supplied parcel file (bring your own)
       fetch: null               # never downloaded: drop a file into raw.parcels.dir

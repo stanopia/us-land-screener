@@ -7,8 +7,8 @@ are the way they are is in the [decision log](docs/decisions.md) (D1 to D49).
 
 A raw-land screener for U.S. counties. It filters a county's parcels to vacant and farm
 tracts, removes the ones with obvious problems, scores the rest on ten factors, and
-writes a map, a top-50 CSV, a one-page PDF and a run summary. Texas, Wisconsin, Montana
-and North Carolina download automatically (D16, D41). Elsewhere the user supplies a
+writes a map, a top-50 CSV, a one-page PDF and a run summary. Texas, Wisconsin, Montana,
+North Carolina and Vermont download automatically (D16, D41, D53). Elsewhere the user supplies a
 parcel file (D38).
 
 Pipeline: `fetch -> filter -> enrich -> score -> export`, all run by `parcels run`. Each

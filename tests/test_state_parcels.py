@@ -246,6 +246,6 @@ def test_montana_mailing_list_is_blocked(tmp_path, scoring_cfg):
 
 def test_dashboard_lists_every_county_in_the_new_states(tmp_path, scoring_cfg):
     names = {o.fips: o.name for o in ui_model.list_counties(scoring_cfg, tmp_path)}
-    assert len(names) == 254 + 72 + 56 + 100
+    assert len(names) == 254 + 72 + 56 + 100 + 14
     assert names["55049"] == "Iowa County, WI" and names["48257"] == "Kaufman County, TX"
     assert {f[:2] for f in names} == set(scoring_cfg["parcels"]["state_sources"])

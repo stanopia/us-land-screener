@@ -210,3 +210,13 @@ CSV still has every column.
   elevation or soil download looked finished, and the next run scored with the gap. When a
   missing source arrives later, every step is worked out again, so scores never keep the
   half points they had without it.
+
+
+## More automatic states (January 1, 2027)
+
+- **D53. Vermont parcels download automatically, by town.** The state lists parcels by town, so
+  a committed table says which towns make up each county. The value used is the town's full
+  listed value. Some towns report zero for both land and buildings. That means "not split",
+  so the building value is treated as unknown, not as zero, and those parcels aren't screened.
+  Reading the zeros as real would have let houses through as vacant land. The value floor is
+  unchanged, and 387 of Windham County's 800 parcels fall below it.

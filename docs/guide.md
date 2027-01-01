@@ -69,7 +69,7 @@ uv run parcels ui             # launch the local dashboard (Streamlit)
 ## Dashboard (no terminal needed)
 
 `parcels ui` opens a local **Streamlit** dashboard in your browser: pick a
-county from the dropdown (every county in Texas, Wisconsin, Montana and North Carolina), click **Run screener** (it fetches the data
+county from the dropdown (every county in the [states that download automatically](state-coverage.md)), click **Run screener** (it fetches the data
 first if that county isn't downloaded yet, then runs the pipeline with per-stage
 progress), and read the results: how the list was narrowed, grade counts, the interactive map,
 and a top-50 table you can sort and filter, whose **Parcel ID links to the
@@ -143,13 +143,13 @@ Only `fetch.py` and `acs.py` use the network. Census population data is cached u
 `data/interim/<fips>/acs_<vintage>.json`; once everything is cached, `run` is fully offline. A full
 `run` from cached raw data finishes in well under a minute.
 
-## Screen a county in Wisconsin, Montana or North Carolina
+## Screen a county in another automatic state
 
 ```bash
 uv run parcels run --county 37101      # Johnston County, NC
 ```
 
-These work like Texas: parcels come from each state's own statewide map (D41), and roads
+These work like Texas: parcels come from each state's own statewide data (D41), and roads
 come from Census TIGER/Line. One real county per state has been run from start to finish.
 
 | State | County run | Scored | No usable value |
@@ -157,6 +157,7 @@ come from Census TIGER/Line. One real county per state has been run from start t
 | Wisconsin | Iowa (55049) | 4,576 | 4,477 |
 | Montana | Gallatin (30031) | 2,130 | 1,832 |
 | North Carolina | Johnston (37101) | 2,748 | 76 |
+| Vermont | Windham (50025) | 800 | 387 |
 
 Parcels with no usable value stay in the ranking. They carry `value_suspect` and
 `no_comps`, score half points on value, and show no offer.
@@ -174,6 +175,10 @@ Parcels with no usable value stay in the ranking. They carry `value_suspect` and
 - **13 North Carolina counties stop with a message**, because they published no usable
   values on December 31, 2026: Alleghany, Camden, Chowan, Craven, Halifax, Hoke, Martin,
   Northampton, Perquimans, Sampson, Swain, Union and Yancey.
+- **Vermont** values are each town's own, set at its last reappraisal, so don't compare them
+  between towns. Many sit below the tool's floor of $3,000 an acre, which was set for Texas,
+  and count as no usable value. Some towns don't list building values separately. The tool can't tell which parcels
+  there are vacant, so it leaves them out and the run summary names the towns.
 
 ## Screen a county in any other state (bring your own parcels)
 
@@ -191,8 +196,8 @@ parcels profile --county <fips>            # dumps the raw schema + name-match h
 parcels run --county <fips>     # data/ + out/ land in the workspace
 ```
 
-`parcels.source` is `auto` (TX, WI, MT and NC → the state's data, elsewhere → your file).
-To use your own file in one of those four states, set it to `file`. `field_map.file`
+`parcels.source` is `auto` (the state's data where it downloads automatically, elsewhere → your file).
+To use your own file in an automatic state, set it to `file`. `field_map.file`
 values are a source column, `null` (blank in outputs), or `{value: X}` (a constant).
 Required: `prop_id, owner_name, mkt_value, imp_value, tax_year`. Owner details in
 your file stay on your computer: git ignores `out/` and `data/`.

@@ -14,11 +14,16 @@ Pure: a frame in, a frame + audit out. No network, no files. Steps run in this o
   need_values     a numeric column with no value above 0 anywhere -> stop with an error
   year_of         the latest year in an ArcGIS date column -> one constant year column
   extract         a regex group from a text column -> a new column (no match = null)
+  sum             required columns added up (null if any is null)
+  blank_where     a copy of a column, null on rows whose other column matches a regex
+  blank_groups    names the towns where a column is empty on every parcel, or on most (audit only)
 """
 
 from __future__ import annotations
 
 import pandas as pd
+
+AUDIT_NAME = "audit.json"    # written beside the downloaded parcels; `summary` reads it
 
 
 def _clean_text(s: pd.Series) -> pd.Series:
@@ -31,18 +36,18 @@ def normalize(gdf, spec: dict | None):
     """Return (normalized copy, audit dict). An unknown step or column raises."""
     spec = spec or {}
     unknown = set(spec) - {"drop_ids", "numeric", "fill_difference", "need_values", "year_of",
-                           "join", "extract"}
+                           "join", "extract", "sum", "blank_where", "blank_groups"}
     if unknown:
         raise ValueError(f"unknown normalize steps: {sorted(unknown)}")
     out = gdf.copy()
     audit: dict = {"rows_in": int(len(out))}
 
-    d = spec.get("drop_ids")
-    if d:
+    drops = spec.get("drop_ids") or []
+    for d in [drops] if isinstance(drops, dict) else drops:
         ids = _clean_text(out[d["column"]])
         label = ids.str.upper().isin([str(v).upper() for v in d["values"]]).fillna(False)
         drop = (label | ids.isna()).astype(bool)
-        audit["dropped_non_parcels"] = int(drop.sum())
+        audit["dropped_non_parcels"] = audit.get("dropped_non_parcels", 0) + int(drop.sum())
         out = out.loc[~drop].reset_index(drop=True)
 
     unreadable = {}
@@ -61,6 +66,26 @@ def normalize(gdf, spec: dict | None):
         fill = out[col].isna() & diff.notna()
         out[col] = out[col].where(~fill, diff)
         audit.setdefault("filled_by_difference", {})[col] = int(fill.sum())
+
+    for col, f in (spec.get("sum") or {}).items():
+        total = out[f["of"]].sum(axis=1, min_count=len(f["of"]), skipna=False)
+        out[col] = total
+
+    for col, b in (spec.get("blank_where") or {}).items():
+        hit = out[b["column"]].fillna("").astype(str).str.contains(b["regex"], regex=True)
+        audit.setdefault("blanked", {})[col] = int((hit & out[b["from"]].notna()).sum())
+        out[col] = out[b["from"]].mask(hit)
+
+    bg = spec.get("blank_groups")
+    if bg:
+        blank = out[bg["column"]].isna().groupby(out[bg["by"]].fillna("")).mean()
+
+        def names(picked):
+            return sorted(str(k).title() if str(k).isupper() else str(k) for k in blank.index[picked] if k)
+
+        audit["groups_without_values"] = names(blank == 1)
+        audit["groups_mostly_without"] = names((blank >= bg["mostly"]) & (blank < 1))
+        audit["missing_there"] = bg["what"]
 
     # A county that reports 0 (or nothing) for every parcel hasn't published the column.
     # Reading those zeros as "no buildings" would let every house through as vacant land.

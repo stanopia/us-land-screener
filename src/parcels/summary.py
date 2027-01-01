@@ -12,6 +12,7 @@ from datetime import date
 from pathlib import Path
 
 from . import io, staleness
+from .parcel_normalize import AUDIT_NAME
 
 # What no output here can tell. Shown with every result: run summary, map, PDF wording, dashboard (D59).
 LIMITS = (
@@ -40,12 +41,23 @@ def flag_labels(cell, cfg: dict) -> list[str]:
     return [labels.get(f, f) for f in str(cell or "").split(";") if f]
 
 
+def parcel_audit(cfg: dict, root: Path) -> dict:
+    """What the parcel download changed or couldn't find (fetch writes it), or {}."""
+    d = (cfg.get("raw", {}).get("parcels") or {}).get("dir")
+    try:
+        return json.loads((io.resolve_path(root, d) / AUDIT_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     funnel = json.loads(io.resolve_path(root, cfg["interim"]["funnel"]).read_text(encoding="utf-8"))
     scored = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["scored"]))
     counts = scored["grade"].value_counts().to_dict()
     grades = {k: int(counts.get(k, 0)) for k in ("A", "B", "C")}
-    tax_year = int(scored["tax_year"].iloc[0]) if len(scored) else None
+    # one year everywhere but in town-by-town states, where the most common one is shown
+    years = scored["tax_year"].dropna().astype(int)
+    tax_year = int(years.mode().iloc[0]) if len(years) else None
 
     # Prefer the vintages enrich actually used (enrich_meta.json); fall back to
     # inferring from cached filenames only if that manifest is missing.
@@ -108,6 +120,16 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     ps = meta.get("parcels") or {}
     if ps.get("note"):
         notes.append(f"Parcels: {ps['note']}")
+
+    audit = parcel_audit(cfg, root)
+    if audit.get("groups_without_values"):
+        notes.append(f"Missing values: no {audit['missing_there']} for any parcel in "
+                     f"{', '.join(audit['groups_without_values'])}, so nothing there was screened.")
+    if audit.get("groups_mostly_without"):
+        notes.append(f"Missing values: no {audit['missing_there']} for most parcels in "
+                     f"{', '.join(audit['groups_mostly_without'])}, so those parcels weren't screened.")
+    if years.nunique() > 1:
+        notes.append(f"Tax years differ by town, from {years.min()} to {years.max()}.")
 
     rd = meta.get("roads") or {}
     if rd.get("note"):

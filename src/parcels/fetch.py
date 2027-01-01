@@ -31,6 +31,7 @@ import zipfile
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -49,6 +50,7 @@ from . import roads as roads_mod
 from .config import resolve_working_crs
 
 M_PER_MILE = 1609.344
+AUDIT_NAME = parcel_normalize.AUDIT_NAME
 
 
 class FetchError(Exception):
@@ -742,6 +744,20 @@ def _user_parcels(cfg, root, sp) -> tuple[int, str]:
     return n, f"user-supplied {ref.path.name} [{ref.layer}] {n} features crs={info.crs}"
 
 
+@lru_cache(maxsize=1)
+def town_counties() -> dict[str, list[str]]:
+    """{county fips: [town, ...]} for states that publish parcels by town (D53), spelled the
+    way each state's source spells them. Built from the Census 2020 town list."""
+    return json.loads(Path(__file__).with_name("town_counties.json").read_text(encoding="utf-8"))
+
+
+def _towns(fips: str) -> list[str]:
+    towns = town_counties().get(fips)
+    if not towns:
+        raise RuntimeError(f"no towns are listed for county {fips}")
+    return towns
+
+
 def _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force) -> tuple[int, str]:
     """One county out of a statewide ArcGIS parcel layer (D41): download, normalize per
     `fetch.<key>.normalize`, write a GeoPackage. The normalize audit is the detail text."""
@@ -749,16 +765,19 @@ def _fetch_state_parcels(sess, cfg, root, fips, fc, timeout, force) -> tuple[int
     out = out_dir / f"{fc['out_name']}_{fips}.gpkg"
     if out.exists() and not force:
         return pyogrio.read_info(out)["features"], f"already downloaded: {out.name}"
-    name = ""
+    name = towns = ""
     if "{county_name}" in fc["where"]:    # a layer keyed by plain county name
         name = _county_name(sess, cfg, fips, timeout).split(" County, ")[0].replace("'", "''")
-    where = fc["where"].format(county=fips[2:], fips=fips, county_name=name)
+    if "{towns}" in fc["where"]:          # a layer keyed by town (D53)
+        towns = ", ".join("'" + t.replace("'", "''") + "'" for t in _towns(fips))
+    where = fc["where"].format(county=fips[2:], fips=fips, county_name=name, towns=towns)
     gdf = arcgis_fetch_where(
         sess, fc["query_url"], where, fc["out_fields"], fc["id_field"], fc["page_size"], timeout,
         cfg["fetch"].get("retries", 0), cfg["fetch"].get("retry_wait_s", 0))
     gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty]
     gdf, audit = parcel_normalize.normalize(gdf, fc.get("normalize"))
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / AUDIT_NAME).write_text(json.dumps(audit, indent=2), encoding="utf-8")
     tmp = out_dir / f"_part_{out.stem}.tmp"
     tmp.unlink(missing_ok=True)
     pyogrio.write_dataframe(gdf, tmp, driver="GPKG", layer=out.stem)
