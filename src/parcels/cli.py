@@ -33,6 +33,7 @@ from parcels import (
     pipeline,
     roll_check,
     scoring,
+    shortlist,
     staleness,
     ui_model,
 )
@@ -322,6 +323,33 @@ def check_built_cmd(
     for line in built_check.format_report(table, meta, cfg):
         typer.echo(line)
     typer.echo(f"wrote {path} ({len(table)} rows) — no owner names or addresses; scores unchanged")
+
+
+@app.command("shortlist")
+def shortlist_cmd(county: CountyOpt = None) -> None:
+    """List the best-ranked parcels that the checks found no sign of building on.
+
+    Run check-built first (and check-roll where available). Writes out/<fips>/shortlist.csv
+    and set_aside.csv. Changes no score, rank or other output. Offline.
+    """
+    cfg, root, fips = _load(county)
+    if missing := [k for k in ("built_check", "county_rolls", "shortlist") if k not in cfg]:
+        typer.echo(f"this config.yaml has no {missing[0]} block; copy it from the current default config", err=True)
+        raise typer.Exit(code=2)
+    scored_path = io.resolve_path(root, cfg["interim"]["scored"])
+    if not scored_path.exists():
+        typer.echo(f"no scored data at {scored_path}; run `parcels run --county {fips}` first", err=True)
+        raise typer.Exit(code=2)
+    try:
+        path, aside_path, keep, aside, notes = shortlist.run_shortlist(cfg, root)
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(code=1)
+    for note in notes:
+        typer.echo(note)
+    typer.echo(f"wrote {path} ({len(keep)} leads, no owner names or addresses)")
+    typer.echo(f"wrote {aside_path} ({len(aside)} better-ranked parcels passed over, and why)")
+    typer.echo("Scores and ranks are unchanged. The checks can miss one small new home, so look at a photo first.")
 
 
 @app.command("freshness")

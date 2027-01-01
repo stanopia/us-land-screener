@@ -407,3 +407,12 @@ Encoded in `config.yaml`. Do not change these to make a check pass.
   (ground that never turned green). **Advisory only**: it writes `out/{fips}/built_check.csv`,
   adds a dashboard column, and never feeds scoring, flags, the funnel or the top 50. The
   satellite half switches itself off where most land never greens up. No new dependencies.
+- **D46** (drafted 2026-12-31) `parcels shortlist` lists the best-ranked parcels that
+  `check-built` (and `check-roll`, where available) did not question, and writes those it passed
+  over to `set_aside.csv` with the reason. About half the flags are false alarms, so flags still
+  never change a score. A list only has to be filled from the next good parcels, so a false alarm
+  costs little there. On Kaufman, by Claude's photo review, the first 50 leads hold 1 built-on
+  parcel instead of 15, and their average score is 78.9 instead of 80.0. Ranks 51 to 100, judged
+  without seeing the flags, gave 0 in 21 passed parcels against 11 in all 50. Land that no check
+  could see is set aside, never passed. A person's verdict in `data/reviews/` beats the checks.
+  Scores, ranks, grades and the top 50 are unchanged.

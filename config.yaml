@@ -748,6 +748,15 @@ built_check:
     water_buffer_m: 10
     min_typical_ndvi: 0.5                 # county median below this = too dry for the test
 
+# --- checked shortlist (`parcels shortlist`) — D46 ----------------------------
+# The best-ranked parcels that the checks above found no problem with. Walks down the
+# ranking and passes over questioned parcels. Changes no score, rank or other output.
+shortlist:
+  top_n: 50
+  out: out/{fips}/shortlist.csv
+  set_aside: out/{fips}/set_aside.csv     # better-ranked parcels passed over, and why
+  reviews: data/reviews/{fips}.csv        # your own verdicts: prop_id,verdict (open or built)
+
 # --- owner mailing list (`parcels outreach`) — Phase 4 (D30) ----------------
 # A mail-merge CSV for the top-N ranked owners, built ONLY from the public
 # appraisal roll already in the pipeline (no skip tracing, no third-party lookup).

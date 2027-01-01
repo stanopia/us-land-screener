@@ -246,6 +246,20 @@ def _show_results(cfg: dict, root: Path) -> None:
     else:
         st.warning("No map yet for this county — run the screener.")
 
+    if dash.shortlist is not None:  # only after `parcels shortlist` (D46)
+        st.subheader(f"Checked shortlist ({len(dash.shortlist)})")
+        st.caption("The best-ranked parcels where the checks found no sign of building. Ranks and scores are "
+                   "the original ones. The checks can miss one small new home, so look at a photo first.")
+        st.dataframe(
+            _style(ui_model.with_cad_links(
+                dash.shortlist, dash.fips, dash.county,
+                cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"], tax_year=dash.tax_year)),
+            hide_index=True, height=cfg["ui"]["table_height_px"], column_config=_column_config(),
+        )
+        short_p = io.resolve_path(root, cfg["shortlist"]["out"])
+        st.download_button("Download shortlist.csv", data=short_p.read_bytes(),
+                           file_name=f"shortlist_{dash.fips}.csv", mime="text/csv")
+
     st.subheader("Top 50")
     df = dash.top50
     c1, c2 = st.columns([2, 3])
