@@ -116,7 +116,9 @@ files are for Mac and Windows.
    10 to 30 minutes. Later runs of the same county usually take under a minute.
 3. Read the map and the top 50. Files are saved in `out/<county code>/`.
 
-The files contain real owners' names. Read [Privacy](../README.md#privacy) before you share any.
+The files contain real owners' names. To send results to someone, click **Make a copy to share**
+at the bottom of the dashboard: it leaves out names and addresses. [Privacy](../README.md#privacy)
+has the details.
 
 ## If something goes wrong
 

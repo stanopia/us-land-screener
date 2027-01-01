@@ -13,6 +13,13 @@ from pathlib import Path
 
 from . import io, staleness
 
+# What no output here can tell. Shown with every result: run summary, map, PDF wording, dashboard (D59).
+LIMITS = (
+    "These are leads to check, not appraisals. Values come from tax rolls, not sale prices. "
+    "Not checked: zoning, title, utilities, legal road access, or whether the owner would sell. "
+    "Some parcels may already be built on."
+)
+
 
 def vacancy_note(flags, scored_n: int) -> str | None:
     """Say how many parcels passed the vacant-land test only because the roll shows no
@@ -128,6 +135,7 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
         "acs_growth_window": acs_window,
         "env": env,
         "valuation": val,
+        "limits": LIMITS,
         "notes": notes,
         "staleness": freshness,
     }
@@ -147,6 +155,8 @@ def format_summary(s: dict) -> str:
         lines.append(f"ACS growth window: {w['base']} -> {w['current']} (5-year)")
     for note in s.get("notes", []):
         lines.append(f"note: {note}")
+    if s.get("limits"):
+        lines.append(f"limits: {s['limits']}")
     if s.get("staleness"):
         lines += staleness.format_warnings(s["staleness"])
     return "\n".join(lines)

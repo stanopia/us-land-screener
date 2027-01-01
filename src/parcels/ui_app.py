@@ -24,7 +24,7 @@ import requests  # noqa: E402
 import streamlit as st  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 
-from parcels import io, outreach, parcel_source, pipeline, ui_model  # noqa: E402
+from parcels import io, outreach, parcel_source, pipeline, share, summary, ui_model  # noqa: E402
 from parcels.config import load_config, resolve_county  # noqa: E402
 from parcels.export_map import GRADE_COLORS  # noqa: E402
 from parcels.fetch import FetchError, plain_error  # noqa: E402
@@ -66,6 +66,12 @@ def _mail_bytes(_cfg: dict, _root: Path, key: tuple) -> bytes | None:
         return outreach.mailing_list_bytes(_cfg, _root)
     except (ValueError, FileNotFoundError, outreach.OutreachBlocked):
         return None
+
+
+@st.cache_data(show_spinner="Making a copy without owner names…")
+def _share_bytes(_cfg: dict, _root: Path, key: tuple) -> bytes:
+    """The ZIP without owner details, cached by the scored-parquet fingerprint."""
+    return share.run_share(_cfg, _root).read_bytes()
 
 
 def _county_label(o: ui_model.CountyOption) -> str:
@@ -195,6 +201,8 @@ def _show_results(cfg: dict, root: Path) -> None:
         bits.append(f"last run {dash.generated_at:%Y-%m-%d %H:%M}")
     st.caption(" · ".join(bits))
 
+    st.info(summary.LIMITS)
+
     headings = cfg["ui"].get("column_labels") or {}
     col_labels = {c: st.column_config.Column(label=label) for c, label in headings.items()}
     flag_names = cfg.get("flags", {}).get("labels") or {}
@@ -323,6 +331,8 @@ def _show_results(cfg: dict, root: Path) -> None:
         column_config=_column_config(headings),
     )
 
+    st.caption("These files show owner names, so keep them to yourself. To send results to someone, "
+               "use the copy below them.")
     d1, d2, d3 = st.columns(3)
     if paths["csv"].exists():
         d1.download_button("Download the top 50 (CSV)", data=paths["csv"].read_bytes(),
@@ -334,16 +344,32 @@ def _show_results(cfg: dict, root: Path) -> None:
     # the scored-parquet fingerprint), never written into the app or committed. Hidden
     # if scored data is missing or predates the mail fields.
     scored_p = io.resolve_path(root, cfg["interim"]["scored"])
-    mail_bytes = None
+    mail_bytes, key = None, None
     if scored_p.exists():
         s = scored_p.stat()
-        mail_bytes = _mail_bytes(cfg, root, (str(scored_p), s.st_mtime_ns, s.st_size))
+        key = (str(scored_p), s.st_mtime_ns, s.st_size)
+        mail_bytes = _mail_bytes(cfg, root, key)
     if mail_bytes is not None:
         d3.download_button(
             "Download owner mailing list (private)", data=mail_bytes,
             file_name=f"owner_mailing_list_{dash.fips}.csv", mime="text/csv",
             help="Names and mailing addresses from the public tax roll. Keep it private.",
         )
+
+    if key is not None:
+        st.subheader("Share these results")
+        st.caption("A ZIP with the map, top 50 and one-page report, without owner names or addresses. Parcel "
+                   "IDs and locations stay in, and the county's website may show the owners.")
+        if st.button("Make a copy to share"):
+            st.session_state["share_key"] = key
+        if st.session_state.get("share_key") == key:
+            try:
+                zipped = _share_bytes(cfg, root, key)
+            except (io.DataError, ValueError, OSError) as e:
+                st.error(f"Couldn't make the copy: {e}")
+            else:
+                st.download_button("Download the copy without owner names (ZIP)", data=zipped,
+                                   file_name=f"share_{dash.fips}.zip", mime="application/zip")
 
 
 def main() -> None:

@@ -1,0 +1,69 @@
+# A whole first use on a clean Windows machine: download the ZIP, start the launcher, let it
+# install uv and Python, then run a real county in the dashboard with Microsoft Edge.
+# It downloads 1 to 2 GB from public sites, so it doesn't run on every change, and it can
+# fail because one of those sites is down. It is an automated check on Windows Server, not a
+# person's PC, and it can't see the "Windows protected your PC" warning.
+#
+# This log is public. Print counts only, and never upload the results: they hold owner names.
+name: windows full run
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/windows-full-run.yml
+      - scripts/check_dashboard.py
+      - "Launch Parcels Screener.bat"
+
+permissions:
+  contents: read
+
+jobs:
+  first-use:
+    runs-on: windows-latest
+    timeout-minutes: 100
+    steps:
+      - name: Download the ZIP, start the launcher and run a county
+        shell: pwsh
+        env:
+          ZIP_URL: https://github.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}/archive/${{ github.event.pull_request.head.sha || github.sha }}.zip
+          UV_PYTHON_PREFERENCE: only-managed  # ignore the Python that GitHub preinstalls
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-Command uv -ErrorAction SilentlyContinue) { throw 'uv is already installed, so this is not a first use' }
+
+          # a folder name with spaces, as many people have
+          $downloads = Join-Path $env:USERPROFILE 'Downloads\land screener'
+          New-Item -ItemType Directory -Force $downloads | Out-Null
+          Invoke-WebRequest $env:ZIP_URL -OutFile "$downloads\project.zip"
+          Expand-Archive "$downloads\project.zip" $downloads
+          $project = (Get-ChildItem $downloads -Directory | Select-Object -First 1).FullName
+
+          # "Y" answers the launcher's question about installing uv
+          Set-Content "$downloads\answer.txt" 'Y'
+          $launcher = Start-Process cmd.exe -PassThru -WorkingDirectory $project `
+            -ArgumentList '/c "Launch Parcels Screener.bat"' `
+            -RedirectStandardInput "$downloads\answer.txt" `
+            -RedirectStandardOutput "$downloads\launcher.log" -RedirectStandardError "$downloads\launcher.err"
+          try {
+            $start = Get-Date
+            $up = $false
+            while (-not $up -and -not $launcher.HasExited -and ((Get-Date) - $start).TotalMinutes -lt 15) {
+              Start-Sleep 5
+              try { $up = (Invoke-WebRequest http://localhost:8501/_stcore/health -TimeoutSec 5).StatusCode -eq 200 } catch { }
+            }
+            # nothing has been downloaded about any parcel yet, so this log is safe to show
+            Get-Content "$downloads\launcher.log", "$downloads\launcher.err"
+            if (-not $up) { throw 'The dashboard did not start' }
+            $minutes = [math]::Round(((Get-Date) - $start).TotalMinutes, 1)
+            "Installed and started in $minutes minutes."
+            "Installed and started from the launcher in $minutes minutes.`n" >> $env:GITHUB_STEP_SUMMARY
+
+            Set-Location $project
+            & "$env:USERPROFILE\.local\bin\uv.exe" run --no-project --with playwright==1.66.1 `
+              python scripts\check_dashboard.py --browser msedge --minutes 70 --report $env:GITHUB_STEP_SUMMARY
+            if ($LASTEXITCODE) { throw 'The run failed. The message is above.' }
+          } finally {
+            taskkill /T /F /PID $launcher.Id 2>$null
+            $global:LASTEXITCODE = 0
+          }

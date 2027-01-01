@@ -54,6 +54,7 @@ uv run parcels schedule       # generate a launchd/cron auto-refresh schedule (i
 uv run parcels init <dir>     # scaffold a workspace (config.yaml + .streamlit) outside the repo
 uv run parcels outreach       # owner mailing-list CSV for the top owners (names and addresses, so keep it private)
 #   outreach --top N           # export the top N owners instead of the configured default
+uv run parcels share          # a ZIP of the map, top 50 and PDF without owner names, for sharing
 uv run parcels export-public  # every scored parcel, without owner names or addresses
 uv run parcels check-roll     # compare scored parcels with the county's own roll (Kaufman only so far)
 uv run parcels check-built    # flag scored parcels that already look built on (any county)
@@ -186,6 +187,7 @@ your file stay on your computer: git ignores `out/` and `data/`.
 | `out/<fips>/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the ten sub-scores, toggle layers (flood, city, roads). |
 | `out/<fips>/parcel_01.pdf` | One-page report on the best parcel with a usable value: score and grade, a small map, points for each factor, the facts behind them, data gaps in plain words, appraised value beside similar land, and what to check next. |
 | `out/<fips>/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
+| `out/<fips>/share_<fips>.zip` | *(only after `parcels share`, or **Make a copy to share** in the dashboard)* The map, top 50 and PDF without owner names, mailing addresses or site addresses. Parcel IDs and locations are still in it, and the county's website may show the owners. |
 | `out/<fips>/parcels_public.csv` | *(only after `parcels export-public`)* Every scored parcel without owner names or addresses. Parcel IDs and locations are still in it. |
 | `out/<fips>/parcel_checks.csv` | *(only after `parcels check-roll`)* Land-use check, building value and last deed date from the county roll. No owner names or addresses. |
 | `out/<fips>/built_check.csv` | *(only after `parcels check-built`)* Which scored parcels already look built on, why, and a map link. No owner names or addresses. |
@@ -201,7 +203,8 @@ not a suggested price. The PDF and dashboard leave them out unless you set `offe
 in `top50.csv`, `map.html`, the PDF, and `owner_mailing_list.csv`; those are
 deliverables for local review and are never committed. The mailing list adds the
 full street address (the other outputs carry only owner + city/state), so treat
-that file as the most sensitive and keep it off shared drives.
+that file as the most sensitive and keep it off shared drives. To send results to someone,
+use `parcels share` instead of these files.
 
 ## Already-built check
 

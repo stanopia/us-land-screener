@@ -24,7 +24,7 @@ import pandas as pd  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Patch  # noqa: E402
 
-from . import io, parcel_source, summary  # noqa: E402
+from . import export_public, io, parcel_source, summary  # noqa: E402
 from . import roads as roads_mod  # noqa: E402
 
 M_PER_MILE = 1609.344
@@ -213,9 +213,14 @@ def _facts(row, content) -> tuple[list, list]:
         ("Inside city limits", "yes" if bool(row["inside_city"]) else "no"),
         ("Population growth", _na(row["tract_growth_pct"], "{:.1f}% in its census tract")),
         ("Value an acre", compared),
-        ("Owner", _text(row["owner_name"], "blank on the tax roll")),
-        ("Owner's state", _text(row["mail_state"], "blank on the tax roll")),
     ]
+    if "owner_name" in row:
+        place += [
+            ("Owner", _text(row["owner_name"], "blank on the tax roll")),
+            ("Owner's state", _text(row["mail_state"], "blank on the tax roll")),
+        ]
+    else:  # a copy to share (share.py) has no owner columns
+        place.append(("Owner", "left out of this copy"))
     return land, place
 
 
@@ -244,8 +249,8 @@ def _draw_facts(ax, row, content, cfg) -> None:
 
 
 NEXT_CHECKS = (
-    "Before you act: look at a recent aerial photo (the tax roll can miss new buildings), then check\n"
-    "zoning, utilities, title and legal road access. Base any price on recent local sales."
+    "Look at a recent aerial photo first: the tax roll can miss new buildings. Not checked here: zoning,\n"
+    "title, utilities, legal road access, or whether the owner would sell. Base any price on local sales."
 )
 
 
@@ -376,9 +381,12 @@ def _render_page(parcel, row, roads, flood, places, content, notes, cfg, path: P
     plt.close(fig)
 
 
-def run_export_pdf(cfg: dict, root: Path) -> tuple[Path, dict]:
+def run_export_pdf(cfg: dict, root: Path, *, shared_to: Path | None = None) -> tuple[Path, dict]:
+    """Write the PDF. With `shared_to`, write a copy there without owner details (D59)."""
     working = cfg["crs"]["working"]
     scored = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["scored"]))
+    if shared_to:
+        scored = export_public.drop_private(scored)
     row = select_pdf_parcel(scored, cfg)
     parcel = scored.loc[[row.name]]
     content = pdf_content(row, cfg)
@@ -394,6 +402,6 @@ def run_export_pdf(cfg: dict, root: Path) -> tuple[Path, dict]:
     roads = roads_mod.major_subset(roads_mod.load_roads(cfg, root, working), roads_mod.spec(cfg))
 
     notes = summary.build_summary(cfg, root)["notes"]
-    path = io.resolve_path(root, cfg["output"]["pdf"])
+    path = shared_to or io.resolve_path(root, cfg["output"]["pdf"])
     render_pdf(parcel, row, roads, flood, places, content, notes, cfg, path)
     return path, content

@@ -184,3 +184,16 @@ CSV still has every column.
   are worked out by hand, so the test doesn't only repeat what the tool says. The Linux check
   fails below 90% coverage. That is a safety net, not a target. Coverage tools are added only for
   that run, so the project has no new dependency.
+
+- **D59. Sharing results without owner names takes one step.** `parcels share`, or **Make a copy
+  to share** in the dashboard, makes a ZIP of the map, top 50 and PDF. The owner columns are
+  removed before those files are drawn, so a name can't slip in. Parcel IDs and locations stay,
+  because the results are useless without them. The everyday files still show owners, since they
+  are for your own use. Every result also says what wasn't checked: sale prices, zoning, title,
+  utilities, legal road access and whether the owner would sell. Scores, ranks and the CSV are
+  unchanged.
+- **D60. An automated check does a whole first use on Windows.** It downloads the ZIP, starts the
+  launcher, lets it install everything, and runs Kaufman County in the dashboard with Microsoft
+  Edge. It runs when its own files change or when someone starts it, not on every change, because
+  it downloads 1 to 2 GB from public sites. It uses Windows Server and can't see the warning
+  Windows shows about downloaded files, so it doesn't replace a person trying it on their own PC.

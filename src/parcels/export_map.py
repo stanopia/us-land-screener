@@ -20,7 +20,7 @@ import geopandas as gpd
 import numpy as np
 import shapely
 
-from . import io, summary
+from . import export_public, io, summary
 from . import roads as roads_mod
 
 GRADE_COLORS = {"A": "#1a9850", "B": "#fdae61", "C": "#d73027"}  # green / amber / red
@@ -70,7 +70,8 @@ def _legend_html(counts: dict) -> str:
     return (
         '<div style="position:fixed;bottom:24px;left:24px;z-index:9999;background:white;'
         'padding:10px 12px;border:1px solid #999;border-radius:4px;font:12px/1.5 sans-serif;'
-        'box-shadow:0 1px 4px rgba(0,0,0,.3)"><b>Grade</b>' + rows + "</div>"
+        'box-shadow:0 1px 4px rgba(0,0,0,.3)"><b>Grade</b>' + rows
+        + f'<div style="max-width:230px;margin-top:6px;font-size:11px;line-height:1.35">{summary.LIMITS}</div></div>'
     )
 
 
@@ -84,7 +85,10 @@ def build_map(
     wgs = cfg["crs"]["wgs84"]
     tol = cfg["map"]["simplify_tolerance_m"]
 
-    slim = scored[POPUP_FIELDS + [scored.geometry.name]].copy()
+    # a copy to share (share.py) has no owner column; any other missing field is an error
+    popup = [(f, a) for f, a in zip(POPUP_FIELDS, POPUP_ALIASES) if f != "owner_name" or f in scored]
+    fields, aliases = [f for f, _ in popup], [a for _, a in popup]
+    slim = scored[fields + [scored.geometry.name]].copy()
     for c in ["gis_acres", "score", "s_flat", "s_road", "s_city", "s_growth", "s_shape",
               "s_owner", "s_wetlands", "s_soils", "s_canopy", "s_value", "value_ratio"]:
         slim[c] = slim[c].round(2)
@@ -109,17 +113,17 @@ def build_map(
             "fillColor": GRADE_COLORS.get(f["properties"]["grade"], "#888"),
             "color": "#333", "weight": 0.4, "fillOpacity": 0.55,
         },
-        popup=folium.GeoJsonPopup(fields=POPUP_FIELDS, aliases=POPUP_ALIASES, localize=True),
+        popup=folium.GeoJsonPopup(fields=fields, aliases=aliases, localize=True),
     ).add_to(m)
 
     # top 50: outline + rank label. It sits above "Parcels by grade", so it needs
     # its own popup or a click on a top-50 parcel would hit a popup-less layer.
     top = slim[slim["rank"] <= cfg["ranking"]["top_n"]]
     folium.GeoJson(
-        top[POPUP_FIELDS + ["geometry"]],
+        top[fields + ["geometry"]],
         name="Top 50 (outlined)",
         style_function=lambda f: {"fillOpacity": 0, "color": "#1f3b8b", "weight": 2.2},
-        popup=folium.GeoJsonPopup(fields=POPUP_FIELDS, aliases=POPUP_ALIASES, localize=True),
+        popup=folium.GeoJsonPopup(fields=fields, aliases=aliases, localize=True),
     ).add_to(m)
     labels = folium.FeatureGroup(name="Top 50 rank labels")
     for _, r in top.iterrows():
@@ -160,10 +164,13 @@ def build_map(
     return m
 
 
-def run_export_map(cfg: dict, root: Path) -> tuple[Path, int, float]:
-    """Build out/map.html; return (path, size_bytes, simplify_tolerance_m)."""
+def run_export_map(cfg: dict, root: Path, *, shared_to: Path | None = None) -> tuple[Path, int, float]:
+    """Build out/map.html; return (path, size_bytes, simplify_tolerance_m).
+    With `shared_to`, write a copy there without owner details (D59)."""
     working = cfg["crs"]["working"]
     scored = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["scored"]))
+    if shared_to:
+        scored = export_public.drop_private(scored)
 
     flood = io.load_vector("nfhl", cfg["raw"]["nfhl"], root, to_crs=working)
     fld = cfg["exclusions"]["flood"]
@@ -178,7 +185,7 @@ def run_export_map(cfg: dict, root: Path) -> tuple[Path, int, float]:
     roads = roads_mod.major_subset(roads_mod.load_roads(cfg, root, working), roads_mod.spec(cfg))
 
     m = build_map(scored, flood, places, roads, cfg)
-    path = io.resolve_path(root, cfg["output"]["map"])
+    path = shared_to or io.resolve_path(root, cfg["output"]["map"])
     path.parent.mkdir(parents=True, exist_ok=True)
     m.save(str(path))
     return path, path.stat().st_size, cfg["map"]["simplify_tolerance_m"]

@@ -35,6 +35,7 @@ from parcels import (
     pipeline,
     roll_check,
     scoring,
+    share,
     shortlist,
     staleness,
     ui_model,
@@ -298,6 +299,20 @@ def export_public_cmd(county: CountyOpt = None) -> None:
     typer.echo(f"wrote {path} ({n} rows) — no owner names, mailing addresses, or site addresses")
 
 
+@app.command("share")
+def share_cmd(county: CountyOpt = None) -> None:
+    """Make a ZIP of the map, top 50 and PDF without owner names or addresses, for sharing."""
+    cfg, root, fips = _load(county)
+    scored_path = io.resolve_path(root, cfg["interim"]["scored"])
+    if not scored_path.exists():
+        typer.echo(f"no scored data at {scored_path}; run `parcels run --county {fips}` first", err=True)
+        raise typer.Exit(code=2)
+    with _plain_errors():
+        path = share.run_share(cfg, root)
+    typer.echo(f"wrote {path} — no owner names, mailing addresses, or site addresses")
+    typer.echo("Parcel IDs and locations are still in it, and the county's website may show the owners.")
+
+
 @app.command("check-roll")
 def check_roll_cmd(
     county: CountyOpt = None,
@@ -544,6 +559,8 @@ def run(
                    "will need re-capturing after review.")
     with _plain_errors():
         pipeline.run_pipeline(cfg, root, fips, fresh=fresh, refetch=refetch, report=_echo)
+    typer.echo("The map, top 50 and PDF show owner names. For a copy without them: "
+               f"parcels share --county {fips}")
 
 
 def launch_command(port: int, headless: bool, python: str = sys.executable,
