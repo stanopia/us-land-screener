@@ -23,13 +23,14 @@ import io as stdio
 import json
 import math
 import os
+import queue
 import re
 import shutil
 import threading
 import time
 import zipfile
-from collections.abc import Callable
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from collections.abc import Callable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -162,6 +163,45 @@ def _download(
             time.sleep(wait_s)
     tmp.replace(dest)
     return dest.stat().st_size
+
+
+_web_jobs: queue.SimpleQueue = queue.SimpleQueue()
+_web_threads: list[threading.Thread] = []
+_web_lock = threading.Lock()
+
+
+def _web_worker() -> None:
+    while True:
+        future, fn, item = _web_jobs.get()
+        if future.set_running_or_notify_cancel():
+            try:
+                future.set_result(fn(item))
+            except BaseException as e:  # handed to the caller, which raises it
+                future.set_exception(e)
+        del future, fn, item
+
+
+def _map_web_reads(fn, items, workers: int) -> Iterator:
+    """fn over items in order, on threads that are kept until the program closes. Every read
+    of a remote image (/vsicurl) goes through here (D58).
+
+    GDAL closes a thread's web connections when that thread ends. On Windows that can wait
+    forever, and then no thread in the program can start or end, so these threads never end."""
+    with _web_lock:
+        while len(_web_threads) < max(1, workers):
+            t = threading.Thread(target=_web_worker, name=f"web-read-{len(_web_threads)}", daemon=True)
+            t.start()
+            _web_threads.append(t)
+    futures = []
+    for item in items:
+        futures.append(Future())
+        _web_jobs.put((futures[-1], fn, item))
+    try:
+        for f in futures:
+            yield f.result()
+    finally:
+        for f in futures:
+            f.cancel()
 
 
 def _retry_args(cfg: dict) -> tuple[int, float]:
@@ -699,8 +739,9 @@ def _read_dem_clip(url: str, bbox_wgs, tmp: Path, workers: int) -> None:
            "GDAL_HTTP_RETRY_DELAY": "1", "GDAL_HTTP_CONNECTTIMEOUT": "20",
            "CPL_VSIL_CURL_CHUNK_SIZE": "65536"}
     src = f"/vsicurl/{url}"
-    with rasterio.Env(**env):
-        with rasterio.open(src) as r:
+
+    def plan(_):
+        with rasterio.Env(**env), rasterio.open(src) as r:
             x0, y0, x1, y1 = io.bounds_to_crs(bbox_wgs, 4326, r.crs)
             b, (px, py) = r.bounds, r.res  # at least one pixel, for a tile only the wider box reaches
             w = from_bounds(min(max(x0, b.left), b.right - px), min(max(y0, b.bottom), b.top - py),
@@ -712,16 +753,18 @@ def _read_dem_clip(url: str, bbox_wgs, tmp: Path, workers: int) -> None:
             full = Window(c0, r0, c1 - c0, r1 - r0)
             profile = {**r.profile, "width": full.width, "height": full.height,
                        "transform": r.window_transform(full), "num_threads": "all_cpus"}
+            return c0, r0, c1, r1, bh, profile
 
-        def strip(row):
-            _check_stop()
-            # a dataset can't be shared between threads; the file header is cached by GDAL
-            with rasterio.Env(**env), rasterio.open(src) as t:
-                return row, t.read(1, window=Window(c0, row, c1 - c0, min(bh, r1 - row)))
+    def strip(row):
+        _check_stop()
+        # a dataset can't be shared between threads; the file header is cached by GDAL
+        with rasterio.Env(**env), rasterio.open(src) as t:
+            return row, t.read(1, window=Window(c0, row, c1 - c0, min(bh, r1 - row)))
 
-        with ThreadPoolExecutor(workers) as pool, rasterio.open(tmp, "w", **profile) as out:
-            for row, a in pool.map(strip, range(r0, r1, bh)):
-                out.write(a, 1, window=Window(0, row - r0, a.shape[1], a.shape[0]))
+    [(c0, r0, c1, r1, bh, profile)] = _map_web_reads(plan, [None], 1)
+    with rasterio.Env(**env), rasterio.open(tmp, "w", **profile) as out:
+        for row, a in _map_web_reads(strip, range(r0, r1, bh), workers):
+            out.write(a, 1, window=Window(0, row - r0, a.shape[1], a.shape[0]))
 
 
 def _fetch_dem(sess, cfg, root, fips, bbox_wgs, timeout, force) -> tuple[int, str]:
@@ -1066,16 +1109,15 @@ def _fetch_tile(sess, cfg, tile: str, bbox_wgs, end: date, dest: Path, timeout: 
     chosen = built_check.pick_scenes(scenes, start, end, sc["images"], sc["max_cloud_pct"])
     comp = tr = crs = None
     used = []
-    with ThreadPoolExecutor(len(sc["bands"])) as pool:
-        for s in chosen:
-            urls = [f"{sc['bucket_url']}/{s['folder']}{sc['bands'][k]}.tif" for k in ("red", "green", "nir")]
-            got = list(pool.map(lambda u: _read_band(u, bbox_wgs), urls))
-            if got[0][0] is None:
-                break  # the tile does not reach this county's parcels
-            comp = comp or built_check.Composite(got[0][0].shape)
-            comp.add(*(g[0] for g in got))
-            tr, crs = got[0][1], got[0][2]
-            used.append(s["date"].isoformat())
+    for s in chosen:
+        urls = [f"{sc['bucket_url']}/{s['folder']}{sc['bands'][k]}.tif" for k in ("red", "green", "nir")]
+        got = list(_map_web_reads(lambda u: _read_band(u, bbox_wgs), urls, len(sc["bands"])))
+        if got[0][0] is None:
+            break  # the tile does not reach this county's parcels
+        comp = comp or built_check.Composite(got[0][0].shape)
+        comp.add(*(g[0] for g in got))
+        tr, crs = got[0][1], got[0][2]
+        used.append(s["date"].isoformat())
     if comp is None:
         return {}
     with rasterio.open(dest, "w", driver="GTiff", count=3, dtype="float32", compress="deflate", crs=crs,

@@ -228,7 +228,9 @@ CSV still has every column.
   moves into `data/raw/` only when it is complete. Before, a run stopped halfway through the
   elevation or soil download looked finished, and the next run scored with the gap. When a
   missing source arrives later, every step is worked out again, so scores never keep the
-  half points they had without it.
+  half points they had without it. Elevation and satellite images are read by
+  threads that stay open until the program closes. On Windows the program could freeze when
+  such a thread ended, because GDAL closes its web connections at that moment.
 - **D59. Sharing results without owner names takes one step.** `parcels share`, or **Make a copy
   to share** in the dashboard, makes a ZIP of the map, top 50 and PDF. The owner columns are
   removed before those files are drawn, so a name can't slip in. Parcel IDs and locations stay,

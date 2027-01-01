@@ -30,7 +30,16 @@ def wait_for_results(page: Page, minutes: float) -> float:
     start = time.monotonic()
     done = page.get_by_text("Done — results for")
     failed = page.get_by_test_id("stAlertContentError")
-    done.or_(failed).first.wait_for(timeout=minutes * 60_000)
+    shown: set[str] = set()
+    while not done.or_(failed).count():
+        # the stages and sources as the dashboard names them, so a stuck run says where it stopped
+        for line in "\n".join(page.get_by_test_id("stExpander").all_inner_texts()).splitlines():
+            if line.endswith(("…", " ready")) and line not in shown:
+                shown.add(line)
+                print(f"  {(time.monotonic() - start) / 60:4.1f} min  {line}", flush=True)
+        if time.monotonic() - start > minutes * 60:
+            raise SystemExit(f"Not finished after {minutes:g} minutes. The last line above is where it was.")
+        page.wait_for_timeout(5_000)
     if failed.count():
         raise SystemExit(f"The dashboard reported a failure: {failed.first.inner_text()[:400]}")
     return time.monotonic() - start
@@ -50,6 +59,12 @@ def check_files(out: Path, fips: str) -> dict:
     return {"county": summary["county"], "parcels in": summary["funnel"][0]["remaining"],
             "scored": summary["scored"], **{f"grade {k}": v for k, v in summary["grades"].items()},
             "top50.csv sha256": hashlib.sha256((out / "top50.csv").read_bytes()).hexdigest()}
+
+
+def failed_downloads(raw: Path) -> list[str]:
+    """Sources that were down. The dashboard still scores without them, at half points."""
+    sources = json.loads((raw / "manifest.json").read_text(encoding="utf-8"))["sources"]
+    return sorted(s["name"] for s in sources if s["status"] == "FAILED")
 
 
 def check_shared_copy(data: bytes) -> None:
@@ -102,11 +117,15 @@ def main() -> None:
     result = check_files(a.workspace / "out" / a.fips, a.fips)
     result |= {"minutes": round(seconds / 60, 1), "shapes drawn on the map": parcels_drawn,
                "copy to share": "no owner names or addresses"}
+    missing = failed_downloads(a.workspace / "data" / "raw" / a.fips)
+    result["downloads that failed"] = ", ".join(missing) or "none"
     for k, v in result.items():
         print(f"  {k}: {v}")
     if a.report:
         with open(a.report, "a", encoding="utf-8") as f:
             f.write("| Check | Result |\n|---|---|\n" + "".join(f"| {k} | {v} |\n" for k, v in result.items()))
+    if missing:
+        raise SystemExit("The run finished, but without every source. Run it again later for full results.")
     print("Everything checked out.")
 
 

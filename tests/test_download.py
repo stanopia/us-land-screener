@@ -116,3 +116,22 @@ def test_county_name_lookup(texas):
     page.text = "STATE|STATEFP|COUNTYFP|COUNTYNS|COUNTYNAME\nTX|48|257|01383914|Kaufman County"
     assert fetch._county_name(_Session(page), texas[0], "48257", 5) == "Kaufman County, TX"
     assert fetch._county_name(_Session(page), texas[0], "48999", 5) == "County 48999"
+
+
+def test_remote_image_reads_use_threads_that_never_end():
+    """On Windows the program can freeze when a thread that read a remote image ends (D58)."""
+    import threading
+
+    def read(i):
+        if i == 9:
+            raise OSError("dropped")
+        return i, threading.current_thread()
+
+    got = list(fetch._map_web_reads(read, range(8), 3))
+    again = list(fetch._map_web_reads(read, range(8), 3))
+    assert [i for i, _ in got] == list(range(8))
+    threads = {t for _, t in got + again}
+    assert all(t.is_alive() and t.daemon for t in threads)
+    assert len(fetch._web_threads) < 8  # kept and reused, not started again for each call
+    with pytest.raises(OSError, match="dropped"):
+        list(fetch._map_web_reads(read, [1, 9, 2], 3))
