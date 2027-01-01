@@ -57,6 +57,7 @@ uv run parcels outreach       # owner mailing-list CSV for the top owners (names
 uv run parcels export-public  # every scored parcel, without owner names or addresses
 uv run parcels check-roll     # compare scored parcels with the county's own roll (Kaufman only so far)
 uv run parcels check-built    # flag scored parcels that already look built on (any county)
+uv run parcels shortlist      # the best-ranked parcels the checks above found no problem with (offline)
 uv run parcels freshness      # per-source data vintage + download-age warnings (advisory, offline)
 #   freshness --as-of DATE     # assess as of YYYY-MM-DD instead of today
 uv run parcels ui             # launch the local dashboard (Streamlit)
@@ -189,6 +190,8 @@ your file stay on your computer: git ignores `out/` and `data/`.
 | `out/<fips>/parcels_public.csv` | *(only after `parcels export-public`)* Every scored parcel without owner names or addresses. Parcel IDs and locations are still in it. |
 | `out/<fips>/parcel_checks.csv` | *(only after `parcels check-roll`)* Land-use check, building value and last deed date from the county roll. No owner names or addresses. |
 | `out/<fips>/built_check.csv` | *(only after `parcels check-built`)* Which scored parcels already look built on, why, and a map link. No owner names or addresses. |
+| `out/<fips>/shortlist.csv` | *(only after `parcels shortlist`)* The best-ranked parcels the checks found no problem with, with their original ranks and scores. No owner names or addresses. |
+| `out/<fips>/set_aside.csv` | *(only after `parcels shortlist`)* The better-ranked parcels it passed over, and why. |
 | `out/<fips>/owner_mailing_list.csv` | *(only after `parcels outreach`)* Mail-merge list of the top owners from the **public appraisal roll** — full mailing address plus `review_reason`/`dup_of_rank` aids. No skip tracing. |
 
 **About `offer_low` and `offer_high`.** They are 30% and 40% of the appraised value: arithmetic,
@@ -235,6 +238,52 @@ The first run downloads about 1 GB. Add `--force` to download newer images later
 
 Credits: © OpenStreetMap contributors and Microsoft, via the Overture Maps Foundation (ODbL).
 Contains modified Copernicus Sentinel data.
+
+## Checked shortlist
+
+The top 50 can include parcels that are already built on. `parcels shortlist` gives you a list
+with fewer of them. It walks down the ranking, passes over each parcel the checks question, and
+stops at 50 leads. Scores, ranks and the top 50 stay as they are.
+
+```bash
+uv run parcels check-built --county 48257
+uv run parcels check-roll --county 48257    # where a county roll is available
+uv run parcels shortlist --county 48257
+```
+
+| File | What's in it |
+|---|---|
+| `shortlist.csv` | The leads to look at first. `checked_by` says which checks cleared each one. |
+| `set_aside.csv` | Better-ranked parcels it passed over. `reason` says why. Some are false alarms. |
+
+**Overrule it after looking at a photo.** List your verdicts in `data/reviews/<fips>.csv`, then run
+`parcels shortlist` again. Your verdict beats every check.
+
+```csv
+prop_id,verdict
+12345,open
+67890,built
+```
+
+**How well it works.** Claude compared Kaufman parcels with aerial photos. These are not a
+person's checks, and the photos are from several dates.
+
+| | Already built on or being built |
+|---|---|
+| Original top 10 | 3, plus 1 unclear |
+| Shortlist, first 10 | 1, plus 1 unclear |
+| Original top 50 | 15 |
+| Shortlist of 50 | 1 |
+
+The check's settings were chosen while looking at some of the top 50. So we also looked at ranks 51
+to 100, without knowing which were flagged. There, 11 of 50 had a house, a solar farm, construction
+or similar. The building check caught 10 and the county roll caught the last one. Of the 21
+parcels that passed both checks, none had any of these, though 3 had a shed or similar.
+
+The cost is that it also passes over some open land: 9 of those 50 were flagged with nothing
+clearly built, and 9 more had only a barn, a shed or a driveway. That's why they go to
+`set_aside.csv` instead of being dropped. Results in other counties may differ. Where the
+satellite check can't be used, parcels are set aside as `no_usable_satellite_images`, never passed.
 
 ## County roll checks
 

@@ -16,6 +16,7 @@ EXPECTED_COMMANDS = [
     "score",
     "export",
     "outreach",
+    "shortlist",
     "freshness",
     "schedule",
     "init",
