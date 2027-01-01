@@ -4,7 +4,7 @@ The page is a single matplotlib figure (Agg backend, no network, no basemap
 tiles) -> exactly one PDF page: a locator plot (parcel, roads, flood, city
 limit), a stats table, sub-score bars, the illustrative offer with $/acre, the
 data vintage, and a disclaimer. Page facts come from the pure `pdf_content`
-function (numbers in, dict out) so they unit-test offline. See M7.
+function (numbers in, dict out) so they unit-test offline.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def _source_vintage(cfg: dict) -> dict:
 
 
 def pdf_content(row: Mapping, cfg: dict) -> dict:
-    """Pure: the page's key facts for a parcel row. offers use the SPEC's round()."""
+    """Pure: the page's key facts for a parcel row. offers use round()."""
     mkt = float(row["mkt_value"])
     acres = float(row["gis_acres"])
     lo = int(round(cfg["offer"]["low_pct"] * mkt))
@@ -231,9 +231,9 @@ def _draw_footer(ax, content, notes) -> None:
             fontsize=10, va="top", transform=ax.transAxes)
 
     # small print: vintage + notes, each wrapped so nothing runs off the page.
-    # P4-M2 parametrizes the previously-hardcoded "(StratMap 2025)"; the data-freshness
+    # The source and its year come from the config; the data-freshness
     # summary lives in run_summary.json / `parcels freshness` / the dashboard, NOT here
-    # — the footer is already tight (see the P4-M2 report's note on footer overflow).
+    # — the footer is already tight.
     sv, label = content.get("source_vintage"), content.get("source_label")
     vintage_line = f"Data vintage: tax year {content['vintage']}"
     vintage_line += f" ({label} {sv})." if (sv and label) else "."

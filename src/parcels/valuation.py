@@ -1,4 +1,4 @@
-"""valuation: the comparable-value benchmark behind the Phase 3 "value" factor.
+"""valuation: the comparable-value benchmark behind the "value" factor.
 
 Free appraisal-peer model (offline, no new data): a parcel's appraised $/acre vs
 the median appraised $/acre of nearby comparable vacant/ag parcels (within a

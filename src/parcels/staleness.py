@@ -1,4 +1,4 @@
-"""staleness: advisory data-freshness assessment for a county's raw sources (P4-M2).
+"""staleness: advisory data-freshness assessment for a county's raw sources.
 
 Two notions of "old", both compared against a reference date (default today):
   * DOWNLOAD RECENCY — days since the raw files were fetched. Source: the manifest's

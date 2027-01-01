@@ -1,5 +1,5 @@
-"""Phase 1 offline tests: county resolution/templating, DEM tile math, and the
-ArcGIS paging that halves on HTTP 500 (the M1 bug). No sockets: a fake session
+"""Offline tests: county resolution/templating, DEM tile math, and the
+ArcGIS paging that halves on HTTP 500. No sockets: a fake session
 stands in for requests, so this runs under the conftest network block.
 """
 
@@ -36,7 +36,7 @@ def test_resolve_county_expands_paths_and_codes():
     assert out["project"]["state_fips"] == "48"
     assert out["project"]["county_fips_3"] == "467"
     assert out["project"]["county_name"] == "County 48467"  # unknown -> fallback
-    assert out["project"]["state_abbr"] == "TX"  # P5-M2a (this _cfg has no crs block -> CRS skipped)
+    assert out["project"]["state_abbr"] == "TX"  # (this _cfg has no crs block -> CRS skipped)
 
 
 def test_resolve_county_defaults_and_name_map():
@@ -169,7 +169,7 @@ def test_fetch_arcgis_writes_valid_empty_layer(tmp_path):
     assert pyogrio.read_info(path)["geometry_type"] == "Polygon"
 
 
-# --- Phase 2: tiling, retry, field-rename, and --only -----------------------
+# --- tiling, retry, field-rename, and --only -----------------------
 
 
 def test_tiles_covers_bbox():
@@ -258,7 +258,7 @@ def test_run_fetch_only_merges_manifest(tmp_path, monkeypatch):
                                 "acquired_at": "old",
                                 "sources": [{"name": "parcels", "status": "ok"},
                                             {"name": "nfhl", "status": "ok"}]}))
-    # a downloaded wetlands file on disk with a known mtime -> per-source stamp (P4-M2)
+    # a downloaded wetlands file on disk with a known mtime -> per-source stamp
     wdir = tmp_path / "data/raw/48257/wetlands"
     wdir.mkdir(parents=True, exist_ok=True)
     (wdir / "wetlands.shp").write_text("x")
@@ -446,7 +446,7 @@ def test_fetch_canopy_raises_on_xml_error(tmp_path):
         fetch._fetch_canopy(S(), _canopy_cfg(), tmp_path, "48257", (0, 0, 1, 1), 5, False)
 
 
-# --- Phase 2: soils (SDA POST/SQL) ------------------------------------------
+# --- soils (SDA POST/SQL) ------------------------------------------
 
 
 class _PostResp:

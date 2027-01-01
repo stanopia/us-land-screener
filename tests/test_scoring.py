@@ -1,4 +1,4 @@
-"""M4 scoring tests (criteria 5, 8): reference fixture, each sub-score at both
+"""Scoring tests: reference fixture, each sub-score at both
 thresholds and its midpoint, clamping, grade cutoffs, and offers.
 
 All tests use the real shipped config (``scoring_cfg``), so a change to any
@@ -12,12 +12,12 @@ import pytest
 
 from parcels import scoring
 
-# --- criterion 5: the reference parcel scores 84.36, grade A (Phase 2 weights) --
+# --- the reference parcel -------------------------------------------------------
 
 
 def test_reference_fixture(scoring_cfg):
     # slope 3%, road 1.0 mi, 2.0 mi outside city, growth 15%, PP 0.60, out-of-state,
-    # held 8 yr, 0% wetland, 20% canopy, soil 0.0, value_ratio 0.75 (Phase 3 weights) ->
+    # held 8 yr, 0% wetland, 20% canopy, soil 0.0, value_ratio 0.75 ->
     # 12.25 + 13.47 + 12.8 + 7.2 + 4.8 + 6.0 + 8.0 + 8.0 + 4.0 + 5.0 = 81.52
     total = (
         scoring.s_flat(3, scoring_cfg)
@@ -178,7 +178,7 @@ def test_score_all_rank_and_rounding(scoring_cfg):
     assert by_pid.loc["C", "rank"] == 1
     assert by_pid.loc["A", "rank"] == 2
     assert by_pid.loc["B", "rank"] == 3
-    # rounding headroom (criterion): |sum(round(s_i,2)) - round(score,2)| <= 0.1
+    # rounding headroom: |sum(round(s_i,2)) - round(score,2)| <= 0.1
     subs = ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
             "s_wetlands", "s_soils", "s_canopy", "s_value"]
     for _, r in scored.iterrows():
@@ -196,7 +196,7 @@ def test_score_all_rank_and_rounding(scoring_cfg):
     assert by_pid.loc["A", "offer_high"] == 60_000
 
 
-# --- Phase 2 environmental sub-scores (local cfg: weights.wetlands lands at M4) --
+# --- environmental sub-scores ----------------------------------------------------
 
 
 def _wet_cfg(weight=8):
@@ -232,7 +232,7 @@ def test_cap_grade():
 
 
 def test_weights_sum_to_100_with_ten_factors():
-    # Phase 3: the ten factors are live and the weights sum to 100 (the load-time assert).
+    # the ten factors are live and the weights sum to 100 (the load-time assert).
     from parcels.config import find_config, load_config
 
     weights = load_config(find_config())["scoring"]["weights"]

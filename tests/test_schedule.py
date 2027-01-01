@@ -1,4 +1,4 @@
-"""Offline tests for the generated auto-refresh schedule (P4-M3).
+"""Offline tests for the generated auto-refresh schedule.
 
 The generators are pure text; tests assert the wrapper is freshness-gated, the
 launchd/cron artifacts encode the cadence, and nothing leaks the host home dir or

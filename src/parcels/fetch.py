@@ -3,7 +3,7 @@
 `run_fetch` downloads each source for a 5-digit county FIPS into data/raw/<fips>/,
 clipped to the parcels' bounding box + buffer, and writes a manifest. The manifest
 records a top-level `acquired_at` plus, per ok source, an `acquired_at` stamp taken
-from the newest file mtime under that source's dir (P4-M2 download-recency input).
+from the newest file mtime under that source's dir (used by the freshness check).
 It is the backbone that turns the screener into an any-(TX)-county tool.
 
 Sources (all free/keyless): parcels = TxGIO StratMap per-county zip in TX, a statewide
@@ -854,7 +854,7 @@ def run_fetch(
         try:
             count, detail = fn()
             entry = {"name": name, "status": "ok", "count": count, "detail": detail}
-            # P4-M2: stamp per-source download recency from the newest file mtime (not
+            # stamp per-source download recency from the newest file mtime (not
             # wall-clock — a --force-less skip downloads nothing; acs has no raw dir).
             if name in cfg.get("raw", {}):
                 m = io.newest_mtime(io.resolve_path(root, cfg["raw"][name]["dir"]))

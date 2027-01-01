@@ -80,8 +80,8 @@ def _has_columns(path: Path, required: list[str] | None) -> bool:
 
 
 def filtered_current(cfg: dict, root: Path) -> bool:
-    """True if filtered.parquet exists AND carries the mailing columns P4-M1 added.
-    A pre-P4-M1 interim lacks them, so it is stale -> recompute filter (D30)."""
+    """True if filtered.parquet exists AND carries the mailing columns.
+    An older interim file lacks them, so it is stale -> recompute filter (D30)."""
     p = io.resolve_path(root, cfg["interim"]["filtered"])
     return _has_columns(p, cfg.get("interim", {}).get("filtered_required_columns"))
 
@@ -183,7 +183,7 @@ def run_pipeline(
 ) -> dict[str, Any]:
     """Fetch(-if-missing), then the reuse cascade, then the four exports. Returns
     {"fetch": stats|None, "stages": {stage: "computed"|"reused"}, "exports": {...}}.
-    `refetch` (P4-M3) force re-downloads every raw source and implies a full recompute
+    `refetch` force re-downloads every raw source and implies a full recompute
     on the new raw. Exceptions propagate (the CLI lets them; the UI wraps this call)."""
     result: dict[str, Any] = {"fetch": None, "stages": {}, "exports": {}}
 
@@ -203,7 +203,7 @@ def run_pipeline(
         result["fetch"] = stats
         _emit(report, StageEvent("fetch", "done", result=stats))
     else:
-        # parcels exist but a later source (e.g. a Phase 2 env layer) may be absent
+        # parcels exist but a later source (e.g. an environmental layer) may be absent
         # — top up just those, merging the manifest, without a full re-fetch.
         missing = fetch_mod.missing_sources(cfg, root)
         if missing:
@@ -218,7 +218,7 @@ def run_pipeline(
     reuse = cfg["run"]["reuse_interim"] and not fresh and not refetch
     present = {k: io.resolve_path(root, cfg["interim"][k]).exists()
                for k in ("filtered", "funnel", "enriched", "scored")}
-    present["filtered"] = filtered_current(cfg, root)  # stale (pre-P4-M1) columns -> recompute
+    present["filtered"] = filtered_current(cfg, root)  # stale (older) columns -> recompute
     present["enriched"] = enriched_current(cfg, root)  # stale (pre-Phase-2) columns -> recompute
     plan = plan_stages(present, reuse)
 

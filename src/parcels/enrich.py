@@ -1,11 +1,10 @@
 """enrich (survivors only): mean slope, distance to nearest major road and city,
 inside_city, tract growth (ACS), Polsby-Popper, owner signal, value_per_acre.
 
-All vector work is in the working CRS (EPSG:32138). Slope is computed on the DEM
-in its native geographic CRS with pixel spacing converted to meters (the SPEC's
-"otherwise handle the units correctly" option), then sampled per parcel. The only
+All vector work is in the working CRS. Slope is computed on the DEM
+in its native geographic CRS with pixel spacing converted to meters (so the
+units match), then sampled per parcel. The only
 network access is acs.get_growth (cached); after the cache exists there is none.
-See M3.
 """
 
 from __future__ import annotations
@@ -108,7 +107,7 @@ def polsby_popper(survivors: gpd.GeoDataFrame) -> pd.Series:
     return pp.replace([np.inf, -np.inf], np.nan)
 
 
-# --- environmental factors (Phase 2) ---------------------------------------
+# --- environmental factors ---------------------------------------
 
 
 def _load_env_vector(name: str, cfg: dict, root: Path, working):
@@ -272,7 +271,7 @@ def owner_signal(
     """Return (out_of_state, hold_years, no_mail_state_mask, no_acq_date_mask).
 
     "Out of state" is relative to the county's home state (project.state_abbr, set by
-    resolve_county from the FIPS — "TX" for Texas), not a hardcode (P5-M2a/D37)."""
+    resolve_county from the FIPS — "TX" for Texas), not a hardcode (D37)."""
     home = cfg.get("project", {}).get("state_abbr")
     if not home:
         raise ValueError("project.state_abbr is unset (resolve_county sets it from the county "
@@ -354,8 +353,8 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
     # value per acre
     surv["value_per_acre"] = surv["mkt_value"] / surv["gis_acres"]
 
-    # environmental factors (Phase 2). A missing/empty source -> NaN here; scoring
-    # turns NaN into half points + a flag (D24). Not yet used by the score (M4).
+    # environmental factors. A missing/empty source -> NaN here; scoring
+    # turns NaN into half points + a flag (D24).
     wet_gdf, wet_status = _load_env_vector("wetlands", cfg, root, working)
     surv["pct_wetland"] = wetland_pct(surv, wet_gdf, cfg)
     env_meta = {"wetlands": {"status": wet_status, "n_missing": int(surv["pct_wetland"].isna().sum())}}
@@ -393,13 +392,13 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
     surv["soil_rating"] = np.fmax(septic, dwelling)  # worse of the two (NaN only if both NaN)
     env_meta["soils"] = {"status": soil_status, "n_missing": int(surv["soil_rating"].isna().sum())}
 
-    # valuation (Phase 3): appraisal-peer value ratio (offline; reads parcels_clean)
+    # valuation: appraisal-peer value ratio (offline; reads parcels_clean)
     val, val_meta = valuation.compute_value_ratio(surv, cfg, root)
     surv["comp_n"] = val["comp_n"]
     surv["comp_median_vpa"] = val["comp_median_vpa"]
     surv["value_ratio"] = val["value_ratio"]
 
-    # flags (append to imp_zero_fallback set in M2)
+    # flags (append to imp_zero_fallback, set by filter)
     surv["flags"] = merge_flags(
         surv["flags"],
         [(no_acq, "no_acq_date"), (no_mail, "no_mail_state"), (tract_no_base, "tract_no_base")],
@@ -409,7 +408,7 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
     io.write_geoparquet(surv, io.resolve_path(root, cfg["interim"]["enriched"]))
 
     # Record the ACS vintages actually used, so `summary` reports the real growth
-    # window instead of guessing from cached filenames (M5 limitation, fixed).
+    # window instead of guessing from cached filenames.
     meta = {
         "acs_base": base_v,
         "acs_current": cur_v,

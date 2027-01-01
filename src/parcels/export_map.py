@@ -5,10 +5,10 @@ basemap tiles (needs a connection to view, not to build — no network here).
 
 All scored parcels are filled by grade with a three-colour legend; the top 50 are
 outlined and rank-labelled; each parcel's popup carries acres, owner, score,
-grade, the six sub-scores (by their DATA MODEL names, so they are traceable),
+grade, the ten sub-scores (by their CSV names, so they are traceable),
 percent floodplain, and flags. Flood zones, city limits, and major roads are
 toggle layers, off by default. Geometry is simplified at map.simplify_tolerance_m
-and coordinates are rounded, to keep the file well under map.max_bytes. See M6.
+and coordinates are rounded, to keep the file well under map.max_bytes.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ ESRI_ATTR = "Tiles &copy; Esri"
 ESRI_STREET = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
 ESRI_IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
 
-# slim popup schema: only what the SPEC popup needs (keeps the embedded GeoJSON
+# slim popup schema: only what the popup needs (keeps the embedded GeoJSON
 # small and avoids carrying mailing address / value fields into the HTML).
 POPUP_FIELDS = [
     "prop_id", "gis_acres", "owner_name", "score", "grade",

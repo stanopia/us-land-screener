@@ -1,4 +1,4 @@
-"""roads: the road-source seam (P5-M1, D36).
+"""roads: the road-source seam (D36).
 
 Which road network feeds the frontage exclusion (filters) and the major-road
 distance/name (enrich, map, PDF) is chosen per county from config `roads`: Texas

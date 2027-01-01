@@ -1,9 +1,9 @@
 """filter: clean, use/acreage filter, hard exclusions (flood, no_frontage,
-gov_owner) in SPEC order, and the funnel.
+gov_owner) in a fixed order, and the funnel.
 
-All vector work is in the working CRS (EPSG:32138, meters). gis_acres comes from
+All vector work is in the working CRS (meters, chosen per county). gis_acres comes from
 geometry, never from legal_acres. Exclusions run on the post-acreage survivor set
-and record the FIRST failing rule as exclusion_reason. See M2.
+and record the FIRST failing rule as exclusion_reason.
 """
 
 from __future__ import annotations

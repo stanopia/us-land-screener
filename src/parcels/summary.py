@@ -1,8 +1,8 @@
 """summary: write out/run_summary.json and echo it.
 
-The summary carries the M2 funnel stages (so criterion 4's reconcile check runs
+The summary carries the funnel stages (so they can be checked
 against the JSON), the scored count, the count per grade (which sums to scored),
-the dataset tax_year, and the ACS growth window used. See M5.
+the dataset tax_year, and the ACS growth window used.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
         if vintages:
             acs_window = {"base": vintages[0], "current": vintages[-1]}
 
-    # notes travel to outputs (this JSON now, the M7 PDF footer later) so uniform
+    # notes travel to outputs (this JSON and the PDF footer) so uniform
     # flags and the shortened ACS window are explained rather than read as anomalies.
     notes = [
         (meta.get("parcels") or {}).get("acq_note") or
@@ -64,11 +64,11 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
         span = acs_window["current"] - acs_window["base"]
         notes.append(
             f"tract_growth_pct spans a {span}-year ACS window "
-            f"({acs_window['base']}->{acs_window['current']}), not the SPEC's 4-year; "
+            f"({acs_window['base']}->{acs_window['current']}), not a 4-year one; "
             "the growth threshold is unchanged (D15)."
         )
 
-    # environmental factors (Phase 2): status per source; missing ones scored half (D24)
+    # environmental factors: status per source; missing ones scored half (D24)
     env = meta.get("env", {})
     for name, info in env.items():
         if info.get("status") != "ok":
@@ -89,7 +89,7 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
             f"{val.get('n_unusable_value', 0)} no usable value (half points, flagged no_comps)."
         )
 
-    # road source (P5-M1): only the non-default (TIGER) source carries a note, so
+    # road source: only the non-default (TIGER) source carries a note, so
     # Kaufman/TxDOT stdout + PDF footer are unchanged.
     ps = meta.get("parcels") or {}
     if ps.get("note"):
@@ -99,7 +99,7 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
     if rd.get("note"):
         notes.append(f"roads: {rd['note']}")
 
-    # working CRS (P5-M2a): note only a per-county-derived CRS (auto UTM or a county
+    # working CRS: note only a per-county-derived CRS (auto UTM or a county
     # override); TX/state_working and an explicit int print nothing (Kaufman unchanged).
     cm = meta.get("crs") or {}
     basis = cm.get("basis") or ""
@@ -107,7 +107,7 @@ def build_summary(cfg: dict, root: Path, today: date | None = None) -> dict:
         notes.append(f"working CRS: EPSG:{cm['working']} ({basis}); acres/distances are "
                      "computed in this projection (D37).")
 
-    # data-staleness (P4-M2): advisory only; None if cfg has no `staleness` block.
+    # data-staleness: advisory only; None if cfg has no `staleness` block.
     # staleness.report never raises (this runs in the PDF path too).
     freshness = staleness.report(cfg, root, today=today, tax_year=tax_year)
 

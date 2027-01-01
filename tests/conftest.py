@@ -6,7 +6,7 @@ socket.create_connection -> socket.socket, so patching socket.socket is enough.
 No pytest-socket dependency.
 
 Synthetic geodata fixtures are written to ``tmp_path`` (never ``tests/fixtures``
-or ``data/raw``) so M1's discovery/inspection/profile logic can be tested offline.
+or ``data/raw``) so the discovery/inspection/profile logic can be tested offline.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def _no_network(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _clean_workspace_env(monkeypatch):
-    """PARCELS_ROOT/PARCELS_CONFIG now steer the CLI (P4-M4); clear them so a
+    """PARCELS_ROOT/PARCELS_CONFIG steer the CLI; clear them so a
     developer's exported shell env can't silently redirect CLI/locate tests."""
     monkeypatch.delenv("PARCELS_ROOT", raising=False)
     monkeypatch.delenv("PARCELS_CONFIG", raising=False)

@@ -1,6 +1,6 @@
 """outreach: build an owner mailing-list CSV for the top-N ranked parcels.
 
-Phase 4 (P4-M1). The list is drawn ONLY from the public appraisal roll already
+The list is drawn ONLY from the public appraisal roll already
 carried through the pipeline (owner name + mailing address columns mapped in
 field_map) — no skip tracing, no third-party lookup. It therefore contains owner
 PII and is written under out/{fips}/ (gitignored) and never committed; no mailing
@@ -24,9 +24,9 @@ import pandas as pd
 
 from . import io, parcel_source
 
-# The street-level mailing fields P4-M1 added: confined to this mailing list and
+# The street-level mailing fields: confined to this mailing list and
 # asserted OUT of the top-50 CSV / map / PDF / UI table by tests. (owner_name,
-# mail_city, mail_state and situs predate P4-M1 and already appear in those
+# mail_city, mail_state and situs already appear in those
 # gitignored outputs, so they are deliberately not in this set.)
 MAIL_ONLY_COLUMNS = ("mail_addr", "mail_line1", "mail_line2", "mail_zip")
 
@@ -60,7 +60,7 @@ def build_mailing_list(scored: pd.DataFrame, cfg: dict, top_n: int | None = None
     """Return the top-N owner mailing rows in configured column order (pure).
 
     Raises ValueError naming the missing columns when `scored` predates the
-    mailing fields (a pre-P4-M1 interim), so callers can tell the user to re-run.
+    mailing fields (an older interim file), so callers can tell the user to re-run.
     """
     oc = cfg["outreach"]
     columns: list[str] = list(oc["columns"])
@@ -71,7 +71,7 @@ def build_mailing_list(scored: pd.DataFrame, cfg: dict, top_n: int | None = None
     if missing:
         raise ValueError(
             "scored data is missing mailing columns: " + ", ".join(missing)
-            + " — regenerate with `parcels run` (it predates the P4-M1 mailing fields)"
+            + " — regenerate with `parcels run` (it predates the mailing fields)"
         )
 
     n = oc["top_n"] if top_n is None else top_n

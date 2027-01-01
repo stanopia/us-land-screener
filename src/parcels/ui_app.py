@@ -58,7 +58,7 @@ def _mail_bytes(_cfg: dict, _root: Path, key: tuple) -> bytes | None:
     fingerprint (`key` = path + mtime + size) so reruns — every slider tick or
     search keystroke — don't re-read scored.parquet (with geometry) and rebuild it.
     The leading-underscore args are excluded from Streamlit's cache hashing.
-    Returns None when scored data is missing or predates the P4-M1 mail fields, or when
+    Returns None when scored data is missing or predates the mail fields, or when
     the parcel source's terms rule out a mailing list (D41)."""
     try:
         return outreach.mailing_list_bytes(_cfg, _root)
@@ -178,7 +178,7 @@ def _show_results(cfg: dict, root: Path) -> None:
         bits.append(f"last run {dash.generated_at:%Y-%m-%d %H:%M}")
     st.caption(" · ".join(bits))
 
-    # data-staleness banner (P4-M2), assessed live as of today
+    # data-staleness banner, assessed live as of today
     fresh = dash.staleness
     if fresh:
         c = fresh["counts"]
@@ -289,7 +289,7 @@ def _show_results(cfg: dict, root: Path) -> None:
                            file_name=f"parcel_01_{dash.fips}.pdf", mime="application/pdf")
     # Owner mailing list carries PII (names + addresses): built in memory (cached by
     # the scored-parquet fingerprint), never written into the app or committed. Hidden
-    # if scored data is missing or predates P4-M1.
+    # if scored data is missing or predates the mail fields.
     scored_p = io.resolve_path(root, cfg["interim"]["scored"])
     mail_bytes = None
     if scored_p.exists():

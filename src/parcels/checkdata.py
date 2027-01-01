@@ -1,7 +1,7 @@
 """check-data: verify each configured raw source exists, loads, and has a CRS.
 
 Exits non-zero and names the bad source(s). DEM-covers-parcels is a WARN, not a
-failure (the exit contract is present + loads + has-CRS). See M1.
+failure (the exit contract is present + loads + has-CRS).
 """
 
 from __future__ import annotations

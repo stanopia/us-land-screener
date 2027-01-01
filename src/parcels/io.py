@@ -1,7 +1,7 @@
 """I/O helpers: discovery, inspection, and attribute reads for raw sources.
 
-M1 implements read-only discovery/inspection used by check-data and profile.
-M2 adds load/reproject/repair/dedupe and GeoParquet read/write.
+Read-only discovery and inspection (used by check-data and profile), plus
+load/reproject/repair/dedupe and GeoParquet read/write.
 """
 
 from __future__ import annotations
@@ -110,7 +110,7 @@ def crs_label(crs_like) -> str | None:
 
 def _candidate_layers(path: Path) -> list[str]:
     # .gpkg (like .gdb) can hold multiple named layers, often not named after the file
-    # (P5-M2b BYO parcels); enumerate them so select_vector can match by `layer`.
+    # (user-supplied parcels); enumerate them so select_vector can match by `layer`.
     if path.suffix.lower() in (".gdb", ".gpkg") or path.is_dir():
         return list_layers(path)
     return [path.stem]
@@ -215,7 +215,7 @@ def bounds_to_crs(bounds, src_crs, dst_crs) -> tuple[float, float, float, float]
     return tuple(float(x) for x in gs.total_bounds)
 
 
-# --- M2: load / repair / dedupe / GeoParquet -------------------------------
+# --- load / repair / dedupe / GeoParquet -------------------------------
 
 
 def load_vector(source: str, spec: dict, root: Path, to_crs=None, columns=None) -> gpd.GeoDataFrame:

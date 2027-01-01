@@ -1,4 +1,4 @@
-"""M2 exclusion-rule tests (SPEC criterion 6), offline synthetic geometries."""
+"""Exclusion-rule tests: offline synthetic geometries."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""M4 criterion 7: shape sub-score extremes.
+"""Shape sub-score extremes.
 
 A compact square scores full shape points; a long thin strip scores zero. The
 Polsby-Popper values come from real geometry via enrich.polsby_popper so the

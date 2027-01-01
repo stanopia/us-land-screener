@@ -1,8 +1,8 @@
-"""parcel_source: the parcel-source seam (P5-M2b, D38).
+"""parcel_source: the parcel-source seam (D38).
 
 Which parcel dataset the pipeline reads is chosen per county from config `parcels`,
 mirroring the D36 roads seam: TxGIO StratMap in TX, a user-supplied file elsewhere.
-Each source names a `field_map.<source>` that maps DATA MODEL names to a source
+Each source names a `field_map.<source>` that maps standard names to a source
 column (str), `null` (the file lacks it -> a blank column; only for non-required
 fields), or `{value: X}` (a constant, e.g. `tax_year: {value: 2024}`).
 
@@ -59,7 +59,7 @@ def mapped_columns(fm: dict) -> list[str]:
 
 
 def apply_field_map(gdf: gpd.GeoDataFrame, fm: dict, required, numeric) -> gpd.GeoDataFrame:
-    """Rename str-mapped columns to DATA MODEL names, add null (blank) and constant
+    """Rename str-mapped columns to standard names, add null (blank) and constant
     columns, and check numeric dtypes. Pure; raises ValueError on a bad mapping. For
     StratMap (all str, none null/const) this is exactly today's rename — nothing added."""
     unmapped = [f for f in required if fm.get(f) is None]

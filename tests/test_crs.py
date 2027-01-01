@@ -1,4 +1,4 @@
-"""Offline tests for the per-county working-CRS rule + home-state abbr (P5-M2a, D37).
+"""Offline tests for the per-county working-CRS rule + home-state abbr (D37).
 
 TX is pinned to 32138 via crs.state_working and must never read the filesystem for
 its CRS (the byte-identical invariant); non-TX auto-resolves a NAD83 UTM zone from

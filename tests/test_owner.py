@@ -1,4 +1,4 @@
-"""M4 criterion 8: a null acquisition date scores hold = 0, sets no_acq_date,
+"""A null acquisition date scores hold = 0, sets no_acq_date,
 and still yields a computed total.
 
 This flows the D13 owner signal (date_acq_usable false) through merge_flags and

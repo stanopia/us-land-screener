@@ -106,7 +106,7 @@ def list_counties(cfg_raw: dict, root: Path) -> list[CountyOption]:
         has_outputs = sum_path.exists()
         last_run = datetime.fromtimestamp(sum_path.stat().st_mtime) if has_outputs else None
         # TX counties come from the committed table; a non-TX county on disk is named
-        # from its fetch manifest (P5-M2b BYO), else the bare-FIPS fallback.
+        # from its fetch manifest (a user-supplied parcel file), else the bare-FIPS fallback.
         name = table.get(f) or _disk_county_name(root, man_tpl, f) or f"County {f}"
         options.append(CountyOption(f, name, has_raw, has_outputs, last_run))
     return sorted(options, key=lambda o: o.name)

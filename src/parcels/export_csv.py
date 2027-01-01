@@ -1,10 +1,10 @@
-"""export_csv: write out/top50.csv with the DATA MODEL header in SPEC order.
+"""export_csv: write out/top50.csv with a fixed header and column order.
 
-Columns and their order are fixed by the SPEC (criterion 9). Sub-scores and the
+Columns and their order are fixed (CSV_COLUMNS). Sub-scores and the
 total are written to config csv_decimals (2); a few other floats are rounded for
 readability only (this never affects the sub-score-sum or ranking checks).
 value_suspect rows show ``n/a`` in both offer columns (D9). lat/lon are the
-parcel centroid in WGS84 and maps_url is a Google Maps link to that point. See M5.
+parcel centroid in WGS84 and maps_url is a Google Maps link to that point.
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
-"""M6 offline test: the Folium map builder renders grade colours, a legend, and
-the six sub-scores in popups. Building a map is offline (tiles are URL refs, not
+"""Offline test: the Folium map builder renders grade colours, a legend, and
+the sub-scores in popups. Building a map is offline (tiles are URL refs, not
 fetched), so this runs under the socket block.
 """
 
@@ -37,7 +37,7 @@ def test_build_map_grades_legend_and_subscore_popups(scoring_cfg):
     # three grade colours present (legend + fills)
     for color in export_map.GRADE_COLORS.values():
         assert color in html
-    # popups carry all nine sub-scores by their DATA MODEL names (criterion 10 proxy)
+    # popups carry the sub-scores by their CSV names
     for k in ["s_flat", "s_road", "s_city", "s_growth", "s_shape", "s_owner",
               "s_wetlands", "s_soils", "s_canopy", "s_value"]:
         assert k in html

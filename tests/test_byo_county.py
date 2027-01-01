@@ -1,5 +1,5 @@
-"""End-to-end offline proof that a non-TX county runs on bring-your-own parcels
-(P5-M2b). A fabricated Oklahoma County (40109): auto-UTM CRS (26914), TIGER roads,
+"""End-to-end offline proof that a non-TX county runs on bring-your-own parcels.
+A fabricated Oklahoma County (40109): auto-UTM CRS (26914), TIGER roads,
 BYO parcel file mapped by field_map.file, home state OK. No network (socket block;
 ACS from a fixture cache). This is the first synthetic full-pipeline test."""
 

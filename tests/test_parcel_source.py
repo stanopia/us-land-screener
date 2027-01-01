@@ -1,4 +1,4 @@
-"""Offline tests for the parcel-source seam (P5-M2b, D38): source selection, the
+"""Offline tests for the parcel-source seam (D38): source selection, the
 per-source field_map (rename / null / constant / numeric-check), the byte-identical
 read contract for StratMap, and load_parcels on a real synthetic file incl. .gpkg."""
 

@@ -204,7 +204,7 @@ def test_enriched_missing_invalidates_scored_before_enrich(monkeypatch, tmp_path
 
 
 def test_stale_filtered_recomputes_from_filter(monkeypatch, tmp_path, cfg):
-    # D30: a pre-P4-M1 filtered.parquet lacks the mailing columns -> filtered_current
+    # D30: an older filtered.parquet lacks the mailing columns -> filtered_current
     # is False -> filter recomputes, cascading to enrich + score.
     import pandas as pd
     calls, events = [], []
@@ -226,7 +226,7 @@ def test_stale_filtered_recomputes_from_filter(monkeypatch, tmp_path, cfg):
 
 
 def test_refetch_forces_fetch_and_full_recompute(monkeypatch, tmp_path, cfg):
-    # P4-M3: --refetch force-downloads all raw and recomputes everything, even with
+    # --refetch force-downloads all raw and recomputes everything, even with
     # every interim present (which would otherwise be reused), and skips the top-up path.
     calls, events = [], []
     _install(monkeypatch, calls)

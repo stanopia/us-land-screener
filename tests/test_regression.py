@@ -1,4 +1,4 @@
-"""Phase 1 regression: a fresh Kaufman (48257) run reproduces the pre-refactor
+"""Regression: a fresh Kaufman (48257) run reproduces the pre-refactor
 top50.csv byte-for-byte (baseline hash captured before the county refactor).
 
 Runs in-process (ACS from cache -> no socket) and skips where the Kaufman raw
