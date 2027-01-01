@@ -5,8 +5,8 @@ basemap tiles (needs a connection to view, not to build — no network here).
 
 All scored parcels are filled by grade with a three-colour legend; the top 50 are
 outlined and rank-labelled; each parcel's popup carries acres, owner, score,
-grade, the ten sub-scores (by their CSV names, so they are traceable),
-percent floodplain, and flags. Flood zones, city limits, and major roads are
+grade, the points for each of the ten factors,
+percent in a flood zone, and data gaps in plain words. Flood zones, city limits, and major roads are
 toggle layers, off by default. Geometry is simplified at map.simplify_tolerance_m
 and coordinates are rounded, to keep the file well under map.max_bytes.
 """
@@ -20,7 +20,7 @@ import geopandas as gpd
 import numpy as np
 import shapely
 
-from . import io
+from . import io, summary
 from . import roads as roads_mod
 
 GRADE_COLORS = {"A": "#1a9850", "B": "#fdae61", "C": "#d73027"}  # green / amber / red
@@ -42,10 +42,11 @@ POPUP_FIELDS = [
 ]
 POPUP_ALIASES = [
     "Parcel ID", "Acres", "Owner", "Score", "Grade",
-    "Flatness (s_flat)", "Road (s_road)", "City (s_city)", "Growth (s_growth)",
-    "Shape (s_shape)", "Owner sig. (s_owner)",
-    "Wetlands (s_wetlands)", "Soils (s_soils)", "Canopy (s_canopy)", "Value (s_value)",
-    "% floodplain", "Appraised / peer $/ac", "Flags",
+    "Points: flat land", "Points: road access", "Points: close to a city",
+    "Points: population growth", "Points: compact shape", "Points: out-of-state owner",
+    "Points: little wetland", "Points: buildable soil", "Points: few trees",
+    "Points: low value for area",
+    "% in flood zone", "Value vs similar land (1 = same)", "Data gaps and warnings",
 ]
 
 
@@ -87,6 +88,7 @@ def build_map(
     for c in ["gis_acres", "score", "s_flat", "s_road", "s_city", "s_growth", "s_shape",
               "s_owner", "s_wetlands", "s_soils", "s_canopy", "s_value", "value_ratio"]:
         slim[c] = slim[c].round(2)
+    slim["flags"] = ["; ".join(summary.flag_labels(f, cfg)) for f in slim["flags"]]
     slim["pct_floodplain"] = slim["pct_floodplain"].round(1)
     slim["rank"] = scored["rank"].to_numpy()
     slim = _prep(slim, tol, wgs)
@@ -135,7 +137,7 @@ def build_map(
     if flood is not None and len(flood):
         folium.GeoJson(
             _prep(flood[[flood.geometry.name]], tol, wgs),
-            name="Flood zones (SFHA)", show=False,
+            name="Flood zones (FEMA)", show=False,
             style_function=lambda f: {"fillColor": "#3182bd", "color": "#3182bd",
                                       "weight": 0.3, "fillOpacity": 0.3},
         ).add_to(m)

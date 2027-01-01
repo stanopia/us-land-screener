@@ -449,7 +449,7 @@ roads:
       major_values: [S1100, S1200]  # primary + secondary; TIGER has no FM class (D36)
       name_field: FULLNAME
       # printed in run_summary notes / the PDF footer only when this source is active
-      note: "road network is Census TIGER/Line 2024 (per-county): major = MTFCC S1100/S1200; frontage counts vehicular public roads only; roads across the county line are not included (D36)."
+      note: "from the 2024 Census road map (TIGER/Line). Major means interstates and U.S. and state highways. Roads across the county line are not included."
 
 # --- parcel source (D38) -------------------------------------------
 # Which parcel dataset the pipeline reads, mirroring the roads seam. `source: auto`
@@ -478,8 +478,8 @@ parcels:
       fetch: parcels_wi
       field_map: wisconsin
       vintage_label: Wisconsin statewide parcels V12
-      note: "Wisconsin publishes no market value for parcels with agricultural, undeveloped or agricultural-forest land, so most farmland shows a blank value and offer, is flagged value_suspect and no_comps, and scores half points on value. Land enrolled only in the managed-forest programs is not screened (D41)."
-      acq_note: "no_acq_date flags every parcel by design: the Wisconsin source has no acquisition date, so the hold component is 0 for all."
+      note: "Wisconsin publishes no market value for parcels with agricultural, undeveloped or agricultural-forest land, so most farmland shows a blank value and scores half points on value. Land enrolled only in the managed-forest programs is not screened."
+      acq_note: "Purchase dates: the Wisconsin parcel data has none, so no parcel earns points for long ownership."
       overrides:                # laid onto the config for Wisconsin counties only
         filters:
           # 1 residential (vacant only: the improvement test still applies), 4 agricultural,
@@ -494,8 +494,8 @@ parcels:
             parcels: {vintage_key: fetch.parcels_wi.vintage, url_key: null, max_vintage_age_months: 30}
         ui:
           flag_glossary:
-            no_acq_date: "On every parcel by design: the Wisconsin source has no acquisition date, so the owner-hold component scores 0 for all."
-            value_suspect: "Market value is missing or below the configured floor. Wisconsin publishes none for farmland, so this is common here; the parcel stays in the ranking but its offer shows blank."
+            no_acq_date: "On every parcel: the Wisconsin parcel data has none, so no parcel earns points for long ownership."
+            value_suspect: "Market value is missing or below the configured floor. Wisconsin publishes none for farmland, so this is common here. The parcel stays in the ranking."
     montana:
       label: Montana Cadastral Framework
       fetch: parcels_mt
@@ -503,8 +503,8 @@ parcels:
       vintage_label: Montana Cadastral Framework
       # The layer's metadata says state law restricts using agency lists of people as mailing lists.
       outreach_blocked: "Montana restricts using state owner lists for mailings, so this tool does not build one there."
-      note: "Montana values farm, grazing and forest land on what it can produce, not what it would sell for. Those parcels fall below the value floor, show a blank offer, are flagged value_suspect and no_comps, and score half points on value (D41)."
-      acq_note: "no_acq_date flags every parcel by design: the Montana source has no acquisition date, so the hold component is 0 for all."
+      note: "Montana values farm, grazing and forest land on what it can produce, not what it would sell for. Those values are too low to use, so the parcels score half points on value."
+      acq_note: "Purchase dates: the Montana parcel data has none, so no parcel earns points for long ownership."
       overrides:
         filters: {use_codes: ["Vacant Land", "VAC_R - Vacant Land - Rural"]}
         staleness:
@@ -512,29 +512,30 @@ parcels:
             parcels: {vintage_key: fetch.parcels_mt.vintage, url_key: null}
         ui:
           flag_glossary:
-            no_acq_date: "On every parcel by design: the Montana source has no acquisition date, so the owner-hold component scores 0 for all."
-            value_suspect: "The appraised value is missing or below the configured floor. Montana values farm and grazing land on what it produces, so this is common here; the parcel stays in the ranking but its offer shows blank."
+            no_acq_date: "On every parcel: the Montana parcel data has none, so no parcel earns points for long ownership."
+            value_suspect: "The appraised value is missing or below the configured floor. Montana values farm and grazing land on what it produces, so this is common here. The parcel stays in the ranking."
     north_carolina:
       label: NC OneMap statewide parcels
       fetch: parcels_nc
       field_map: north_carolina
       vintage_label: NC OneMap
-      note: "North Carolina publishes no tax year, so the year shown is when the state last refreshed this county. Land use isn't comparable between counties, so vacant means no improvement value. Values are market, assessed or appraised depending on the county, and farmland in present-use programs may be valued below market (D41)."
-      acq_note: "no_acq_date flags every parcel by design: acquisition dates are not read from the North Carolina source, so the hold component is 0 for all."
+      note: "North Carolina publishes no tax year, so the year shown is when the state last refreshed this county. Land use isn't comparable between counties, so vacant means no improvement value. Values are market, assessed or appraised depending on the county, and farmland in present-use programs may be valued below market."
+      acq_note: "Purchase dates: they are not read from the North Carolina data, so no parcel earns points for long ownership."
       overrides:
         staleness:
           sources:
             parcels: {vintage_key: fetch.parcels_nc.vintage, url_key: null}
         ui:
           flag_glossary:
-            no_acq_date: "On every parcel by design: acquisition dates are not read from the North Carolina source, so the owner-hold component scores 0 for all."
-            imp_zero_fallback: "On every parcel by design: North Carolina land-use codes differ by county, so the vacant-land test is improvement value == 0. The roll can miss recent construction, so check a recent aerial photo (D43)."
+            no_acq_date: "On every parcel: they are not read from the North Carolina data, so no parcel earns points for long ownership."
+            imp_zero_fallback: "On every parcel: North Carolina land-use codes differ by county, so a parcel counts as vacant when the tax roll shows no building value. The roll can miss recent construction, so check a recent aerial photo."
     file:
       label: user-supplied parcel file (bring your own)
       fetch: null               # never downloaded: drop a file into raw.parcels.dir
       field_map: file
       vintage_label: null       # unknown -> the PDF prints the data's tax_year only
-      note: "parcels are a user-supplied file mapped by field_map.file; fields mapped to null are blank in outputs and their fallbacks are flagged (D38)."
+      acq_note: "Purchase dates are not read from your file, so no parcel earns points for long ownership."
+      note: "these come from your own file. Columns it lacks are left blank and flagged."
 
 # --- enrichment ------------------------------------------------------------
 enrich:
@@ -782,6 +783,20 @@ outreach:
   # later (higher-rank-number) row keeps dup_of_rank = the first row's rank.
   dedupe_key: [owner_name, mail_addr]
 
+# --- source names ----------------------------------------------------------
+# Plain names for the raw sources, shown in messages and the dashboard.
+source_labels:
+  parcels: County parcels
+  nfhl: FEMA flood zones
+  roads: Roads
+  dem: Ground elevation
+  tiger_places: City limits
+  tiger_tracts: Census tracts
+  wetlands: Wetlands
+  canopy: Tree cover
+  soils: Soils
+  acs: Population
+
 # --- ranking (determinism) -------------------------------------------------
 ranking:
   # score desc, then gis_acres desc, then prop_id asc.
@@ -790,6 +805,18 @@ ranking:
 # --- flags -----------------------------------------------------------------
 flags:
   known: [no_acq_date, value_suspect]   # set by the main scoring steps
+  # Plain words for each flag, shown in the PDF and dashboard. The CSV keeps the codes.
+  labels:
+    no_acq_date: No purchase date
+    imp_zero_fallback: No land-use code, so vacancy is inferred
+    value_suspect: Appraised value missing or very low
+    no_mail_state: No mailing state for the owner
+    tract_no_base: No earlier population to measure growth from
+    wetland_grade_cap: More than half wetland, so graded C at best
+    no_wetland_data: No wetland data
+    no_canopy_data: No tree-cover data
+    no_soil_data: No soil data
+    no_comps: Value could not be compared with similar land
   # D11 (resolved 2026-09-17): other flags are set where a fallback is used, such as:
   #   no_mail_state    (D7 — mailing state is null)
   #   tract_no_base    (D8 — tract base-year population 0/null)
@@ -872,31 +899,58 @@ ui:
   # subset — the full data-model set (sub-scores, raw soil ratings, etc.) stays in
   # the exported CSV (export_csv.CSV_COLUMNS). Any listed here but missing from the
   # CSV are reported in the UI, never dropped silently. `offer.show` adds the offers.
+  # Table headings in plain words; a column without one shows its CSV name.
+  column_labels:
+    rank: Rank
+    prop_id: Parcel ID
+    built_check: Built on?
+    grade: Grade
+    score: Score
+    gis_acres: Acres
+    owner_name: Owner
+    mail_state: Owner's state
+    situs: Address
+    stat_land_use: Land-use code
+    mkt_value: Appraised value
+    value_per_acre: Value an acre
+    offer_low: 30% of value
+    offer_high: 40% of value
+    nearest_city: Nearest city
+    dist_city_mi: Miles to city
+    nearest_major_road: Nearest major road
+    dist_major_road_mi: Miles to road
+    flags: Data gaps and warnings
+    maps_url: Map
+    source: Source
+    status: Status
+    vintage: Data date
+    vintage_age_months: Months old
+    acquired_at: Downloaded
+    download_age_days: Days since download
   table_columns: [rank, prop_id, grade, score, gis_acres, owner_name, mail_state,
                   situs, stat_land_use, mkt_value, value_per_acre, nearest_city, dist_city_mi, nearest_major_road,
                   dist_major_road_mi, flags, maps_url]
   search_columns: [prop_id, owner_name, situs, nearest_city]   # free-text filter targets
   # columns for the "Data sources & vintages" expander; any missing are reported, not dropped.
-  freshness_columns: [source, status, vintage, vintage_basis, vintage_age_months,
-                      acquired_at, acquired_basis, download_age_days]
+  freshness_columns: [source, status, vintage, vintage_age_months, acquired_at, download_age_days]
   funnel_labels:                # human labels for the funnel stages
-    total: All parcels (deduplicated)
-    use_filter: Vacant / agricultural use
-    acreage: Acreage window
-    excl_flood: Flood exclusion
-    excl_frontage: Road-frontage exclusion
-    excl_gov: Government-owner exclusion
+    total: All parcels (duplicates removed)
+    use_filter: Vacant or farm land
+    acreage: Right size
+    excl_flood: Not too much flood zone
+    excl_frontage: Near a road
+    excl_gov: Not government-owned
   flag_glossary:                # shown as a caveat whenever the flag appears in the top 50
-    no_acq_date: "On every parcel by design: StratMap's acquisition date is a constant snapshot, so the owner-hold component scores 0 for all (D13)."
-    imp_zero_fallback: "State land-use code was blank, so the vacant/ag test fell back to improvement value == 0 (D14/D17); common where the appraisal district leaves the land-use field empty. The roll can miss recent construction, so check a recent aerial photo (D43)."
-    value_suspect: "Market value is null/zero or value per acre is below the configured floor; the parcel stays in the ranking but its offer shows blank (D9)."
-    no_mail_state: "Mailing state is blank, so the out-of-state owner signal scores 0 rather than assuming out-of-state (D7)."
-    tract_no_base: "The census tract had 0/null base-year population, so tract growth scores 0 (D8)."
-    wetland_grade_cap: "More than half the parcel is vegetated wetland, so its grade is capped at C regardless of the other factors (D22)."
-    no_wetland_data: "No wetlands layer for this county, so the wetlands factor scored half points instead of penalizing it (D24)."
-    no_canopy_data: "No tree-canopy raster for this county, so the canopy factor scored half points (D24)."
-    no_soil_data: "Too little of the parcel is over a rated soil map unit, so the soils factor scored half points (D24)."
-    no_comps: "The appraisal-peer value factor couldn't be scored: too few comparable vacant/ag parcels nearby (within the configured radius and acreage band), or this parcel's own value was unusable (value_suspect); the value factor scored half points rather than rewarding a data gap (D26/D28)."
+    no_acq_date: "On every parcel: purchase dates are missing or can't be used, so no parcel earns points for long ownership."
+    imp_zero_fallback: "The land-use code was blank, so the parcel counts as vacant because the tax roll shows no building value. The roll can miss recent construction, so check a recent aerial photo."
+    value_suspect: "The appraised value is missing, zero or below the minimum per acre set in config.yaml. The parcel stays in the ranking, but its value isn't used."
+    no_mail_state: "The owner's mailing state is blank, so the parcel earns no out-of-state points."
+    tract_no_base: "The census tract had no population in the starting year, so growth can't be measured and scores 0."
+    wetland_grade_cap: "More than half the parcel is wetland, so it can't grade above C."
+    no_wetland_data: "There is no wetland map for this county, so wetland scored half points."
+    no_canopy_data: "There is no tree-cover data here, so tree cover scored half points."
+    no_soil_data: "Too little of the parcel has a soil rating, so soil scored half points."
+    no_comps: "There were too few similar parcels nearby, or this parcel's own value wasn't usable, so value scored half points."
   # County Appraisal District deep links for the top-50 prop_id column (UI ONLY; the
   # exported CSV is unchanged). Placeholders: {prop_id} (URL-encoded), {county}
   # (project.county_name, URL-encoded), and {tax_year} (the run's scored roll year; ""

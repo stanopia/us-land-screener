@@ -132,9 +132,10 @@ def test_byo_oklahoma_county_end_to_end(tmp_path, scoring_cfg):
     _, s = summary.run_summary(cfg, tmp_path)
     assert s["tax_year"] == 2024
     notes = " ".join(s["notes"])
-    assert "working CRS: EPSG:26914" in notes and "parcels: parcels are a user-supplied file" in notes
-    assert "roads: road network is Census TIGER" in notes
-    assert "vacancy inferred for" in notes  # D43
+    assert "projection: EPSG:26914" in notes and "Parcels: these come from your own file" in notes
+    assert "Texas" not in notes
+    assert "Roads: from the 2024 Census road map" in notes
+    assert "count as vacant only because" in notes  # D43
     assert isinstance(s["staleness"], dict)
 
     export_map.run_export_map(cfg, tmp_path)

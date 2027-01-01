@@ -30,12 +30,7 @@ import make_sample  # noqa: E402
 
 from parcels import config, export_csv, export_pdf, filters, summary  # noqa: E402
 
-FACTOR_LABELS = {
-    "flat": "Flat land", "road": "Road access", "city": "Close to a city",
-    "growth": "Population growth", "shape": "Compact shape", "owner": "Out-of-state owner",
-    "wetlands": "Little wetland", "soils": "Buildable soil", "canopy": "Few trees to clear",
-    "value": "Low value for area",
-}
+FACTOR_LABELS = {key: label for label, _, key in export_pdf.FACTORS}
 WARNINGS = {
     "imp_zero_fallback": "No land-use code, so vacancy is inferred. Look at a recent aerial photo.",
     "value_suspect": "The appraised value is missing or very low.",
@@ -160,7 +155,7 @@ def build(docs: Path) -> None:
     city_x = x1 + float(row["dist_city_mi"]) * export_pdf.M_PER_MILE
     places = gpd.GeoDataFrame(geometry=[box(city_x, y0 - 4e3, city_x + 6e3, y1 + 1e3)], crs=g.crs)
     flood = gpd.GeoDataFrame(geometry=[box(x0 - 1500, y1 + 500, x1 + 300, y1 + 900)], crs=g.crs)
-    notes = ["MADE-UP SAMPLE: every parcel, owner, road and city on this page is invented.",
+    notes = ["Made-up sample: every parcel, owner, road and city on this page is invented.",
              summary.vacancy_note(g["flags"], len(g))]
     pdf = out / "sample-report.pdf"
     export_pdf.render_pdf(g.loc[[row.name]], row, roads, flood, places,

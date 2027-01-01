@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import requests
 
 from parcels import pipeline
 
@@ -329,3 +330,86 @@ def test_run_tops_up_missing_env_source(monkeypatch, tmp_path, cfg):
     assert fetch_calls == [("fetch", "48257", False, ["wetlands"])]
     start = next(e for e in events if e.stage == "fetch" and e.status == "start")
     assert "missing raw sources" in start.detail and "wetlands" in start.detail
+
+
+# --- failed downloads -------------------------------------------------------
+
+
+def _error(kind, url="https://example.gov/layer?x=1", status=None):
+    req = requests.Request("GET", url).prepare()
+    resp = None
+    if status:
+        resp = requests.Response()
+        resp.status_code, resp.request, resp.url = status, req, url
+    return kind("raw (Caused by ...) internals", request=req, response=resp)
+
+
+@pytest.mark.parametrize("err, text", [
+    (_error(requests.HTTPError, status=503), "example.gov answered with error 503"),
+    (_error(requests.ConnectTimeout), "example.gov took too long to answer"),
+    (_error(requests.exceptions.ProxyError), "a proxy or firewall blocked the connection to example.gov"),
+    (_error(requests.ConnectionError), "could not connect to example.gov"),
+    (requests.ConnectionError("x"), "could not connect to the download site"),
+    (_error(requests.exceptions.ChunkedEncodingError), "the download from example.gov failed (ChunkedEncodingError)"),
+    (ValueError("its own message"), "its own message"),
+])
+def test_plain_error(err, text):
+    assert pipeline.fetch_mod.plain_error(err) == text
+
+
+def _failing_fetch(name, detail="example.gov answered with error 503"):
+    def fake(c, r, fips, force=False, only=None):
+        return {"county_name": "Test County, TX", "ok": 0, "total": 1, "raw_dir": "",
+                "sources": [{"name": name, "status": "FAILED", "detail": detail}]}
+    return fake
+
+
+def test_failed_required_download_stops_with_a_plain_message(monkeypatch, tmp_path, cfg):
+    from typer.testing import CliRunner
+
+    from parcels import cli
+    calls = []
+    _install(monkeypatch, calls)
+    cfg["source_labels"] = {"parcels": "County parcels"}
+    monkeypatch.setattr(pipeline.fetch_mod, "run_fetch", _failing_fetch("parcels"))
+    monkeypatch.setattr(cli, "_load", lambda county=None: (cfg, tmp_path, "48467"))
+    r = CliRunner().invoke(cli.app, ["run"])
+    assert r.exit_code == 1 and isinstance(r.exception, SystemExit)  # a message, not a traceback
+    assert "Could not get all the data for Test County, TX, so nothing was scored." in r.output
+    assert "County parcels (parcels): example.gov answered with error 503" in r.output
+    assert "run the same command again" in r.output
+    assert calls == []
+
+
+def test_failed_optional_or_refreshed_download_warns_and_continues(monkeypatch, tmp_path, cfg):
+    cfg["raw"]["wetlands"] = {"dir": "raw/wetlands", "optional": True}
+    d = pipeline.io.resolve_path(tmp_path, cfg["raw"]["parcels"]["dir"])
+    d.mkdir(parents=True)
+    (d / "parcels.shp").write_text("x")
+    check = pipeline.fetch_mod.check_fetched
+    fail = {n: _failing_fetch(n)(cfg, tmp_path, "48467") for n in ("wetlands", "parcels")}
+    assert "half points" in check(cfg, tmp_path, "48467", fail["wetlands"])[0]
+    assert "already on this computer" in check(cfg, tmp_path, "48467", fail["parcels"])[0]
+
+    events = []
+    _install(monkeypatch, [])
+    monkeypatch.setattr(pipeline.fetch_mod, "run_fetch", _failing_fetch("wetlands"))
+    res = pipeline.run_pipeline(cfg, tmp_path, "48467", report=events.append)
+    assert res["stages"]["score"] == "computed"
+    done = next(e for e in events if e.stage == "fetch" and e.status == "done")
+    assert done.detail.startswith("warning: wetlands was not downloaded")
+
+
+def test_network_failure_in_a_later_step_is_a_plain_message(monkeypatch, tmp_path, cfg):
+    from typer.testing import CliRunner
+
+    from parcels import cli
+
+    def boom(*a, **k):
+        raise _error(requests.ConnectionError)
+
+    monkeypatch.setattr(cli.pipeline, "run_pipeline", boom)
+    monkeypatch.setattr(cli, "_load", lambda county=None: (cfg, tmp_path, "48467"))
+    r = CliRunner().invoke(cli.app, ["run"])
+    assert r.exit_code == 1 and isinstance(r.exception, SystemExit)
+    assert "Download failed: could not connect to example.gov" in r.output

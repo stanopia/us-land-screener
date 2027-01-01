@@ -70,12 +70,11 @@ uv run parcels ui             # launch the local dashboard (Streamlit)
 `parcels ui` opens a local **Streamlit** dashboard in your browser: pick a
 county from the dropdown (every county in Texas, Wisconsin, Montana and North Carolina), click **Run screener** (it fetches the data
 first if that county isn't downloaded yet, then runs the pipeline with per-stage
-progress), and read the results — funnel with grade counts, the interactive map,
-a sortable/filterable decision-focused top-50 table whose **`prop_id` links to the
+progress), and read the results: how the list was narrowed, grade counts, the interactive map,
+and a top-50 table you can sort and filter, whose **Parcel ID links to the
 county appraisal district record** (Kaufman → esearch.kaufman-cad.org; other counties
 fall back to a web search until a template is added under `ui.cad_url_templates`),
-data caveats in a collapsible panel (the same flags the CSV carries; the CSV keeps the
-full column set), and **Download** buttons for the CSV and PDF. It runs the same
+data gaps in plain words (the CSV keeps the flag codes and every column), and **Download** buttons for the CSV and PDF. It runs the same
 pipeline as the command line, so the results are the same (D19).
 
 **Double-click launch.** On Windows, double-click `Launch Parcels Screener.bat`. On a Mac,
@@ -185,7 +184,7 @@ your file stay on your computer: git ignores `out/` and `data/`.
 |------|------|
 | `out/<fips>/top50.csv` | Ranked top 50 with all sub-scores, flags, 30% and 40% of appraised value (`offer_low`, `offer_high`), lat/lon, and a Google Maps link per parcel. |
 | `out/<fips>/map.html` | Self-contained Folium map: all parcels by grade, top 50 outlined + rank-labelled, popups with the ten sub-scores, toggle layers (flood, city, roads). |
-| `out/<fips>/parcel_01.pdf` | One-page brief for the best offer-able parcel: locator plot, stats, sub-score bars, appraised value beside similar land, what to check next, vintage, disclaimer. |
+| `out/<fips>/parcel_01.pdf` | One-page report on the best parcel with a usable value: score and grade, a small map, points for each factor, the facts behind them, data gaps in plain words, appraised value beside similar land, and what to check next. |
 | `out/<fips>/run_summary.json` | Funnel stages, scored + per-grade counts, tax year, ACS window, and notes. |
 | `out/<fips>/parcels_public.csv` | *(only after `parcels export-public`)* Every scored parcel without owner names or addresses. Parcel IDs and locations are still in it. |
 | `out/<fips>/parcel_checks.csv` | *(only after `parcels check-roll`)* Land-use check, building value and last deed date from the county roll. No owner names or addresses. |
