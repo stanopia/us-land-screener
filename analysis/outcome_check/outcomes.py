@@ -65,12 +65,11 @@ def random_weights(rng, draws, k):
 
 
 def points_inside(old, new):
-    """For each old parcel, the lots and building value of `new` parcels with a point inside it."""
+    """For each old parcel, the small lots and building value of the `new` points inside it."""
     import geopandas as gpd
 
-    pts = gpd.GeoDataFrame({"lot": new.geometry.area.to_numpy() / SQM_PER_ACRE <= LOT_ACRES,
-                            "building": new["building"].to_numpy()},
-                           geometry=new.geometry.representative_point().to_numpy(), crs=new.crs)
+    pts = gpd.GeoDataFrame({"lot": new["acres"].to_numpy() <= LOT_ACRES, "building": new["building"].to_numpy()},
+                           geometry=new.geometry.to_numpy(), crs=new.crs)
     hit = gpd.sjoin(pts, old[["prop_id", "geometry"]], predicate="within")
     return hit.groupby("prop_id").agg(lots=("lot", "sum"), building=("building", "sum"),
                                       pieces=("lot", "size")).reindex(old["prop_id"]).fillna(0)
@@ -91,13 +90,10 @@ def load(fips):
 def add_outcomes(d, root, fips):
     import geopandas as gpd
 
-    now = gpd.read_parquet(root / "now.parquet")
-    now = now[now.geometry.notna() & ~now.geometry.is_empty].to_crs(d.crs)
-    now["geometry"] = now.geometry.make_valid()
-    now["building"] = now["improvval"].astype(float).fillna(0)
-    now = now[~now.geometry.normalize().duplicated()]  # stacked copies (condos) are one lot
+    now = gpd.read_parquet(root / "now.parquet").to_crs(d.crs)
     then = gpd.read_parquet(root / "data" / "interim" / fips / "parcels_clean.parquet").to_crs(d.crs)
-    then["building"] = then["imp_value"].fillna(0)
+    then = gpd.GeoDataFrame({"acres": then.geometry.area / SQM_PER_ACRE, "building": then["imp_value"].fillna(0)},
+                            geometry=then.geometry.representative_point(), crs=then.crs)
     a, b = points_inside(d, now), points_inside(d, then)
     d = d.reset_index(drop=True)
     d["new_lots"] = (a["lots"] - b["lots"]).to_numpy()

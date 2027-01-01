@@ -36,6 +36,8 @@ ACS_SPAN = (2016, 2019)        # a 3-year window like the published one, ended b
 TXGIO = "https://data.geographic.texas.gov/{id}/resources/stratmap{yy}-landparcels_{{fips}}_lp.zip"
 TEXAS = {"old": TXGIO.format(id="2679b514-bb7b-409f-97f3-ee3879f34448", yy=19),
          "now": TXGIO.format(id="1d33dafb-6e9c-40ac-887d-f4577909ed9b", yy=26), "tax_year": 2019}
+NC_POINTS = "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/0/query"
+SQM_PER_ACRE = 4046.8564224
 STATE_FILES = {"37": ("NorthCarolina", "nc"), "48": ("Texas", "tx")}
 
 COUNTIES = {  # map_year: newest Census road and city maps not newer than the old parcel file
@@ -122,6 +124,26 @@ def texas_roads(sess, cfg, root, fips, bbox) -> None:
     print(f"{fips}: {len(rd):,} highway and {len(st):,} 2019 street segments", flush=True)
 
 
+def current_lots(sess, base, fips, root):
+    """Today's parcels as one point each, with acres and building value."""
+    import geopandas as gpd
+
+    if fips.startswith("48"):
+        g = texas_parcels(sess, base, fips, "now", root / "download").to_crs(32138)
+        g = g[g.geometry.notna() & ~g.geometry.is_empty]
+        shape = g.geometry.make_valid()
+        g = gpd.GeoDataFrame({"acres": shape.area / SQM_PER_ACRE, "building": g["IMP_VALUE"]},
+                             geometry=shape.representative_point(), crs=g.crs)
+    else:  # the state's point copy of the same parcels: its outlines time out
+        nc = base["fetch"]["parcels_nc"]
+        g = fetch.arcgis_fetch_where(sess, NC_POINTS, f"stcntyfips = '{fips}'", ["gisacres", "improvval"],
+                                     nc["id_field"], nc["page_size"], 120, 5, 5)
+        g = g[g.geometry.notna()].rename(columns={"gisacres": "acres", "improvval": "building"})
+    g["building"] = g["building"].astype(float).fillna(0)
+    g = g.sort_values("building", ascending=False, kind="stable")
+    return g[~g.geometry.to_wkb().duplicated()][["acres", "building", "geometry"]]  # stacked = one lot
+
+
 def prepare(fips: str) -> None:
     base = config.load_config(REPO / "config.yaml")
     sess = fetch._session(base)
@@ -148,15 +170,9 @@ def prepare(fips: str) -> None:
     print(f"{fips}: {len(g):,} old parcels", flush=True)
 
     if texas:
-        cfg = config.resolve_county(config.load_config(root / "config.yaml"), fips, root)
+        cfg, _ = config.resolve_county(config.load_config(root / "config.yaml"), fips, root)
         texas_roads(sess, cfg, root, fips, fetch._bbox_from_parcels(cfg, root)[0])
-        now = texas_parcels(sess, base, fips, "now", root / "download")
-        now = now[["PROP_ID", "IMP_VALUE", "geometry"]].rename(columns={"IMP_VALUE": "improvval"})
-    else:
-        nc = base["fetch"]["parcels_nc"]
-        now = fetch.arcgis_fetch_where(
-            sess, nc["query_url"], f"stcntyfips = '{fips}'", ["parno", "improvval", "transfdate"],
-            nc["id_field"], nc["page_size"], 120, 5, 5)
+    now = current_lots(sess, base, fips, root)
     now.to_parquet(root / "now.parquet")
     print(f"{fips}: {len(now):,} current parcels\n"
           f"  next: uv run parcels --root {root} --config {root / 'config.yaml'} run --county {fips}")

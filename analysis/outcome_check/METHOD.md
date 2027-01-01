@@ -52,7 +52,7 @@ published ones. Nothing is tuned.
 Every parcel the screener ranks at the starting point is followed, sold or not.
 
 - **Turned into lots (main outcome):** at least 5 more parcels of 5 acres or less sit inside
-  the old boundary today than sat inside it then. A parcel sits inside when a point within it does.
+  the old boundary today than sat inside it then. A parcel sits inside when its center point does.
 - **Built on (second outcome):** parcels inside the old boundary today carry at least $100,000
   more building value than they did then.
 

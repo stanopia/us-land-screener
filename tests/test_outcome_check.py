@@ -41,8 +41,10 @@ def test_range_covers_half_when_the_score_says_nothing():
     assert lo < 0.5 < hi
 
 
-def parcels(boxes, building=0.0):
-    return gpd.GeoDataFrame({"building": building}, geometry=boxes, crs=32138)
+def points(boxes, building):
+    g = gpd.GeoSeries(boxes, crs=32138)
+    return gpd.GeoDataFrame({"acres": g.area / oc.SQM_PER_ACRE, "building": building},
+                            geometry=g.representative_point())
 
 
 def write_county(tmp_path, old, now):
@@ -50,7 +52,7 @@ def write_county(tmp_path, old, now):
     interim = tmp_path / "data" / "interim" / fips
     interim.mkdir(parents=True)
     old.assign(imp_value=0.0).to_parquet(interim / "parcels_clean.parquet")
-    now.rename(columns={"building": "improvval"}).to_parquet(tmp_path / "now.parquet")
+    now.to_parquet(tmp_path / "now.parquet")
     return fips
 
 
@@ -58,7 +60,7 @@ def test_lots_are_counted_only_where_they_are_new(tmp_path):
     split, same = box(0, 0, 400, 400), box(1000, 0, 1400, 400)
     old = gpd.GeoDataFrame({"prop_id": ["split", "same"]}, geometry=[split, same], crs=32138)
     lots = [box(x, y, x + 100, y + 100) for x in range(0, 400, 100) for y in range(0, 400, 100)]
-    now = parcels([*lots, lots[0], same], [50_000.0] * 17 + [0.0])  # lots[0] is stacked twice
+    now = points([*lots, same], [50_000.0] * 16 + [0.0])
     fips = write_county(tmp_path, old, now)
     d = oc.add_outcomes(old.copy(), tmp_path, fips).set_index("prop_id")
     assert d["new_lots"].to_dict() == {"split": 16, "same": 0}
