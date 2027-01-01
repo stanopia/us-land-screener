@@ -29,7 +29,15 @@ uv run ruff check .
 ```
 
 The tests run offline and use small made-up datasets. One test is skipped by default
-because it needs the original Kaufman County data.
+because it needs the original Kaufman County data. Another is skipped unless you add
+`--with openpyxl` after `uv run`.
+
+[How it's tested](docs/testing.md) explains the three kinds of test. To see which lines your
+tests miss:
+
+```bash
+uv run --with pytest-cov pytest -q --cov --cov-report=term-missing
+```
 
 ## Report a county that doesn't work
 

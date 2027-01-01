@@ -204,6 +204,25 @@ def test_enriched_missing_invalidates_scored_before_enrich(monkeypatch, tmp_path
     assert calls == ["enrich", "score", "csv", "map", "pdf", "summary"]
 
 
+def test_old_scores_do_not_survive_a_run_that_stops_partway(monkeypatch, tmp_path, cfg):
+    """If a fresh run fails after filtering, the next run must not reuse the old scores."""
+    _install(monkeypatch, [])
+    d = pipeline.io.resolve_path(tmp_path, cfg["raw"]["parcels"]["dir"])
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "parcels.shp").write_text("x")
+    for k in ("filtered", "funnel", "enriched", "enrich_meta", "scored"):
+        _touch(tmp_path, cfg, k)
+
+    def stops(c, r):
+        left = {k for k in ("enriched", "enrich_meta", "scored")
+                if pipeline.io.resolve_path(r, c["interim"][k]).exists()}
+        assert not left, f"old files still there when filtering began: {left}"
+        raise RuntimeError("stopped")
+    monkeypatch.setattr(pipeline.filters, "run_filter", stops)
+    with pytest.raises(RuntimeError, match="stopped"):
+        pipeline.run_pipeline(cfg, tmp_path, "48257", fresh=True)
+
+
 def test_stale_filtered_recomputes_from_filter(monkeypatch, tmp_path, cfg):
     # D30: an older filtered.parquet lacks the mailing columns -> filtered_current
     # is False -> filter recomputes, cascading to enrich + score.

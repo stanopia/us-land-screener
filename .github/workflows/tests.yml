@@ -23,4 +23,12 @@ jobs:
       - run: uv run --frozen ruff check .
       # The Kaufman regression test skips here: its raw data holds owner details and is
       # never committed. Run it locally with PARCELS_REGRESSION=1.
-      - run: uv run --frozen pytest -q
+      - if: runner.os != 'Linux'
+        run: uv run --frozen pytest -q
+      # Linux also measures coverage and writes the table to the run's summary page (D62).
+      # openpyxl lets the sample workbook's privacy test run instead of skipping.
+      - if: runner.os == 'Linux'
+        run: >-
+          uv run --frozen --with pytest-cov==7.1.0 --with openpyxl pytest -q
+          --cov --cov-report=term --cov-report="markdown-append:$GITHUB_STEP_SUMMARY"
+          --cov-fail-under=90

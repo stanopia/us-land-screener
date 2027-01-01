@@ -151,3 +151,17 @@ def test_use_code_family_token_match():
     got = filters.use_code_mask(s, codes, "family_token").tolist()
     # E1/E4/E match E family; A1 no; D2 exact; A1,E1 via E1; D1 exact; C1 exact; F1 no; blank no
     assert got == [True, True, True, False, True, True, True, True, False, False]
+
+
+def test_overlapping_flood_shapes_count_once():
+    both = gpd.GeoDataFrame({"SFHA_TF": ["T", "T"]},
+                            geometry=[box(0, 0, 100, 20), box(0, 10, 100, 24)], crs=CRS)
+    out, removed = filters.apply_exclusions(_parcel(), both, _road_near(), _cfg())
+    assert abs(out["pct_floodplain"].iloc[0] - 24) < 0.01    # 34 if the overlap counted twice
+    assert removed["flood"] == 0
+
+
+def test_a_parcel_that_breaks_every_rule_is_counted_once():
+    out, removed = filters.apply_exclusions(_parcel("SAMPLE COUNTY"), _flood(0.9), _road_far(), _cfg())
+    assert removed == {"flood": 1, "no_frontage": 0, "gov_owner": 0}
+    assert out["exclusion_reason"].tolist() == ["flood"]     # the first rule gives the reason

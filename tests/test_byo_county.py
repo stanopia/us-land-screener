@@ -10,6 +10,7 @@ import json
 
 import geopandas as gpd
 import pandas as pd
+import pytest
 from shapely.geometry import box
 
 from parcels import enrich as enrich_mod
@@ -98,6 +99,7 @@ def _cfg(scoring_cfg):
     return cfg
 
 
+@pytest.mark.e2e
 def test_byo_oklahoma_county_end_to_end(tmp_path, scoring_cfg):
     _fixtures(tmp_path)
     cfg, fips = resolve_county(_cfg(scoring_cfg), "40109", root=tmp_path)

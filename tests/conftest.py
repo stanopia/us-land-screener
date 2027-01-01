@@ -22,6 +22,17 @@ from shapely.geometry import Point, box
 from parcels.config import load_config
 
 
+def pytest_collection_modifyitems(items):
+    """Sort every test into one kind, so `pytest -m unit` and friends work (docs/testing.md).
+
+    e2e is marked by hand. Any other test that touches files in a temporary folder is an
+    integration test, and the rest are unit tests."""
+    for item in items:
+        if not item.get_closest_marker("e2e"):
+            on_disk = {"tmp_path", "tmp_path_factory"} & set(item.fixturenames)
+            item.add_marker("integration" if on_disk or item.get_closest_marker("integration") else "unit")
+
+
 class NetworkBlocked(OSError):
     """Raised when test code tries to open a socket."""
 

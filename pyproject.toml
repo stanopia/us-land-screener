@@ -43,6 +43,19 @@ dev = ["pytest", "ruff"]
 requires = ["uv_build>=0.12.8,<0.13.0"]
 build-backend = "uv_build"
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "unit: one function or module, nothing on disk (set automatically)",
+    "integration: modules working together through files or the command line (set automatically)",
+    "e2e: the whole tool on a made-up or real county",
+]
+
+[tool.coverage.run]
+source = ["src/parcels"]   # a folder, so the dashboard script is counted too
+branch = true
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100

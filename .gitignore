@@ -17,6 +17,7 @@ wheels/
 
 # Tooling caches
 .pytest_cache/
+.coverage
 .ruff_cache/
 .DS_Store
 

@@ -125,8 +125,10 @@ def select_vector(
         raise DataError(source, "no dataset found")
     options: list[tuple[Path, str]] = []
     for p in candidates:
-        for lyr in _candidate_layers(p):
-            options.append((p, lyr))
+        try:
+            options += [(p, lyr) for lyr in _candidate_layers(p)]
+        except Exception as e:  # a damaged or half-copied .gpkg/.gdb
+            raise DataError(source, f"cannot read {p.name}: {e}") from e
 
     def tag(opts):
         return ", ".join(f"{p.name}:{lyr}" for p, lyr in opts)
@@ -234,6 +236,8 @@ def load_vector(source: str, spec: dict, root: Path, to_crs=None, columns=None) 
         raise DataError(source, f"cannot read {ref.path.name} [{ref.layer}]: {e}") from e
     if gdf.crs is None:
         raise DataError(source, "loaded but has no CRS")
+    if isinstance(to_crs, str) and to_crs.startswith("unresolved"):  # see config.resolve_working_crs
+        raise DataError(source, f"{ref.path.name} has no rows" if gdf.empty else f"map projection {to_crs}")
     if to_crs is not None:
         gdf = gdf.to_crs(to_crs)
     return gdf

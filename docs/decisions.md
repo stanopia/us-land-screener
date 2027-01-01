@@ -176,3 +176,11 @@ CSV still has every column.
   to a city alone did as well or better in all three. The method was fixed before the results.
   Changing weights to fit three counties would fit their quirks, so nothing changed. See the
   [full test](../analysis/outcome_check/RESULTS.md).
+
+- **D61. Four more failures give a short message instead of a crash:** a damaged parcel file, an
+  empty one, a county where no parcel passes the filters, and steps run out of order. Results
+  are unchanged.
+- **D62. A made-up county tests the whole tool, and coverage has a floor.** Its expected scores
+  are worked out by hand, so the test doesn't only repeat what the tool says. The Linux check
+  fails below 90% coverage. That is a safety net, not a target. Coverage tools are added only for
+  that run, so the project has no new dependency.

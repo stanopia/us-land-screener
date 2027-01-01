@@ -311,6 +311,8 @@ def run_enrich(cfg: dict, root: Path) -> tuple[dict, float]:
     psp = parcel_source.spec(cfg)
     filt = io.read_geoparquet(io.resolve_path(root, cfg["interim"]["filtered"]))
     surv = filt[~filt["excluded"]].copy()
+    if surv.empty:
+        raise io.DataError("parcels", "none passed the filters, so there is nothing to score")
 
     # slope
     dem_dir = io.resolve_path(root, cfg["raw"]["dem"]["dir"])

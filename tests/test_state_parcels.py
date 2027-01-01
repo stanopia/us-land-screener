@@ -150,6 +150,7 @@ def test_missing_market_value_rule_is_opt_in(scoring_cfg):
     assert list(filters.use_filter(df, tx)[0]) == [False, False, True]
 
 
+@pytest.mark.e2e
 def test_wisconsin_county_end_to_end(tmp_path, scoring_cfg, monkeypatch):
     """First fetch of a county through export, starting with no parcel file on disk."""
     _fixtures(tmp_path)      # roads, places, tracts, DEM and flood layers around one spot

@@ -149,6 +149,14 @@ def _plain_errors() -> Iterator[None]:
     raise typer.Exit(code=1)
 
 
+def _need(cfg: dict, root: Path, key: str, command: str) -> None:
+    """Stop with exit code 2 when the step before this one hasn't been run."""
+    path = io.resolve_path(root, cfg["interim"][key])
+    if not path.exists():
+        typer.echo(f"no data at {path}; run `parcels {command}` first", err=True)
+        raise typer.Exit(code=2)
+
+
 def _echo(event: pipeline.StageEvent) -> None:
     """Reporter for `run`/`export`: print the CLI-parity line for each stage."""
     if event.detail:
@@ -242,6 +250,7 @@ def filter_cmd(county: CountyOpt = None) -> None:
 def enrich(county: CountyOpt = None) -> None:
     """Slope, distances, tract growth, shape, owner signal (survivors)."""
     cfg, root, _ = _load(county)
+    _need(cfg, root, "filtered", "filter")
     with _plain_errors():
         stats, dt = enrich_mod.run_enrich(cfg, root)
     typer.echo(
@@ -255,6 +264,7 @@ def enrich(county: CountyOpt = None) -> None:
 def score(county: CountyOpt = None) -> None:
     """Ten sub-scores, total, grade, rank, offers, and flags."""
     cfg, root, _ = _load(county)
+    _need(cfg, root, "enriched", "enrich")
     stats, dt = scoring.run_score(cfg, root)
     g = stats["grades"]
     typer.echo(

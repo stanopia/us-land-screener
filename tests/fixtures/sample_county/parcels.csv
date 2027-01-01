@@ -1,0 +1,20 @@
+PIN,OWNER,MAILST,MAILCITY,USE,MKT,IMP,x_m,y_m,width_m,height_m,expected,why
+S01,MADE-UP OWNER 01,OK,Sampleville,D1,400000,0,0,0,400,405,ranked,plain farm tract
+S02,MADE-UP OWNER 02,XX,Elsewhere,D1,400000,0,500,0,400,405,ranked,owner mails from another state
+S03,MADE-UP OWNER 03,OK,Sampleville,D1,400000,0,1000,0,400,405,ranked,plain farm tract
+S04,MADE-UP OWNER 04,OK,Sampleville,D1,400000,0,1500,0,400,405,ranked,plain farm tract
+S05,MADE-UP OWNER 05,OK,Sampleville,D1,200000,0,2000,0,400,405,ranked,appraised at half of similar land
+S06,MADE-UP OWNER 06,OK,Sampleville,,400000,0,2500,0,400,405,ranked,no land-use code so vacancy is only inferred
+S07,MADE-UP OWNER 07,OK,Sampleville,D1,20000,0,3000,0,400,405,ranked,appraised value too low to use
+S08,MADE-UP OWNER 08,,,D1,400000,0,3500,0,400,405,ranked,20% in the flood zone is allowed and no mailing state
+S09,MADE-UP OWNER 09,OK,Sampleville,D1,400000,0,4000,0,400,405,ranked,60% wetland so it can't grade above C
+S10,MADE-UP OWNER 10,OK,Sampleville,D1,600000,0,6000,0,400,405,ranked,6% slope and priced above similar land
+S11,MADE-UP OWNER 11,OK,Sampleville,A1,400000,0,0,500,400,405,use_filter,land-use code is a house lot
+S12,MADE-UP OWNER 12,OK,Sampleville,E1,400000,120000,500,500,400,405,use_filter,buildings are 30% of the value
+S13,MADE-UP OWNER 13,OK,Sampleville,,400000,500,1000,500,400,405,use_filter,no land-use code and some building value
+S14,MADE-UP OWNER 14,OK,Sampleville,D1,40000,0,4500,0,160,200,acreage,8 acres is too small
+S15,MADE-UP OWNER 15,OK,Sampleville,D1,900000,0,0,1000,1000,1000,acreage,247 acres is too big
+S16,MADE-UP OWNER 16,OK,Sampleville,D1,400000,0,4700,0,400,405,flood,60% in the flood zone
+S17,MADE-UP OWNER 17,OK,Sampleville,D1,400000,0,2000,500,400,405,no_frontage,500 m from the nearest road
+S18,SAMPLE COUNTY,OK,Sampleville,D1,400000,0,5200,0,400,405,gov_owner,owned by a government
+S19,,OK,Sampleville,D1,500000,0,0,0,400,405,duplicate,same shape as S01 and a higher value but a blank owner

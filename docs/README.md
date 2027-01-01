@@ -11,6 +11,7 @@ New here? Try the [demo](https://us-land-screener.pages.dev/) or start with the
 | See what a report looks like | [Sample report](sample/README.md), made from invented parcels |
 | Find out if your state is covered | [State coverage](state-coverage.md) |
 | Change the weights, or add a factor or state | [Build on this project](build-on-it.md) |
+| See how it's tested, and what the tests can't show | [Testing](testing.md) |
 | Find out why something works the way it does | [Decision log](decisions.md) |
 
 Scores are screening leads, not appraisals.

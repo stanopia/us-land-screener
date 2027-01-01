@@ -1,0 +1,11 @@
+rank,prop_id,score,grade,s_flat,s_road,s_city,s_growth,s_shape,s_owner,s_wetlands,s_soils,s_canopy,s_value,flags
+1,S05,77.5,A,14.0,13.47,12.02,6.0,6,0,8,4.0,4.0,10,no_acq_date
+2,S02,76.48,A,14.0,13.47,15.01,6.0,6,6,8,4.0,4.0,0,no_acq_date
+3,S06,71.5,A,14.0,13.47,11.03,6.0,6,0,8,4.0,4.0,5,imp_zero_fallback;no_acq_date;no_comps
+4,S01,71.47,A,14.0,13.47,16.0,6.0,6,0,8,4.0,4.0,0,no_acq_date
+5,S07,70.51,A,14.0,13.47,10.03,6.0,6,0,8,4.0,4.0,5,no_acq_date;no_comps;value_suspect
+6,S04,68.49,B,14.0,13.47,13.02,6.0,6,0,8,4.0,4.0,0,no_acq_date
+7,S03,67.49,B,14.0,13.47,14.01,6.0,6,0,8,4.0,2.0,0,no_acq_date
+8,S08,64.51,B,14.0,13.47,9.04,6.0,6,0,8,4.0,4.0,0,no_acq_date;no_mail_state
+9,S09,55.52,C,14.0,13.47,8.05,6.0,6,0,0,4.0,4.0,0,no_acq_date;wetland_grade_cap
+10,S10,52.54,B,7.0,13.47,4.07,6.0,6,0,8,4.0,4.0,0,no_acq_date

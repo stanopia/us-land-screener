@@ -196,6 +196,13 @@ def test_score_all_rank_and_rounding(scoring_cfg):
     assert by_pid.loc["A", "offer_high"] == 60_000
 
 
+def test_equal_scores_rank_the_larger_parcel_first_then_the_lower_id(scoring_cfg):
+    same = (3, 1.0, 2.0, False, 15, 0.60, True, 8, 10_000, 150_000)
+    df = pd.DataFrame([_row("A", *same, 20.0), _row("C", *same, 80.0), _row("B", *same, 80.0)])
+    ranks = scoring.score_all(df, scoring_cfg).set_index("prop_id")["rank"].to_dict()
+    assert ranks == {"B": 1, "C": 2, "A": 3}
+
+
 # --- environmental sub-scores ----------------------------------------------------
 
 
