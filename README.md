@@ -12,7 +12,7 @@ runs on your own computer and uses free public data.
 
 **[Try the demo in your browser](https://us-land-screener.pages.dev/)** ·
 [Install it](docs/setup.md) · [See a sample report](docs/sample/README.md) ·
-[Build on it](docs/build-on-it.md)
+[Build on it](docs/build-on-it.md) · [Who made this](#who-made-this)
 
 ![Map of Kaufman County, Texas, with 2,836 parcels shaded by grade and the top 50 leads circled](docs/images/kaufman-map.png)
 
@@ -23,16 +23,23 @@ runs on your own computer and uses free public data.
 | If you | Go to |
 |---|---|
 | Buy, sell or research land | The [demo](https://us-land-screener.pages.dev/), then the [one-page case study](docs/case-study.md) |
-| Work with data | [What the results say](analysis/FINDINGS.md), the [test against real sales](analysis/sales_check/RESULTS.md) and 15 [SQL queries](analysis/queries) |
+| Work with data | [What the results say](analysis/FINDINGS.md), the [test against real sales](analysis/sales_check/RESULTS.md), 15 [SQL queries](analysis/queries) and a [sample Excel workbook](analysis/sample/land_sample.xlsx) built from made-up parcels |
 | Write code | [How to build on it](docs/build-on-it.md) and the [decision log](docs/decisions.md) |
 
 [![The demo page: a map of invented parcels, the reasons behind one parcel's score, and sliders to change the weights](docs/images/demo.png)](https://us-land-screener.pages.dev/)
 
-*The demo uses an invented county. Move the sliders and the ranking changes.*
+*The parcels you can click are invented. Move the sliders and the ranking changes. The demo also
+shows real Kaufman County totals and the map, with no single parcels.*
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/), a free tool that installs Python for you.
+**No commands to type:** choose **Code**, then **Download ZIP**, and unzip it. Double-click
+`Launch Parcels Screener.command` on a Mac or `Launch Parcels Screener.bat` on Windows, and
+agree when it offers to install [uv](https://docs.astral.sh/uv/), a free tool that installs
+Python for you. The [setup guide](docs/setup.md#the-easy-way-no-commands-to-type) explains the
+warnings your computer may show. No one has confirmed this route on a real Mac or PC yet.
+
+**Prefer a terminal?**
 
 **Mac or Linux**, in Terminal:
 
@@ -103,6 +110,12 @@ Claude reviewed, it caught 14 of the 15 parcels with buildings or site work. Tha
 3 in the top 10. It can miss a single new home. It also raises false alarms, and it flags nearly
 half of all 2,836 parcels. It never changes a score, so look at a recent aerial photo before
 acting on any lead. The [guide](docs/guide.md#already-built-check) has the details.
+
+`uv run parcels shortlist` then lists the best-ranked parcels the checks found no problem with.
+On Kaufman, by Claude's photo review, 1 of those 50 leads was already built on, compared with 15
+of the original top 50. The check's settings were chosen using some of these same parcels, so
+expect weaker results elsewhere. Scores and ranks don't change, and the parcels it passed over
+are saved [with the reason](docs/guide.md#checked-shortlist).
 
 > **Scores are leads, not appraisals.** A high score means "look at this one first". It says
 > nothing certain about price, title, zoning, utilities or whether the owner would sell.
@@ -193,8 +206,8 @@ The tool flags gaps on each parcel instead of hiding them. The main ones:
   be disclosed. Land valued below its
   neighbors is often just cheaper land. In the [sales test](analysis/sales_check/RESULTS.md) it
   also sold for less.
-- **Offer figures are arithmetic.** The CSV and PDF show 30% to 40% of appraised value
-  as an illustration, not a recommended price.
+- **Offer figures are arithmetic.** The CSV has 30% and 40% of appraised value as arithmetic,
+  not a suggested price. The PDF compares the appraisal with similar land instead.
 - **No ownership length in the score.** The Texas data has no real purchase dates. The
   Kaufman roll check lists the last deed date where there is one, but a deed isn't
   always a sale.
@@ -216,10 +229,15 @@ which git ignores. Don't publish them or post screenshots of them.
 without names or addresses. It still contains parcel IDs and exact locations, which
 anyone can look up on the county's website, so think before sharing it.
 
-## How AI was used
+## Who made this
+
+I'm Stan Dubernard. Questions or corrections? Message me on
+[LinkedIn](https://www.linkedin.com/in/stan-dubernard) or [open an issue](https://github.com/stanopia/us-land-screener/issues).
+
+### How AI was used
 
 I built this with Claude, Anthropic's AI model. Claude wrote most of the code, tests,
-queries and documentation, and most commits credit it. I set the goal and made the calls
+queries and documentation, and most of the early commits credit it. I set the goal and made the calls
 that shape the results, including:
 
 - approving the ten factor weights and keeping the grade cutoffs when factors were added
