@@ -31,6 +31,10 @@ GRADE_COLORS = {"A": "#1a9850", "B": "#fdae61", "C": "#d73027"}  # green / amber
 ESRI_ATTR = "Tiles &copy; Esri"
 ESRI_STREET = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
 ESRI_IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+# USGS aerial photos: public domain, so a screenshot or video of the map can be shared (with credit).
+USGS_ATTR = "Aerial photos: USGS National Map"
+USGS_IMAGERY = ("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/"
+                "tile/{z}/{y}/{x}")
 
 # slim popup schema: only what the popup needs (keeps the embedded GeoJSON
 # small and avoids carrying mailing address / value fields into the HTML).
@@ -105,6 +109,7 @@ def build_map(
     # add the non-default first; folium makes the LAST-added base layer active, so
     # Streets ends up the default (grade fills read best on a light basemap).
     folium.TileLayer(ESRI_IMAGERY, attr=ESRI_ATTR, name="Satellite (Esri)").add_to(m)
+    folium.TileLayer(USGS_IMAGERY, attr=USGS_ATTR, name="Aerial photos (USGS)", max_native_zoom=16).add_to(m)
     folium.TileLayer(ESRI_STREET, attr=ESRI_ATTR, name="Streets (Esri)").add_to(m)
     m.fit_bounds([[miny, minx], [maxy, maxx]])
 

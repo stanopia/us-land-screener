@@ -167,9 +167,10 @@ Everything also works from the [command line](docs/guide.md):
 
 A dashboard opens in your browser. Pick a county and click **Run screener**:
 
-[![The app running: pick a county, see what was removed, explore the map, filter the list, open the report](docs/images/dashboard-demo.gif)](https://us-land-screener.pages.dev/#video)
+[![A real county in the app: see what was removed, explore the map over aerial photos, filter the list, then open one parcel and change the weights](docs/images/dashboard-demo.gif)](https://us-land-screener.pages.dev/#video)
 
-*The real app on a made-up county. [Watch the 77-second video](https://us-land-screener.pages.dev/#video).*
+*The real app and website on Kaufman County, Texas, with owner details left out. Aerial photos: USGS
+National Map. [Watch the 89-second video](https://us-land-screener.pages.dev/#video).*
 
 The first run of a county downloads its data: 0.4 GB for Kaufman, TX and 1.4 GB for Gallatin, MT. Both
 took under 2 minutes on a fast connection, and a slow one takes longer. If it stops partway, run it
@@ -324,4 +325,4 @@ the Wisconsin Statewide Parcel Map, the Montana State Library, NC OneMap, MassGI
 Office of Policy and Management, the Vermont Center for Geographic Information, the Florida
 Department of Revenue,
 FEMA, TxDOT, USGS, the U.S. Census Bureau, the U.S. Fish and Wildlife Service, USDA
-and MRLC. Map backgrounds in `map.html` come from Esri.
+and MRLC. Map backgrounds in `map.html` come from Esri and USGS.
