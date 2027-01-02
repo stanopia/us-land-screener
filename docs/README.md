@@ -8,6 +8,7 @@ New here? Try the [demo](https://us-land-screener.pages.dev/) or start with the
 | Install it on Mac, Windows or Linux | [Setup guide](setup.md) |
 | Look up a command, setting or data limit | [User guide](guide.md) |
 | See what it found in a real county | [Kaufman County case study](case-study.md) |
+| See how the score did in Vermont's mountains | [Windham County case study](case-study-windham.md) |
 | See what a report looks like | [Sample report](sample/README.md), made from invented parcels |
 | Find out if your state is covered | [State coverage](state-coverage.md) |
 | Change the weights, or add a factor or state | [Build on this project](build-on-it.md) |

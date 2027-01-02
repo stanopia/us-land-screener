@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Working rules for AI coding assistants, and a short orientation for people. Why things
-are the way they are is in the [decision log](docs/decisions.md) (D1 to D66).
+are the way they are is in the [decision log](docs/decisions.md) (D1 to D69).
 
 ## What this is
 

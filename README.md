@@ -15,6 +15,7 @@
 [Install it](#quick-start) ·
 [Sample report](docs/sample/README.md) ·
 [Case study](docs/case-study.md) ·
+[Vermont test](docs/case-study-windham.md) ·
 [Documentation](docs/README.md)
 
 </div>
@@ -224,7 +225,7 @@ The tool flags gaps on each parcel instead of hiding them. The main ones:
   land-use code in the state data, so the tool treats no improvement value as vacant.
   `parcels check-roll` compares them with the county's own 2025 tax roll: 1,915 (95%)
   are listed there as vacant or farm land, 56 need a closer look, and 37 aren't in the
-  roll. Only Kaufman is set up for this check so far. It compares records, not the
+  roll. Bastrop County is set up for this check too. It compares records, not the
   ground: all three of the built-on parcels above passed it.
 - **Values are tax appraisals, not sale prices.** Texas doesn't require sale prices to
   be disclosed. Land valued below its
@@ -237,7 +238,7 @@ The tool flags gaps on each parcel instead of hiding them. The main ones:
 
 - **Some parcel IDs repeat.** Kaufman's 2,836 scored rows have 2,816 different IDs, because 18 IDs
   appear on more than one mapped shape. Each shape is scored on its own, so count IDs rather
-  than rows if you need the number of tax accounts.
+  than rows if you need the number of tax accounts. The SQL database has `account_id` for this.
 - **Farmland often has no usable market value outside Texas.** Wisconsin publishes none, Montana and
   Massachusetts value it on its use. Those parcels are still ranked, but flagged and shown without an offer.
 - **Offer figures are arithmetic.** The CSV has 30% and 40% of appraised value as arithmetic,

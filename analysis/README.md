@@ -57,7 +57,9 @@ replaces the previous database and workbook, so save your own pivots under anoth
 exists, and it never changes a score or grade.
 
 A property ID is only unique inside its county, so always join on both
-`county_fips` and `prop_id`. `NULL` means the data is missing, not zero.
+`county_fips` and `prop_id`. Where several mapped shapes share one ID, the best-ranked keeps it and
+the others get `-2`, `-3` and so on. `parcels.account_id` is the ID as published, so count that
+if you need tax accounts. `NULL` means the data is missing, not zero.
 
 To run a query: `sqlite3 -header -column out/analysis/land.db < analysis/queries/01_grades_by_county.sql`
 

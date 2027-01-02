@@ -6,4 +6,4 @@ outreach (owner mailing list), freshness (data-staleness checks), and schedule
 conventions, and docs/decisions.md for past decisions.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

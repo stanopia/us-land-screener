@@ -6,7 +6,7 @@ The dates are targets, not promises: each update goes out when it works on real 
 | Target | Version | What you'll be able to do |
 |---|---|---|
 | Done | 0.3 | Screen counties in eight states automatically, and explore a real county in the demo |
-| January 5 | 0.4 | Check leads against the tax roll in a second Texas county, and read what happened when the score met Vermont's mountains |
+| Done | 0.4 | Check leads against the tax roll in a second Texas county, and read what happened when the score met Vermont's mountains |
 | January 10 | 0.5 | See a score learned from land that really became lots, tested on counties it has never seen |
 | January 16 | 0.6 | Explore 32 counties on one map, and download them as one database |
 | January 22 | 0.7 | See what changed since last year, and which land has water, sewer or planned highways nearby |

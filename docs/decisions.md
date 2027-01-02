@@ -139,7 +139,7 @@ CSV still has every column.
   GitHub runs the tests on every change, except the Kaufman check, whose data is never
   committed.
 - **D42. `parcels check-roll` compares results with the county's own tax roll.** It covers land
-  use, building value and last deed date, for Kaufman only so far. It is a check and never
+  use, building value and last deed date, first for Kaufman (D68 adds Bastrop). It is a check and never
   changes a score. Stan chose that over feeding it into the scores. A 2020 starting year for
   growth was also tried and not adopted: A grades would have gone from 481 to 840, with 24 of
   the top 50 kept.
@@ -278,3 +278,15 @@ CSV still has every column.
   and the result is published either way. The published weights and Kaufman County's results stay
   as they are. Stan approved this on January 1, 2027, lifting the earlier rule against learned
   weights.
+- **D67. In the SQL database, shapes that share a property ID each keep their own row.** One tax
+  account can cover several mapped shapes: Bastrop County has 15 such IDs on 34 rows, and the
+  database used to refuse the whole county. The best-ranked shape keeps the published ID and the
+  others get `-2`, `-3` and so on. `account_id` holds the ID as published, for counting tax
+  accounts. The screener's own files don't change.
+- **D68. Bastrop is the second county for `check-roll`.** It uses the same export format as Kaufman,
+  so it needed one entry in `config.yaml` and no new code. The column positions were compared with
+  the layout each district publishes. Parcels missing from the roll are reported, not explained
+  away.
+- **D69. Windham County, Vermont is published as it came out, with no A grades.** The weights were
+  set on flat Texas land. Adding a slope limit or changing weights to suit Vermont would be tuning
+  to one county again, so that waits for the learned score's test (D66).
