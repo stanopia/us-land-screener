@@ -19,10 +19,11 @@
 
 </div>
 
-[![The demo: a map of made-up parcels shaded by grade, beside a panel showing how one parcel earned its score on ten factors](docs/images/demo.png)](https://us-land-screener.pages.dev/)
+[![The real-county page: Kaufman County parcels shaded by grade on an aerial photo, beside a dated close-up and the facts for one parcel](docs/images/demo.png)](https://us-land-screener.pages.dev/kaufman-county-tx.html)
 
-*The live demo, with made-up parcels. Click one to see why it scored the way it did, or move the
-sliders and watch the ranking change.*
+*Real land in Kaufman County, Texas, from a saved scan, with owner details left out. Click a parcel to see
+why it scored the way it did, or move the sliders and watch the ranking change. Aerial photos: USGS
+National Map.*
 
 ## Results from a real county
 
