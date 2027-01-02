@@ -100,3 +100,10 @@ def test_map_context_holds_only_public_layers(path):
         flood = path.with_name(path.name.replace("-map.js", "-flood.json"))
         shapes.append(json.loads(flood.read_text(encoding="utf-8")))
     assert all(set(g) == {"type", "coordinates"} for g in shapes)  # shapes only, no attributes
+
+
+@pytest.mark.parametrize("name", ["app.css", "engine.js", "app.js"])
+def test_demo_runs_the_same_code_as_the_dashboard(name):
+    """docs/demo/app/ is a copy. Edit src/parcels/webapp/, then rebuild the page."""
+    ours = (REPO / "src/parcels/webapp" / name).read_text(encoding="utf-8")
+    assert (REPO / "docs/demo/app" / name).read_text(encoding="utf-8") == ours

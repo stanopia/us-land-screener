@@ -1195,7 +1195,7 @@ staleness:
 ui:
   title: US Land Screener         # any US county; the picker lists TX + any county on disk
   port: 8501
-  map_height_px: 640
+  map_height_px: 760            # the page then stretches it to fill the window
   table_height_px: 560
   # top-50 columns to show, in order (CSV names). A decision-focused
   # subset — the full data-model set (sub-scores, raw soil ratings, etc.) stays in

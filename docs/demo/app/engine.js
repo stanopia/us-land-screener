@@ -5,18 +5,18 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
 const TILE={url:D.tiles,size:256,max:16};
 const merc=([x,y])=>[(x+180)/360,(1-Math.asinh(Math.tan(y*Math.PI/180))/Math.PI)/2];
-const SHORT=F.map(f=>({flat:"Flat",road:"Road",city:"City",growth:"Growth",shape:"Shape",wetlands:"Wetland",soils:"Soil",canopy:"Trees",value:"Value"})[f.key]),IX=Object.fromEntries(F.map((f,i)=>[f.key,i]));
-const GROW=+F[IX.growth].why[1].match(/\d+/)[0];
+const SHORT=F.map(f=>({flat:"Flat",road:"Road",city:"City",growth:"Growth",shape:"Shape",wetlands:"Wetland",soils:"Soil",canopy:"Trees",value:"Value",owner:"Owner"})[f.key]),IX=Object.fromEntries(F.map((f,i)=>[f.key,i]));
+const GROW=+(F[IX.growth]?.why[1].match(/\d+/)?.[0]??25),LOCAL=!!D.local,ACRES=D.acres||[10,200];
 P.forEach((p,i)=>{p.k=i;p.n=i+1;p.f=Object.fromEntries(p.facts);
   p.ll=p.geo.map(g=>g.map(r=>{let x=0,y=0;const o=[];for(let i=0;i<r.length;i+=2){x+=r[i];y+=r[i+1];o.push([x/1e5,y/1e5]);}o.push(o[0]);return o;}));
   const a=p.ll.flat(2);p.bb=[Math.min(...a.map(c=>c[0])),Math.min(...a.map(c=>c[1])),Math.max(...a.map(c=>c[0])),Math.max(...a.map(c=>c[1]))];
   const v=p.f["Tax value"];p.vpa=v[0]==="$"?+v.slice(1).split(" ")[0].replace(/,/g,""):null;
-  const at=k=>p.pts[IX[k]]/F[IX[k]].max,has=t=>p.flags.some(s=>s.startsWith(t)),gr=at("growth"),so=at("soils"),sh=at("shape"),rat=v.match(/, (\d+)%/);
+  const at=k=>k in IX?p.pts[IX[k]]/F[IX[k]].max:0,has=t=>p.flags.some(s=>s.startsWith(t)),gr=at("growth"),so=at("soils"),sh=at("shape"),rat=v.match(/, (\d+)%/);
   // the measured value behind each factor, in the same order as F
   const m={flat:p.f["Average slope"]+" slope",road:p.f["Major road"],city:p.f.City.replace(/ from .*/,""),growth:has("Population")?"no data":gr>=1?GROW+"% or more":gr<=0?"not growing":"about "+(gr*GROW).toFixed(0)+"%",
     shape:sh>.95?"compact":sh>.6?"fairly compact":sh>.25?"irregular":"long or broken up",wetlands:p.f.Wetland.replace(" of the parcel",""),
-    soils:has("No soil")?"no data":so>.9?"no limits found":so>.4?"some limits":"very limited",canopy:p.f["Tree cover"],value:has("Value scored")||!rat?"can't compare":rat[1]+"% of nearby"};
-  p.m=F.map(f=>m[f.key]);});
+    soils:has("No soil")?"no data":so>.9?"no limits found":so>.4?"some limits":"very limited",canopy:p.f["Tree cover"],value:has("Value scored")||!rat?"can't compare":rat[1]+"% of nearby",owner:p.f["Owner's state"]};
+  p.m=F.map(f=>m[f.key]);p.tag=LOCAL?p.id:p.n;if(LOCAL)p.find=[p.id,p.city,...Object.values(p.own)].join(" ").toLowerCase();});
 // say so when a factor hardly separates this county's parcels
 const LOW=F.map((f,i)=>P.filter(p=>p.pts[i]<f.max*.1).length/P.length);
 const why=i=>F[i].why.join(" ")+(LOW[i]>.5?` ${Math.round(LOW[i]*100)}% of the parcels here get almost none.`:"");
@@ -25,15 +25,16 @@ const COUNTY_BB=[Math.min(...P.map(p=>p.bb[0])),Math.min(...P.map(p=>p.bb[1])),M
 const LIST="saved-"+D.name+"-"+D.scanned;
 const store=(k,d)=>{try{return JSON.parse(localStorage.getItem("uls-"+k))??d}catch{return d}},keep=(k,v)=>{try{localStorage.setItem("uls-"+k,JSON.stringify(v))}catch{}};
 const DEF=F.map(f=>f.max);
-const S={w:[...DEF],sel:0,g:{A:1,B:1,C:1},city:"",min:10,max:200,built:false,range:null,saved:new Set(store(LIST,[]).filter(k=>P[k]))};
+const S={w:[...DEF],sel:0,g:{A:1,B:1,C:1},city:"",q:"",min:ACRES[0],max:ACRES[1],built:false,range:null,saved:new Set(store(LIST,[]).filter(k=>P[k]))};
 // starting points for the sliders, not recommendations
-const mix=o=>F.map(f=>o[f.key]);
+const mix=o=>F.map(f=>o[f.key]??0);
 const PRESETS=[["The tool's weights",DEF],["Easy to build on",mix({flat:24,road:10,city:10,growth:6,shape:10,wetlands:18,soils:18,canopy:10,value:4})],["Close to town",mix({flat:8,road:22,city:28,growth:22,shape:4,wetlands:6,soils:4,canopy:2,value:4})],["Low tax value",mix({flat:8,road:10,city:10,growth:6,shape:4,wetlands:8,soils:4,canopy:2,value:30})]];
 const total=()=>S.w.reduce((a,b)=>a+b,0)||1,isDefault=()=>S.w.every((v,i)=>v===DEF[i]);
 let order=[];
-function rank(){const t=total();for(const p of P){p.s=p.pts.reduce((a,v,i)=>a+v/F[i].max*S.w[i],0)*100/t;p.g=p.cap?"C":p.s>=D.a_min?"A":p.s>=D.b_min?"B":"C";}
-  order=[...P].sort((a,b)=>b.s-a.s||b.acres-a.acres||a.k-b.k);order.forEach((p,i)=>{p.r=i+1;});}
-const match=p=>S.g[p.g]&&(!S.city||p.city===S.city)&&p.acres>=S.min&&p.acres<=S.max&&!(S.built&&p.built)&&(!S.range||(p.s>=S.range[0]&&p.s<S.range[1]));
+function rank(){const t=total();for(const p of P){p.s=p.pts.reduce((a,v,i)=>a+v/F[i].max*S.w[i],0)*100/t;p.s=Math.round(p.s*1e9)/1e9;p.g=p.cap?"C":p.s>=D.a_min-1e-9?"A":p.s>=D.b_min-1e-9?"B":"C";}
+  // with the tool's own weights, ties keep the tool's order (k)
+  const own=isDefault();order=[...P].sort((a,b)=>b.s-a.s||(own?0:b.acres-a.acres)||a.k-b.k);order.forEach((p,i)=>{p.r=i+1;});}
+const match=p=>S.g[p.g]&&(!S.q||p.find.includes(S.q))&&(!S.city||p.city===S.city)&&p.acres>=S.min&&p.acres<=S.max&&!(S.built&&p.built)&&(!S.range||(p.s>=S.range[0]&&p.s<S.range[1]));
 rank();const base20=new Set(order.slice(0,20).map(p=>p.k));
 const list=()=>order.filter(match);
 const pts=(p,i)=>{const m=S.w[i]*100/total();return{share:p.pts[i]/F[i].max,got:p.pts[i]/F[i].max*m,max:m}};
@@ -47,6 +48,8 @@ const select=(k,fly=true)=>{S.sel=k;update({sel:1,fly});};
 const setW=(i,v)=>{S.w[i]=v;update({rank:1,w:1});},preset=a=>{S.w=[...a];update({rank:1,w:1});};
 const save=k=>{S.saved.has(k)?S.saved.delete(k):S.saved.add(k);keep(LIST,[...S.saved]);update({saved:1});};
 
+// without a connection the outline still shows, with no broken-picture marks
+addEventListener("error",e=>{if(e.target.closest?.(".aer"))e.target.style.visibility="hidden";},true);
 // A cropped aerial photo of any parcel from map tiles, with its outline. No per-parcel image needed.
 function aerial(p,w,h,{pad=1.7,stroke="#fff",sw=2,lazy=true}={}){
   const [x0,y1]=merc([p.bb[0],p.bb[1]]),[x1,y0]=merc([p.bb[2],p.bb[3]]),W=Math.min(w/((x1-x0)*pad),h/((y1-y0)*pad));
@@ -64,7 +67,7 @@ function makeMap(el,o={}){
   const grade=["match",["feature-state","g"],"A",C.A,"B",C.B,C.C],vis=(a,b)=>["case",["boolean",["feature-state","v"],false],["case",["boolean",["feature-state","h"],false],b,a],0];
   const map=new maplibregl.Map({container:el,bounds:COUNTY_BB,fitBoundsOptions:{padding:o.padding||30},maxZoom:17.5,minZoom:7,attributionControl:false,dragRotate:false,pitchWithRotate:false,fadeDuration:150,cooperativeGestures:false,
     style:{version:8,sources:{usgs:{type:"raster",tiles:[TILE.url],tileSize:devicePixelRatio>1?128:256,maxzoom:TILE.max},
-      parcels:{type:"geojson",data:geo(P.map(feat))},sel:{type:"geojson",data:geo([])},flood:{type:"geojson",data:LAYERS.flood?o.flood:geo([])},roads:{type:"geojson",data:{type:"Feature",properties:{},geometry:LAYERS.roads}}},
+      parcels:{type:"geojson",data:geo(P.map(feat))},sel:{type:"geojson",data:geo([])},flood:{type:"geojson",data:LAYERS.flood===true?o.flood:LAYERS.flood||geo([])},roads:{type:"geojson",data:{type:"Feature",properties:{},geometry:LAYERS.roads}}},
      layers:[{id:"bg",type:"background",paint:{"background-color":"#2b3324"}},
       {id:"usgs",type:"raster",source:"usgs",paint:{"raster-saturation":o.sat??-.12,"raster-brightness-max":o.bright??.92,"raster-contrast":.04}},
       {id:"flood",type:"fill",source:"flood",layout:{visibility:"none"},paint:{"fill-color":"#3d9bff","fill-opacity":.42}},
@@ -84,7 +87,7 @@ function makeMap(el,o={}){
   let h=null;const hov=k=>{if(h===k)return;if(h!=null)map.setFeatureState({source:"parcels",id:h},{h:false});h=k;if(k!=null)map.setFeatureState({source:"parcels",id:k},{h:true});};
   const tip=document.createElement("div");tip.className="tip";tip.hidden=true;map.getContainer().append(tip);
   const at=e=>{const r=7,b=[[e.point.x-r,e.point.y-r],[e.point.x+r,e.point.y+r]];let f=map.queryRenderedFeatures(e.point,{layers:["fill"]}).find(f=>match(P[f.id]))||map.queryRenderedFeatures(b,{layers:["fill"]}).find(f=>match(P[f.id]));return f?P[f.id]:null;};
-  map.on("load",()=>{ready=true;paint();o.onload?.(map);});
+  map.on("style.load",()=>{ready=true;paint();o.onload?.(map);});
   map.on("mousemove",e=>{if(!ready)return;const p=at(e);map.getCanvas().style.cursor=p?"pointer":"";hov(p?p.k:null);tip.hidden=!p;
     if(p){tip.innerHTML=`<b>${p.s.toFixed(1)}</b> Grade ${p.g}, rank ${fmt(p.r)}<br>${p.acres} acres near ${esc(p.city)}`;tip.style.transform=`translate(${Math.min(e.point.x+14,map.getContainer().clientWidth-190)}px,${e.point.y+14}px)`;}});
   map.on("mouseout",()=>{hov(null);tip.hidden=true;});

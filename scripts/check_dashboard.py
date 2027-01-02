@@ -102,9 +102,9 @@ def main() -> None:
         seconds = wait_for_results(page, a.minutes)
         print(f"Finished in {seconds / 60:.1f} minutes", flush=True)
 
-        drawn = page.frame_locator("iframe").locator("path.leaflet-interactive")
-        drawn.first.wait_for(state="attached", timeout=120_000)
-        parcels_drawn = drawn.count()
+        view = page.frame_locator("iframe")
+        view.locator("#list .row").first.wait_for(timeout=120_000)
+        ranked = int(view.locator("#count").inner_text().split()[0].replace(",", ""))
 
         page.get_by_role("tab", name="Downloads").click()
         page.get_by_role("button", name="Make a copy to share").click()
@@ -116,8 +116,9 @@ def main() -> None:
         browser.close()
 
     result = check_files(a.workspace / "out" / a.fips, a.fips)
-    result |= {"minutes": round(seconds / 60, 1), "shapes drawn on the map": parcels_drawn,
+    result |= {"minutes": round(seconds / 60, 1), "parcels ranked on the map page": ranked,
                "copy to share": "no owner names or addresses"}
+    assert ranked == result["scored"], "the map page ranks a different number of parcels"
     missing = failed_downloads(a.workspace / "data" / "raw" / a.fips)
     result["downloads that failed"] = ", ".join(missing) or "none"
     for k, v in result.items():

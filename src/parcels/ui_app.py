@@ -24,7 +24,16 @@ import requests  # noqa: E402
 import streamlit as st  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 
-from parcels import io, outreach, parcel_source, pipeline, share, summary, ui_model  # noqa: E402
+from parcels import (  # noqa: E402
+    io,
+    map_app,
+    outreach,
+    parcel_source,
+    pipeline,
+    share,
+    summary,
+    ui_model,
+)
 from parcels.config import load_config, resolve_county  # noqa: E402
 from parcels.export_map import GRADE_COLORS  # noqa: E402
 from parcels.fetch import FetchError, plain_error  # noqa: E402
@@ -48,10 +57,15 @@ def _run_lock() -> threading.Lock:
     return threading.Lock()
 
 
-@st.cache_data(show_spinner=False)
-def _read_text(path: str, mtime_ns: int, size: int) -> str:
-    """Cache the (large) map HTML by path + mtime + size so reruns don't re-read it."""
-    return Path(path).read_text(encoding="utf-8")
+@st.cache_data(show_spinner="Drawing the map…", max_entries=4)
+def _map_page(_cfg: dict, _root: Path, _dash, key: tuple) -> str:
+    """The map-first page for this county, cached by the files it reads (`key`). It holds owner
+    names, so it goes only to this browser and is never saved."""
+    ui = _cfg["ui"]
+    return map_app.in_frame(map_app.local_page(
+        _cfg, _root, generated=f"{_dash.generated_at:%B %d, %Y at %H:%M}",
+        cad_url=lambda pid: ui_model.cad_url(pid, _dash.fips, _dash.county, ui["cad_url_templates"],
+                                             ui["cad_url_fallback"], tax_year=_dash.tax_year)))
 
 
 @st.cache_data(show_spinner=False)
@@ -84,15 +98,17 @@ def _county_label(o: ui_model.CountyOption) -> str:
     return f"{o.name} — {o.fips}{tag}"
 
 
-def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
-    """Drive run_pipeline, mapping each StageEvent to an st.status container."""
+def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> bool:
+    """Drive run_pipeline, mapping each StageEvent to an st.status container. True when it
+    finished and every source worked, so its messages can be cleared away."""
     lock = _run_lock()
     if not lock.acquire(blocking=False):
         st.warning("A run is already in progress (another browser tab). Wait for it to finish.")
-        return
+        return False
 
     st.session_state["last_run_log"] = []
     statuses: dict[str, object] = {}
+    problems: list[str] = []
 
     def report(ev: pipeline.StageEvent) -> None:
         st.session_state["last_run_log"].append((ev.stage, ev.status, ev.detail))
@@ -119,6 +135,7 @@ def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
                         c.dataframe(_named_sources(pd.DataFrame(stats["sources"]), cfg),
                                     hide_index=True)
                 if ev.detail:
+                    problems.append(ev.detail)
                     st.warning(ev.detail)
             elif c is not None:
                 secs = f" — {ev.seconds:.1f}s" if ev.seconds is not None else ""
@@ -126,6 +143,8 @@ def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
 
     try:
         pipeline.run_pipeline(cfg, root, fips, fresh=fresh, report=report)
+        if not problems:
+            return True
         st.success(f"Done — results for {cfg['project']['county_name']} are below.")
     except FetchError as e:
         st.error("\n\n".join(str(e).splitlines()))
@@ -139,6 +158,7 @@ def _run(cfg: dict, root: Path, fips: str, fresh: bool) -> None:
             st.exception(e)
     finally:
         lock.release()
+    return False
 
 
 def _named_sources(df: pd.DataFrame, cfg: dict, column: str = "name") -> pd.DataFrame:
@@ -193,32 +213,14 @@ def _show_results(cfg: dict, root: Path) -> None:
                 "**Run screener**.")
         return
 
-    bits = []
-    if dash.tax_year:
-        bits.append(f"tax year {dash.tax_year}")
-    if dash.acs_window:
-        bits.append(f"population growth {dash.acs_window['base']} to {dash.acs_window['current']}")
-    bits.append(f"downloaded {dash.acquired_at[:10]}" if dash.acquired_at
-                else "data downloaded by hand")
-    if dash.generated_at:
-        bits.append(f"last run {dash.generated_at:%Y-%m-%d %H:%M}")
-    st.caption(" · ".join(bits))
     if dash.provisional:
         st.error(dash.provisional)
-    cols = st.columns(5)
-    cols[0].metric("Scored", f"{dash.scored:,}")
-    cols[1].metric("Grade A", dash.grades.get("A", 0))
-    cols[2].metric("Grade B", dash.grades.get("B", 0))
-    cols[3].metric("Grade C", dash.grades.get("C", 0))
-    cols[4].metric("Unusable value", dash.value_suspect)
-    st.caption(summary.LIMITS)
-
     vacancy = ui_model.vacancy_warning(dash.flag_counts, len(dash.top50))
     if vacancy:
         st.warning(vacancy)
     fresh = dash.staleness  # assessed live, as of today
-    if fresh and fresh["warnings"]:
-        st.warning(f"Some data may be out of date: {fresh['counts']['stale']} old, "
+    if fresh and fresh["warnings"]:  # beside the map, so the map keeps the top of the page
+        st.sidebar.warning(f"Some data may be out of date: {fresh['counts']['stale']} old, "
                    f"{fresh['counts']['unknown']} with no known date. See **Data and notes**.")
 
     headings = cfg["ui"].get("column_labels") or {}
@@ -226,36 +228,25 @@ def _show_results(cfg: dict, root: Path) -> None:
     flag_names = cfg.get("flags", {}).get("labels") or {}
     paths = ui_model.output_paths(cfg, root)
 
-    names = ["Map", "Top 50", "How it was narrowed", "Data and notes", "Downloads"]
+    names = ["Map and ranking", "Top 50", "How it was narrowed", "Data and notes", "Downloads"]
     if dash.shortlist is not None:  # only after `parcels shortlist` (D46)
         names.insert(2, f"Checked shortlist ({len(dash.shortlist)})")
     tabs = dict(zip(names, st.tabs(names)))
 
-    with tabs["Map"]:
-        big, side = st.columns([5, 2])
-        with big:
-            map_p = paths["map"]
-            if map_p.exists():
-                html = _read_text(str(map_p), map_p.stat().st_mtime_ns, map_p.stat().st_size)
-                # components.html embeds the full self-contained map document in a sandboxed
-                # srcdoc iframe. st.iframe takes only a URL/Path src (the file isn't served)
-                # and st.html injects into the main DOM (wrong for a whole HTML document), so
-                # neither replaces this; the streamlit pin keeps components.html available.
-                components.html(html, height=cfg["ui"]["map_height_px"], scrolling=False)
-                st.caption("The background map needs an internet connection.")
-            else:
-                st.warning("No map yet for this county — run the screener.")
-        with side:
-            st.markdown("**Best 12**")
-            want = ["rank", "score", "grade", "gis_acres", "nearest_city"]
-            best, _ = ui_model.table_view(dash.top50.head(12), want)
-            st.dataframe(_style(best), hide_index=True, height="content", column_config={
-                **_column_config(headings),
-                "score": st.column_config.NumberColumn("Score", format="%.1f", width=55),
-                "gis_acres": st.column_config.NumberColumn("Acres", format="%.0f", width=50),
-                "rank": st.column_config.NumberColumn("Rank", width=45),
-                "grade": st.column_config.Column("Grade", width=50)})
-            st.caption("Click a parcel on the map to see its points.")
+    with tabs["Map and ranking"]:
+        scored = io.resolve_path(root, cfg["interim"]["scored"])
+        if scored.exists():
+            # Every file the page reads, so a new run or a new check redraws it
+            files = [scored, paths["run_summary"]]
+            if "built_check" in cfg:
+                files.append(io.resolve_path(root, cfg["built_check"]["out"]))
+            key = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files if f.exists())
+            # components.html puts the whole page in its own frame. st.html would mix it into
+            # the dashboard, and the streamlit pin keeps components.html available.
+            components.html(_map_page(cfg, root, dash, key), height=cfg["ui"]["map_height_px"], scrolling=False)
+            st.caption(f"{summary.LIMITS} Aerial photos need an internet connection.")
+        else:
+            st.warning("No map yet for this county. Click **Run screener**.")
 
     with tabs["Top 50"]:
         df = dash.top50
@@ -311,6 +302,22 @@ def _show_results(cfg: dict, root: Path) -> None:
                                file_name=f"shortlist_{dash.fips}.csv", mime="text/csv")
 
     with tabs["How it was narrowed"]:
+        bits = []
+        if dash.tax_year:
+            bits.append(f"tax year {dash.tax_year}")
+        if dash.acs_window:
+            bits.append(f"population growth {dash.acs_window['base']} to {dash.acs_window['current']}")
+        bits.append(f"downloaded {dash.acquired_at[:10]}" if dash.acquired_at
+                    else "data downloaded by hand")
+        if dash.generated_at:
+            bits.append(f"last run {dash.generated_at:%Y-%m-%d %H:%M}")
+        st.caption(" · ".join(bits))
+        cols = st.columns(5)
+        cols[0].metric("Scored", f"{dash.scored:,}")
+        cols[1].metric("Grade A", dash.grades.get("A", 0))
+        cols[2].metric("Grade B", dash.grades.get("B", 0))
+        cols[3].metric("Grade C", dash.grades.get("C", 0))
+        cols[4].metric("Unusable value", dash.value_suspect)
         funnel_df = ui_model.funnel_table(dash.funnel, cfg)
         st.dataframe(
             funnel_df[["label", "remaining", "removed", "share_pct"]],
@@ -399,13 +406,18 @@ def _show_results(cfg: dict, root: Path) -> None:
 
 # Small touches the theme settings can't reach: less empty space on top, number tiles.
 CSS = """<style>
-.block-container {padding-top: 3.6rem; padding-bottom: 2rem; max-width: 1700px}
-.block-container h1 {font-size: 1.9rem; padding: .2rem 0}
+.block-container {padding: .9rem 1rem 1rem; max-width: none}
+.block-container h1 {font-size: 1.5rem; padding: 0}
+.block-container [data-testid="stVerticalBlock"] {gap: .6rem}
+.block-container [data-testid="stAlertContainer"] {padding: .5rem 2.6rem .5rem .9rem}
+[data-testid="stHeader"] {background: none}
+[data-testid="stSidebarHeader"] {height: 2.5rem; margin: 0}
 [data-testid="stMetric"] {background: #232819; border: 1px solid #3a4030; border-radius: 10px; padding: .4rem .9rem}
 [data-testid="stMetricValue"] {font-size: 1.5rem; font-weight: 650}
 .stTabs [data-baseweb="tab"] p {font-size: 1rem; font-weight: 600}
 button[kind="primary"], button[kind="primary"] p, [data-tag], [data-tag] * {color: #171b13}
-iframe {border-radius: 10px}
+iframe {border-radius: 10px; height: max(620px, calc(100vh - 150px))}  /* the map fills the window */
+@media (max-width: 768px) {.block-container {padding-top: 3rem}}
 </style>"""
 
 
@@ -431,9 +443,11 @@ def main() -> None:
         "County", fips_options, index=default_idx, key="county_fips",
         format_func=lambda f: labels[f],
     )
+    under_county = st.sidebar.container()
     choice = by_fips[choice_fips]
     fresh = st.sidebar.checkbox("Start over instead of reusing saved steps", value=False)
     run_clicked = st.sidebar.button("Run screener", type="primary", width="stretch")
+    finished = st.sidebar.container()
     if not choice.has_raw:
         st.sidebar.caption("The first run of a county downloads its data, often 0.4 to 1.5 GB. "
                            "That takes minutes, or longer on a slow connection.")
@@ -441,21 +455,27 @@ def main() -> None:
                        "If it stops, click Run screener again and it carries on.")
 
     cfg, fips = resolve_county(cfg_raw, choice.fips, root=root)
-    st.title(cfg["project"]["county_name"])
+    heading = st.empty()
+    if not ui_model.output_paths(cfg, root)["run_summary"].exists() or run_clicked:
+        heading.title(cfg["project"]["county_name"])  # with results, the map page names the county
     # parcel-source-aware caption (P5): StratMap shows its vintage; a BYO file shows its label
     psp = parcel_source.spec(cfg)
     fk = psp.get("fetch")
     sv = cfg["fetch"][fk].get("vintage") if fk else psp.get("vintage")
     vlabel = psp.get("vintage_label")
     src_bit = f"{vlabel} parcels, {sv}" if (vlabel and sv) else psp["label"]
-    st.caption(f"County code {fips} · {src_bit}")
+    under_county.caption(f"County code {fips} · {src_bit}")
 
     # Always drawn, so the tabs below keep their place. Otherwise the first click after a
     # run removes the run's messages, the tabs are rebuilt, and the page jumps to Map.
-    progress = st.container()
+    progress = st.empty()
     if run_clicked:
-        with progress:
-            _run(cfg, root, fips, fresh)
+        with progress.container():
+            clean = _run(cfg, root, fips, fresh)
+        if clean:  # nothing to read there, so make room for the map. The log stays at the bottom.
+            progress.empty()
+            heading.empty()
+            finished.success(f"Done — results for {cfg['project']['county_name']} are on the right.")
 
     _show_results(cfg, root)
 

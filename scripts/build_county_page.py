@@ -5,7 +5,7 @@
 Reads scored.parquet, run_summary.json and the public map layers. Writes the page, <slug>-data.js,
 <slug>-map.js and <slug>-flood.json (city names, major roads and flood zones to draw) and, for the best
 50, aerial photos from the USGS National Map (public domain) with the date each was taken. The page's
-own code is docs/demo/app/. To rebuild only the page after editing a template, use --page-only.
+own code is src/parcels/webapp/, copied here, and shared with the dashboard. To rebuild only the page after editing a template, use --page-only.
 Left out: owner name, mailing and site address, parcel numbers, and the out-of-state-owner
 factor, because that one says where the owner lives.
 """
@@ -25,48 +25,26 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import requests
-import shapely
 from PIL import Image, ImageDraw
 
-from parcels import config, export_pdf, io
-from parcels import roads as roads_mod
+from parcels import config, map_app
 
 REPO = Path(__file__).resolve().parents[1]
-TILES = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
 PHOTOS = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer"
 DEMO = REPO / "docs" / "demo"
 SITE = "https://us-land-screener.pages.dev/"
+APP_FILES = ("app.css", "engine.js", "app.js")
+SCAN = ("<strong>Scanned ahead of time, on <span id=\"scan\"></span>.</strong> This is a saved copy, not a live scan, so "
+        "it won't show later changes. Filters and weights run live in your browser. Owners, addresses and parcel "
+        "numbers are left out.")
 MOVED = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>US Land Screener</title>
 <meta name="robots" content="noindex"><link rel="canonical" href="./">
 <script>location.replace("./"+location.hash)</script><meta http-equiv="refresh" content="0;url=./"></head>
 <body><p>This page moved to the <a href="./">front page</a>.</p></body></html>
 """
-SIMPLIFY_M = 6
 TOP = 50
 SHOT = (960, 720)
-WARNINGS = {
-    "imp_zero_fallback": "No land-use code, so it counts as vacant only because the tax roll shows no building value.",
-    "value_suspect": "The tax value is missing or very low.",
-    "no_comps": "Value scored half points, because it couldn't be compared.",
-    "no_soil_data": "No soil data, so soil scored half points.",
-    "no_wetland_data": "No wetland data, so wetland scored half points.",
-    "no_canopy_data": "No tree-cover data, so trees scored half points.",
-    "wetland_grade_cap": "More than half wetland, so it can't grade above C.",
-    "tract_no_base": "Population growth couldn't be measured, so it scored 0.",
-}
-
-
-def encode(geom) -> list:
-    """Polygon(s) -> rings of whole-number steps (degrees x 100,000)."""
-    out = []
-    for poly in getattr(geom, "geoms", [geom]):
-        rings = []
-        for ring in [poly.exterior, *poly.interiors]:
-            xy = np.round(np.asarray(ring.coords)[:-1, :2] * 1e5).astype(int)
-            rings.append(np.diff(xy, axis=0, prepend=0).ravel().tolist())
-        out.append(rings)
-    return out
 
 
 def rows(g: gpd.GeoDataFrame, weights: dict) -> gpd.GeoDataFrame:
@@ -135,91 +113,6 @@ def cutoffs(parcels: list[dict], weights: dict, grades: pd.Series) -> tuple[floa
     return between(n_a), between(n_a + n_b)
 
 
-def miles(d: float) -> str:
-    return "under 0.1 miles" if d < .05 else f"{d:.1f} miles"
-
-
-def facts(p) -> list[list[str]]:
-    ratio = p["value_ratio"]
-    value = "not published" if not p["mkt_value"] or pd.isna(p["mkt_value"]) else (
-        f"${p['value_per_acre']:,.0f} an acre" + ("" if pd.isna(ratio) else f", {ratio:.0%} of similar land nearby"))
-    return [["Size", f"{p['gis_acres']:.0f} acres"],
-            ["City", f"inside {p['nearest_city']}" if p["inside_city"] else f"{miles(p['dist_city_mi'])} from {p['nearest_city']}"],
-            ["Major road", miles(p["dist_major_road_mi"])],
-            ["Flood zone", f"{p['pct_floodplain']:.0f}% of the parcel"],
-            ["Wetland", "no data" if pd.isna(p["pct_wetland"]) else f"{p['pct_wetland']:.0f}% of the parcel"],
-            ["Tree cover", "no data" if pd.isna(p["pct_canopy"]) else f"{p['pct_canopy']:.0f}%"],
-            ["Average slope", f"{p['mean_slope_pct']:.1f}%"],
-            ["Tax value", value]]
-
-
-def explain(cfg: dict, years: int | None) -> dict[str, list[str]]:
-    """What each factor measures and how it earns points, from the tool's own settings."""
-    c = cfg["scoring"]
-    span = f"over {years} years" if years else "between the last two census surveys used"
-    return {
-        "flat": ["Average slope across the parcel.",
-                 f"Full points at {c['flat']['slope_full_pct']}% or less, none at {c['flat']['slope_zero_pct']}%."],
-        "road": ["Distance to the nearest major road.",
-                 f"Full points within {c['road']['dist_full_mi']} miles, none at {c['road']['dist_zero_mi']}."],
-        "city": ["Distance to the nearest city limits.",
-                 f"Full points outside a city but within {c['city']['dist_full_mi']} mile, "
-                 f"{c['city']['inside_factor']:.0%} inside one, none at {c['city']['dist_zero_mi']} miles."],
-        "growth": [f"Population growth {span} in the census tract around it.",
-                   f"Full points at {c['growth']['pct_full']}% growth, none if it isn't growing."],
-        "shape": ["How compact the outline is. Long strips and odd corners are harder to use.", "A square gets full points."],
-        "wetlands": ["Share of the parcel in mapped wetland with plants.",
-                     f"Full points at {c['wetlands']['pct_full']}%, none at {c['wetlands']['pct_zero']}% or more."],
-        "soils": ["The worse of two USDA ratings: for septic systems and for house foundations.",
-                  "Full points with no limits, none when very limited."],
-        "canopy": ["Share of the parcel under tree cover.",
-                   f"Full points up to {c['canopy']['pct_full']}%, none at {c['canopy']['pct_zero']}%."],
-        "value": ["Tax value an acre, compared with the median of similar land nearby.",
-                  f"Full points at {c['value']['ratio_full']:.0%} of it or less, none at {c['value']['ratio_zero']:.0%} or more."],
-    }
-
-
-def factors(cfg: dict, years: int | None) -> list[dict]:
-    why, labels = explain(cfg, years), {key: label for label, _, key in export_pdf.FACTORS}
-    return [{"key": f, "label": labels[f], "max": m, "why": why[f]}
-            for f, m in cfg["scoring"]["weights"].items() if f != "owner"]
-
-
-def coords(geom, nd: int = 4) -> list:
-    return json.loads(shapely.to_geojson(shapely.transform(geom, lambda a: np.round(a, nd))))["coordinates"]
-
-
-def context(cfg: dict, root: Path, g: gpd.GeoDataFrame) -> tuple[dict, dict | None]:
-    """City names, major roads and flood zones to draw under the parcels. Public layers only."""
-    work, raw = cfg["crs"]["working"], cfg["raw"]
-    x0, y0, x1, y1 = g.to_crs(work).total_bounds
-    view = shapely.box(x0 - 8000, y0 - 8000, x1 + 8000, y1 + 8000)
-    lonlat = lambda geom: gpd.GeoSeries([geom], crs=work).to_crs(4326).iloc[0]  # noqa: E731
-    counts = g["nearest_city"].value_counts()
-    field = cfg["enrich"]["places"]["name_field"]
-    places = io.load_vector("tiger_places", raw["tiger_places"], root, to_crs=work)
-    places = places[places[field].isin(counts.index) & places.intersects(view)]
-    cities = [{"n": n, "c": coords(lonlat(geom.representative_point())), "k": int(counts[n])}
-              for n, geom in zip(places[field], places.geometry)]
-    cities.sort(key=lambda c: (-c["k"], c["n"]))
-    major = roads_mod.major_subset(roads_mod.load_roads(cfg, root, work), roads_mod.spec(cfg))
-    major = shapely.union_all(major.clip(view).geometry.values)
-    lines = lonlat(shapely.line_merge(major).simplify(15)) if not major.is_empty else shapely.MultiLineString()
-    lines = lines if lines.geom_type == "MultiLineString" else shapely.MultiLineString([lines])
-    fld = cfg["exclusions"]["flood"]
-    flood = io.load_vector("nfhl", raw["nfhl"], root, to_crs=work)
-    flood = flood[(flood[fld["sfha_field"]] == fld["sfha_true_value"]) & flood.intersects(view)]
-    zones = None
-    if len(flood):
-        # small specks and holes go, so the file stays light; this layer is for looking, not measuring
-        u = shapely.union_all(shapely.make_valid(flood.simplify(20).clip(view).values)).buffer(-8).buffer(8).simplify(25)
-        parts = [shapely.Polygon(p.exterior, [h for h in p.interiors if shapely.Polygon(h).area > 20000])
-                 for p in getattr(u, "geoms", [u]) if p.area > 20000]
-        if parts:
-            zones = {"type": "MultiPolygon", "coordinates": coords(lonlat(shapely.MultiPolygon(parts)))}
-    return {"cities": cities, "roads": {"type": "MultiLineString", "coordinates": coords(lines)}}, zones
-
-
 def read_data(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8").split("=", 1)[1].rstrip(";\n"))
 
@@ -250,20 +143,22 @@ def front_parts(name: str) -> dict[str, str]:
 
 
 def write_page(out: Path, slug: str, data: dict, front: bool) -> None:
-    """The page around the data. Its styles and code are in docs/demo/app/, shared by every county."""
+    """The page around the data. Its styles and code come from src/parcels/webapp/."""
     name = data["name"]
-    page = (REPO / "scripts/county_template.html").read_text(encoding="utf-8")
+    page = (map_app.WEBAPP / "page.html").read_text(encoding="utf-8")
     parts = front_parts(name) if front else {
         "META": f'<meta name="robots" content="noindex">\n<title>{name}: a real scan by US Land Screener</title>',
         "VIDEO": "", "MORE": "", "RUN": ""}
-    for key, text in {**parts, "COUNTY": name, "SLUG": slug, "SOURCES": data["sources"]}.items():
+    for key, text in {**parts, "COUNTY": name, "SLUG": slug, "SOURCES": data["sources"], "SCAN": SCAN}.items():
         page = page.replace(f"/*{key}*/", text)
     (out / ("index.html" if front else f"{slug}.html")).write_text(page, encoding="utf-8", newline="\n")
     if front:  # the county's own address came first, so keep it working
         (out / f"{slug}.html").write_text(MOVED, encoding="utf-8", newline="\n")
-    for folder in ("app", "maplibre", "fonts"):
-        if out.resolve() != DEMO:
-            shutil.copytree(DEMO / folder, out / folder, dirs_exist_ok=True)
+    for folder in ("maplibre", "fonts"):
+        shutil.copytree(map_app.WEBAPP / folder, out / folder, dirs_exist_ok=True)
+    (out / "app").mkdir(exist_ok=True)
+    for name in APP_FILES:
+        shutil.copyfile(map_app.WEBAPP / name, out / "app" / name)
 
 
 def build(root: Path, fips: str, out: Path, scanned: str, sources: str, notes: list[str], photos: bool,
@@ -280,7 +175,7 @@ def build(root: Path, fips: str, out: Path, scanned: str, sources: str, notes: l
     name = cfg["project"]["county_name"]
     slug = re.sub(r"[^a-z]+", "-", name.lower()).strip("-")
     merc = g.to_crs(3857).geometry
-    shape = g.geometry.simplify(SIMPLIFY_M).to_crs(4326)
+    shape = g.geometry.simplify(map_app.SIMPLIFY_M).to_crs(4326)
 
     shots: dict[int, list[str]] = {}
     if photos:
@@ -296,27 +191,20 @@ def build(root: Path, fips: str, out: Path, scanned: str, sources: str, notes: l
 
     parcels = []
     for i, p in g.iterrows():
-        flags = p["flags"].split(";")
-        row = {"id": f"Parcel {i + 1}", "acres": round(float(p["gis_acres"]), 1), "city": p["nearest_city"],
-               "pts": [round(float(p[f"s_{f}"]), 2) for f in weights], "facts": facts(p),
-               "flags": [t for f, t in WARNINGS.items() if f in flags], "geo": encode(shape[i])}
-        if "wetland_grade_cap" in flags:
-            row["cap"] = 1
+        row = map_app.parcel(p, i, weights, shape[i])
         if p["_built"]:
             row["built"] = 1
         if i in shots:
             row["photo"] = shots[i]
         parcels.append(row)
     s = json.loads((root / cfg["output"]["run_summary"]).read_text(encoding="utf-8"))
-    steps = cfg["ui"]["funnel_labels"]
     a_min, b_min = cutoffs(parcels, weights, g["grade"])
-    window = s.get("acs_growth_window")
-    data = {"name": name, "scanned": scanned, "sources": sources, "tiles": TILES, "a_min": a_min, "b_min": b_min,
-            "factors": factors(cfg, window and window["current"] - window["base"]),
-            "funnel": [[steps[f["stage"]], f["remaining"]] for f in s["funnel"]], "notes": notes, "checked": bool(built), "parcels": parcels}
+    data = {"name": name, "scanned": scanned, "sources": sources, "tiles": map_app.TILES, "a_min": a_min, "b_min": b_min,
+            "factors": map_app.factors(cfg, map_app.growth_years(s), weights),
+            "funnel": map_app.funnel(cfg, s), "notes": notes, "checked": bool(built), "parcels": parcels}
     out.mkdir(parents=True, exist_ok=True)
     write_js(out / f"{slug}-data.js", "COUNTY", data)
-    layers, zones = context(cfg, root, g)
+    layers, zones = map_app.context(cfg, root, g)
     write_js(out / f"{slug}-map.js", "LAYERS", {**layers, "flood": bool(zones)})
     if zones:
         (out / f"{slug}-flood.json").write_text(json.dumps(zones, separators=(",", ":")), encoding="utf-8", newline="\n")

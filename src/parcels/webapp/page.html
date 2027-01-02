@@ -19,6 +19,7 @@
 
 <section class="panel" id="left" aria-label="Ranked land">
   <header><h1>Which land is worth a closer look?</h1><div class="fun" aria-hidden="true"><i></i></div><small id="sum"></small> <button class="link" id="how">How it works</button></header>
+  <input class="find" type="search" aria-label="Search the parcels" hidden>
   <div class="chips" id="chips"></div>
   <div class="count"><span id="count" aria-live="polite"></span><button class="link shl"></button></div>
   <div id="list" class="scr"></div>
@@ -29,7 +30,7 @@
     <div><h2>Scores <span id="rng"></span></h2><svg id="hist" role="img" aria-label="How many parcels have each score, colored by grade"></svg></div>
     <div><h2>Tax value an acre by score <span id="over"></span></h2><svg id="sca" role="img" aria-label="Each parcel's score against its tax value an acre"></svg></div>
   </div>
-  <div class="tools"><div class="chips" id="chips2"></div><button class="btn" id="csv">Download (CSV)</button><button class="link shl"></button><span class="small" id="count2" aria-live="polite"></span></div>
+  <div class="tools"><input class="find" type="search" aria-label="Search the parcels" hidden><div class="chips" id="chips2"></div><button class="btn" id="csv">Download (CSV)</button><button class="link shl"></button><span class="small" id="count2" aria-live="polite"></span></div>
   <div class="tw scr" id="tw"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
 </section>
 
@@ -42,7 +43,7 @@
 <section id="narrowed"><h2 id="fromto"></h2>
   <p>The screener reads every parcel in the county from free public data. It drops the ones with obvious problems, then scores the rest from 0 to 100.</p>
   <div class="steps" id="steps"></div>
-  <p class="small soft"><strong>Scanned ahead of time, on <span id="scan"></span>.</strong> This is a saved copy, not a live scan, so it won't show later changes. Filters and weights run live in your browser. Owners, addresses and parcel numbers are left out.</p></section>
+  <p class="small soft">/*SCAN*/</p></section>
 /*VIDEO*/
 /*MORE*/
 <section id="limits"><h2>What to know before you rely on this</h2>
