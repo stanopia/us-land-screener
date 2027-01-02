@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from parcels import config
+from parcels import config, roll_check
 
 ANALYSIS = Path(__file__).resolve().parent.parent / "analysis"
 sys.path.insert(0, str(ANALYSIS))
@@ -99,6 +99,51 @@ def test_checks_reach_the_right_parcel_and_mismatches_stop(out):
     p = out / FIPS / "parcel_checks.csv"
     pd.read_csv(p).iloc[1:].to_csv(p, index=False)
     with pytest.raises(build_db.BadInput, match="ranks"):
+        _build(out)
+
+
+def test_the_file_check_roll_writes_loads(out):
+    """The made-up sample has a state_code_blank column. The tool's own file doesn't."""
+    path = out / FIPS / "parcel_checks.csv"
+    checks = pd.read_csv(path)
+    codes = pd.read_csv(out / FIPS / "parcels_public.csv").set_index("rank")["stat_land_use"]
+    real = checks.assign(state_land_use=checks["rank"].map(codes)).reindex(columns=roll_check.COLUMNS)
+    assert "state_code_blank" not in real
+    real.to_csv(path, index=False)
+    got = pd.read_sql("SELECT p.stat_land_use, k.state_code_blank FROM parcel_checks k "
+                      "JOIN parcels p USING (county_fips, prop_id)", sqlite3.connect(_build(out)))
+    assert len(got) == 60 and got["state_code_blank"].nunique() == 2
+    assert (got["stat_land_use"].isna() == got["state_code_blank"].eq(1)).all()
+
+
+def test_repeated_ids_keep_every_shape(out, capsys):
+    """Real Texas counties map one tax account as several shapes, and reuse placeholders such as 0."""
+    p = out / FIPS / "parcels_public.csv"
+    df = pd.read_csv(p).sort_values("rank").reset_index(drop=True)
+    df["prop_id"] = [f"{i + 100}" for i in range(len(df))]
+    df.loc[[3, 7, 11], "prop_id"] = "0"
+    df.sample(frac=1, random_state=1).to_csv(p, index=False)  # file order must not matter
+    con = sqlite3.connect(_build(out))
+    got = con.execute("SELECT rank, prop_id, score, account_id FROM parcels WHERE account_id = '0' ORDER BY rank").fetchall()
+    assert got == [(r, i, df.loc[r - 1, "score"], "0") for r, i in ((4, "0"), (8, "0-2"), (12, "0-3"))]
+    for rank, pid, score, _ in got:  # points and roll checks stay with the right shape
+        points = con.execute("SELECT SUM(points) FROM factor_scores WHERE prop_id = ?", (pid,)).fetchone()[0]
+        assert points == pytest.approx(score, abs=0.1)
+        check = con.execute("SELECT land_use_check FROM parcel_checks WHERE prop_id = ?", (pid,)).fetchone()[0]
+        checks = pd.read_csv(out / FIPS / "parcel_checks.csv").set_index("rank")
+        assert check == checks.loc[rank, "land_use_check"]
+    assert con.execute("SELECT COUNT(*), COUNT(DISTINCT account_id) FROM parcels").fetchone() == (60, 58)
+    con.close()
+    assert "2 share a property ID" in capsys.readouterr().out
+
+
+def test_an_id_that_looks_like_a_repeat_stops(out):
+    p = out / FIPS / "parcels_public.csv"
+    df = pd.read_csv(p).sort_values("rank").reset_index(drop=True)
+    df["prop_id"] = [f"{i + 100}" for i in range(len(df))]
+    df.loc[[0, 1, 2], "prop_id"] = ["5", "5", "5-2"]
+    df.to_csv(p, index=False)
+    with pytest.raises(build_db.BadInput, match="told apart"):
         _build(out)
 
 

@@ -56,7 +56,7 @@ uv run parcels outreach       # owner mailing-list CSV for the top owners (names
 #   outreach --top N           # export the top N owners instead of the configured default
 uv run parcels share          # a ZIP of the map, top 50 and PDF without owner names, for sharing
 uv run parcels export-public  # every scored parcel, without owner names or addresses
-uv run parcels check-roll     # compare scored parcels with the county's own roll (Kaufman only so far)
+uv run parcels check-roll     # compare scored parcels with the county's own roll (Kaufman and Bastrop)
 uv run parcels check-built    # flag scored parcels that already look built on (any county)
 uv run parcels shortlist      # the best-ranked parcels the checks above found no problem with (offline)
 uv run parcels freshness      # per-source data vintage + download-age warnings (advisory, offline)
@@ -346,15 +346,28 @@ satellite check can't be used, parcels are set aside as `no_usable_satellite_ima
 
 ## County roll checks
 
-`parcels check-roll --county 48257` downloads the county appraisal district's own roll
-(about 66 MB, once) and writes `out/<fips>/parcel_checks.csv`. It never changes scores,
-grades, flags or any other output.
+`parcels check-roll --county 48257` downloads the county appraisal district's own roll once
+and writes `out/<fips>/parcel_checks.csv`. It never changes scores, grades, flags or any other
+output. Two Texas counties are set up:
+
+| County | `--county` | Download |
+|---|---|---:|
+| Kaufman | 48257 | about 66 MB |
+| Bastrop | 48021 | about 52 MB |
+
+Of Bastrop's 2,846 scored parcels, 2,686 (94%) were confirmed, 100 need a review and 60 aren't in
+the roll.
 
 | Result | Meaning |
 |---|---|
 | `confirmed` | Every county code is a vacant or farm code, and the county's building value is 10% of market value or less |
 | `review` | The county lists buildings, or a code that isn't vacant or farm. `review_reason` says which. |
 | `not_in_roll` | The parcel ID isn't in the county file, so nothing was checked |
+
+**Why are 60 Bastrop parcels not in the roll?** Four have the placeholder ID 0. The other 56
+have normal-looking IDs that the roll doesn't contain. Many also lack an owner, a value or a
+land-use code in the state data. They may be old or unlinked map shapes, but nothing in either
+file says so. Look these up with the appraisal district before relying on them.
 
 The roll and the state data are from different dates, so a `review` can be a recent
 change. `last_deed_date` is the latest deed on record, which isn't always a sale. The

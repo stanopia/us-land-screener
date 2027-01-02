@@ -74,6 +74,7 @@ def test_s_road(scoring_cfg, dist, expected):
         (6, False, 0.0),    # outside, 6 mi -> zero
         (3.5, False, 8.0),  # midpoint
         (0.5, True, 11.2),  # inside -> 0.7 * 16, regardless of distance
+        (0.0, True, 11.2),  # a real inside parcel measures 0, which must not read as "no distance"
         (10, False, 0.0),   # clamp beyond zero
     ],
 )

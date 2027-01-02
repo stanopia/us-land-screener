@@ -12,7 +12,7 @@ import argparse
 import sqlite3
 from pathlib import Path
 
-from build_db import PARCEL_COLUMNS
+from build_db import ACCOUNT_ID, PARCEL_COLUMNS
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -98,12 +98,18 @@ def build(db: Path, xlsx: Path) -> None:
             rows = [(*r[:i], {1: "Yes", 0: "No"}.get(r[i]), *r[i + 1:]) for r in rows]
         # so no empty pivot fields
         keep = [i for i, c in enumerate(cols) if c not in DROP_IF_EMPTY or any(r[i] is not None for r in rows)]
+        if "account_id" in cols:  # only worth a column where some shapes share an ID
+            a, p = cols.index("account_id"), cols.index("prop_id")
+            shared_ids = any(r[a] != r[p] for r in rows)
+            keep = [i for i in keep if i != a or shared_ids]
         add_table(wb.create_sheet(sheet), table, [cols[i] for i in keep],
                   [tuple(r[i] for i in keep) for r in rows])
         counts[sheet] = len(rows)
     glossary = [("Parcels", c, m) for c, (_, m) in PARCEL_COLUMNS.items()]
     glossary = [(s, c, "Yes = inside city limits, No = outside" if c == "inside_city" else m)
                 for s, c, m in glossary if c not in ("lat", "lon")]
+    if shared_ids:
+        glossary.append(("Parcels", "account_id", ACCOUNT_ID))
     if con.execute("SELECT COUNT(*) FROM parcel_checks").fetchone()[0]:
         glossary += [
             ("Parcels", "land_use_check", "Land use compared with the county's own roll: confirmed = vacant or farm, "

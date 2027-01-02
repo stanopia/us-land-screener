@@ -1009,6 +1009,11 @@ county_rolls:
       url: https://kaufman-cad.org/wp-content/uploads/2026/01/2025-Complete-Roll-as-of-01202026.zip
       layout: pacs
       year: 2025                          # must equal the scored tax_year
+    "48021":
+      label: Bastrop Central Appraisal District 2025 roll (as of 2026-01-14)
+      url: https://bastropcad.org/wp-content/uploads/sites/26/2026/11/DATA-EXPORT-01.14.2026.zip
+      layout: pacs                        # its published layout (8.0.30) has the same positions
+      year: 2025
   layouts:
     # True Automation PACS appraisal export, fixed-width text. Positions are
     # [start, end), 0-based, from the district's published layout (8.0.33).

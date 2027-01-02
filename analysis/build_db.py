@@ -29,7 +29,7 @@ REPO = Path(__file__).resolve().parent.parent
 
 # The allowlist: column -> (SQL type, meaning). Add a column here on purpose or not at all.
 PARCEL_COLUMNS = {
-    "prop_id": ("TEXT NOT NULL", "Appraisal district property ID"),
+    "prop_id": ("TEXT NOT NULL", "Appraisal district property ID, with -2, -3 and so on added where several shapes share one"),
     "rank": ("INTEGER NOT NULL", "Rank within the county, 1 = best score"),
     "score": ("REAL NOT NULL", "Total score, 0 to 100 (a screening lead, not an appraisal)"),
     "grade": ("TEXT NOT NULL", "A = 70 or more, B = 50 to 70, C = under 50, or capped at C if mostly wetland"),
@@ -60,6 +60,9 @@ PARCEL_COLUMNS = {
 }
 OPTIONAL = {"lat", "lon"}  # absent from the made-up sample: fake points would land on real places
 
+# Added here, not read from the file: the ID as published, for counting tax accounts.
+ACCOUNT_ID = "Property ID exactly as published. Several mapped shapes can share one"
+
 CHECK_COLUMNS = ["land_use_check", "review_reason", "state_code_blank", "last_deed_date"]
 
 FACTOR_LABELS = {
@@ -89,6 +92,7 @@ CREATE TABLE funnel (
 CREATE TABLE parcels (
     county_fips TEXT NOT NULL REFERENCES counties,
     {", ".join(f"{c} {t}" for c, (t, _) in PARCEL_COLUMNS.items())},
+    account_id TEXT NOT NULL,  -- {ACCOUNT_ID}
     PRIMARY KEY (county_fips, prop_id)
 );
 CREATE TABLE parcel_checks (  -- from the county's own roll; empty if there is no check file
@@ -123,6 +127,12 @@ class BadInput(ValueError):
     """The input can't be loaded safely; nothing is written."""
 
 
+def row_ids(account: pd.Series, rank: pd.Series) -> pd.Series:
+    """One ID per mapped shape: the best-ranked shape keeps the published ID, the next gets -2."""
+    nth = rank.groupby(account).rank(method="first").astype(int)
+    return account.where(nth == 1, account + "-" + nth.astype(str))
+
+
 def read_county(fips: str, out_dir: Path, csv_name: str, factors: list[str]) -> dict:
     csv, summary_path = out_dir / fips / csv_name, out_dir / fips / "run_summary.json"
     for p in (csv, summary_path):
@@ -141,12 +151,16 @@ def read_county(fips: str, out_dir: Path, csv_name: str, factors: list[str]) -> 
     missing = [c for c in needed if c not in raw]
     if missing:
         raise BadInput(f"{csv}: missing columns {missing}")
-    if raw["prop_id"].isna().any() or raw["prop_id"].duplicated().any():
-        raise BadInput(f"{csv}: prop_id must be present and unique")
+    if raw["prop_id"].isna().any():
+        raise BadInput(f"{csv}: some parcels have no prop_id")
+    account = raw["prop_id"]
+    raw["prop_id"] = row_ids(account, raw["rank"])
+    if raw["prop_id"].duplicated().any():
+        raise BadInput(f"{csv}: repeated prop_ids can't be told apart")
     if ((raw[score_cols].sum(axis=1) - raw["score"]).abs() > 0.1).any():
         raise BadInput(f"{csv}: factor points don't add up to the score")
 
-    parcels = raw.reindex(columns=list(PARCEL_COLUMNS))
+    parcels = raw.reindex(columns=list(PARCEL_COLUMNS)).assign(account_id=account)
     parcels["inside_city"] = parcels["inside_city"].astype("boolean").astype("Int64")
     scores = raw.melt("prop_id", score_cols, "factor", "points")
     scores["factor"] = scores["factor"].str.removeprefix("s_")
@@ -162,7 +176,13 @@ def read_county(fips: str, out_dir: Path, csv_name: str, factors: list[str]) -> 
               "factor_scores": scores, "parcel_flags": flags}
     checks_path = out_dir / fips / "parcel_checks.csv"
     if checks_path.exists():
-        checks = pd.read_csv(checks_path, usecols=["rank", *CHECK_COLUMNS])
+        checks = pd.read_csv(checks_path, dtype={"state_land_use": str})
+        if "state_code_blank" not in checks and "state_land_use" in checks:  # check-roll's own file
+            blank = checks["state_land_use"].fillna("").str.strip() == ""
+            checks["state_code_blank"] = blank.astype(int)
+        if absent := [c for c in ("rank", *CHECK_COLUMNS) if c not in checks]:
+            raise BadInput(f"{checks_path}: missing columns {absent}")
+        checks = checks[["rank", *CHECK_COLUMNS]]
         if sorted(checks["rank"]) != sorted(raw["rank"]):
             raise BadInput(f"{checks_path}: ranks don't match {csv}, so the checks could land on the wrong parcels")
         tables["parcel_checks"] = raw[["rank", "prop_id"]].merge(checks, on="rank").drop(columns="rank")
@@ -202,6 +222,10 @@ def build(fips_list: list[str], out_dir: Path, csv_name: str, db: Path) -> None:
                 t.to_sql(name, con, if_exists="append", index=False)
             row = c["tables"]["counties"].iloc[0]
             print(f"{row.county_name}: {row.parcels_loaded} parcels loaded")
+            p = c["tables"]["parcels"]
+            if extra := int((p["prop_id"] != p["account_id"]).sum()):
+                print(f"  {extra} share a property ID with another shape. Each keeps its own row; "
+                      "count account_id for tax accounts")
             if row.parcels_loaded != row.parcels_scored:
                 print(f"  WARNING: {fips} scored {row.parcels_scored} parcels but this file has "
                       f"{row.parcels_loaded}. Averages and shares describe only the loaded ones.")

@@ -11,7 +11,7 @@ uv run pytest -q
 
 ## Results
 
-Measured on January 1, 2027, on Linux:
+Measured on January 2, 2027, on Linux:
 
 | | |
 |---|---:|
@@ -57,11 +57,8 @@ so it gets half of 14, which is 7. The test compares every factor for all ten ra
 
 We broke the code on purpose in 19 ways, one at a time. For example, we counted overlapping flood
 zones twice, took the better soil rating instead of the worse one, and kept old scores after a
-failed run. Six of those first got past the tests, so we added a test for each. Now 18 of the 19
+failed run. Six of those first got past the tests, so we added a test for each. Now all 19
 are caught.
-
-The one still missed: a parcel inside a city, at distance 0, should score 0.7 of the city points.
-If that rule broke, no test would fail.
 
 ## Checks on the data
 

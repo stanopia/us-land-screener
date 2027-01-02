@@ -1,6 +1,6 @@
 [project]
 name = "parcels"
-version = "0.3.0"
+version = "0.4.0"
 description = "Raw-land screener for U.S. counties: filters, scores and grades vacant and farm parcels, and writes a map, top-50 CSV, one-page PDF and owner mailing list."
 readme = "README.md"
 license = "MIT"
