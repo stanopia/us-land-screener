@@ -62,3 +62,12 @@ def test_grade_totals_match_the_full_tool():
     parcels = [{"pts": [s]} for s in (9.04, 8, 7, 6, 5)] + [{"pts": [9.5], "cap": 1}]
     a, b = page.cutoffs(parcels, {"flat": 10}, pd.Series(list("ABBCCC")))
     assert 80 < a <= 90.4 and 60 < b <= 70
+
+
+def test_front_page_keeps_the_old_links_working():
+    demo = REPO / "docs" / "demo"
+    front = (demo / "index.html").read_text(encoding="utf-8")
+    assert 'id="video"' in front and 'id="real"' in front and 'href="sample-county.html"' in front
+    assert "/*" not in front.split("</style>")[1].split("<script")[0]  # every part was filled in
+    assert "noindex" not in front
+    assert 'location.replace("./"+location.hash)' in (demo / "kaufman-county-tx.html").read_text(encoding="utf-8")

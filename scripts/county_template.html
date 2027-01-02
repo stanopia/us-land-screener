@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>/*COUNTY*/: a real scan by US Land Screener</title>
+/*META*/
 <link rel="stylesheet" href="leaflet/leaflet.css">
 <style>/*CSS*/
 #map{height:860px;border-radius:8px;background:#20262c;z-index:0}
 .shot{display:block;width:100%;height:auto;border-radius:8px;margin-bottom:6px;background:var(--track)}
+.cities th{white-space:normal;vertical-align:bottom}
 .leaflet-control-attribution{font-size:11px}.go{font-weight:600}
 @media(max-width:860px){#map{height:420px}}
 @media(max-height:900px) and (min-width:861px){#map{height:78vh}}
@@ -16,9 +16,9 @@
 </head>
 <body>
 <main>
-<div class="top"><a href="index.html">US Land Screener demo</a><a href="https://github.com/stanopia/us-land-screener">Code on GitHub</a></div>
-<h1>A real county: /*COUNTY*/</h1>
-<p>The screener started with <span id="total"></span> parcels and kept the <span id="kept0"></span> shown here. Pick one to see it from above and why it scored the way it did. Then change what matters to you and watch the ranking move.</p>
+<div class="top">/*HOME*/<a href="https://github.com/stanopia/us-land-screener">Code on GitHub</a></div>
+<h1>/*HEADING*/</h1>
+<p>/*LEAD*/The screener started with <span id="total"></span> parcels and kept the <span id="kept0"></span> shown here. Pick one to see it from above and why it scored the way it did. Then change what matters to you and watch the ranking move.</p>
 <p class="note"><strong>Scanned ahead of time, on <span id="scan"></span>.</strong> This is a saved copy, not a live scan, so it won't show later changes. Your filters and weights run live in your browser. Owners, addresses and parcel numbers are left out. Scores are leads to research, not appraisals, and a parcel shown here is not for sale as far as we know.</p>
 
 <div class="grid">
@@ -50,17 +50,17 @@
   <div class="scroll"><table><thead><tr><th class="n">Rank</th><th>Parcel</th><th class="g">Grade</th><th class="n">Score</th><th class="n">Acres</th><th>Nearest city</th></tr></thead><tbody id="rows"></tbody></table></div>
 </section>
 
-<section class="card" style="margin-top:16px">
+/*VIDEO*/<section class="card" style="margin-top:16px">
   <h2>How the list was narrowed</h2>
   <table><tbody id="funnel"></tbody></table>
 </section>
 
-<section class="card" style="margin-top:16px">
+/*MORE*/<section class="card" style="margin-top:16px">
   <h2>What to know before you rely on this</h2>
   <ul id="notes"></ul>
   <p class="small soft">Sources: /*SOURCES*/ Aerial photos: map services and data available from U.S. Geological Survey, National Geospatial Program.</p>
 </section>
-</main>
+/*RUN*/</main>
 <script src="leaflet/leaflet.js"></script>
 <script src="/*DATAFILE*/"></script>
 <script>

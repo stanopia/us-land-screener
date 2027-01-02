@@ -23,7 +23,7 @@ def test_sample_csv_is_made_up_and_current():
 
 
 def test_demo_page_holds_only_invented_parcels_and_loads_nothing():
-    page = (SAMPLE.parent / "demo" / "index.html").read_text(encoding="utf-8")
+    page = (SAMPLE.parent / "demo" / "sample-county.html").read_text(encoding="utf-8")
     data = json.loads(page.split("const D=", 1)[1].split(";\nconst $", 1)[0])
     assert len(data["parcels"]) == 340
     assert all(p["id"].startswith("Sample ") for p in data["parcels"])

@@ -29,6 +29,13 @@ from parcels import config, export_pdf
 REPO = Path(__file__).resolve().parents[1]
 TILES = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
 PHOTOS = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer"
+SITE = "https://us-land-screener.pages.dev/"
+MOVED = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>US Land Screener</title>
+<meta name="robots" content="noindex"><link rel="canonical" href="./">
+<script>location.replace("./"+location.hash)</script><meta http-equiv="refresh" content="0;url=./"></head>
+<body><p>This page moved to the <a href="./">front page</a>.</p></body></html>
+"""
 SIMPLIFY_M = 6
 TOP = 50
 SHOT = (960, 720)
@@ -140,8 +147,33 @@ def facts(p) -> list[list[str]]:
             ["Tax value", value]]
 
 
+def front_parts(name: str) -> dict[str, str]:
+    """What the site's front page adds: link preview, video, city totals, checks and setup steps."""
+    video, totals, found, run = re.findall(
+        r"<section.*?</section>", (REPO / "scripts/front_sections.html").read_text(encoding="utf-8"), re.S)
+    about = f"Real land in {name} on aerial photos: see why each parcel scored the way it did, and change what matters to you."
+    title = "US Land Screener: which land is worth a closer look?"
+    return {
+        "META": f"""<title>{title}</title>
+<meta name="description" content="{about}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{about}">
+<meta property="og:url" content="{SITE}">
+<meta property="og:image" content="{SITE}preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Aerial photo of {name}, with land parcels shaded by grade">
+<meta name="twitter:card" content="summary_large_image">""",
+        "HOME": "<strong>US Land Screener</strong>", "HEADING": "Which land is worth a closer look?",
+        "LEAD": f"This is real land in {name}. ", "VIDEO": video + "\n\n", "MORE": totals + "\n\n" + found + "\n\n",
+        "RUN": run + '\n<p class="small soft" style="margin-top:16px">Want to practice first? Try the '
+               '<a href="sample-county.html">made-up county</a>. <a href="https://github.com/stanopia/us-land-screener">'
+               "Code and known limits on GitHub</a>.</p>\n"}
+
+
 def build(root: Path, fips: str, out: Path, scanned: str, sources: str, notes: list[str], photos: bool,
-          built: Path | None = None) -> None:
+          built: Path | None = None, front: bool = False) -> None:
     cfg, _ = config.resolve_county(config.load_config(root / "config.yaml"), fips, root=root)
     weights = {f: m for f, m in cfg["scoring"]["weights"].items() if f != "owner"}
     labels = {key: label for label, _, key in export_pdf.FACTORS}
@@ -193,9 +225,15 @@ def build(root: Path, fips: str, out: Path, scanned: str, sources: str, notes: l
                                          encoding="utf-8", newline="\n")
     css = re.search(r"<style>(.*?)</style>", (REPO / "scripts/demo_template.html").read_text(encoding="utf-8"), re.S)[1]
     page = (REPO / "scripts/county_template.html").read_text(encoding="utf-8")
-    for key, text in {"CSS": css, "COUNTY": name, "DATAFILE": f"{slug}-data.js", "SOURCES": sources}.items():
+    parts = front_parts(name) if front else {
+        "META": f'<meta name="robots" content="noindex">\n<title>{name}: a real scan by US Land Screener</title>',
+        "HOME": '<a href="./">US Land Screener demo</a>', "HEADING": f"A real county: {name}",
+        "LEAD": "", "VIDEO": "", "MORE": "", "RUN": ""}
+    for key, text in {**parts, "CSS": css, "COUNTY": name, "DATAFILE": f"{slug}-data.js", "SOURCES": sources}.items():
         page = page.replace(f"/*{key}*/", text)
-    (out / f"{slug}.html").write_text(page, encoding="utf-8", newline="\n")
+    (out / ("index.html" if front else f"{slug}.html")).write_text(page, encoding="utf-8", newline="\n")
+    if front:  # the county's own address came first, so keep it working
+        (out / f"{slug}.html").write_text(MOVED, encoding="utf-8", newline="\n")
     print(f"wrote {out / slug}.html, {len(parcels)} parcels")
 
 
@@ -209,5 +247,6 @@ if __name__ == "__main__":
     ap.add_argument("--note", action="append", default=[], help="a limit to print on the page; repeat for more")
     ap.add_argument("--built", type=Path, help="built_check.csv from `parcels check-built`")
     ap.add_argument("--no-photos", action="store_true", help="don't download close-up photos; keep any from the last build")
+    ap.add_argument("--front", action="store_true", help="make this county the site's front page (index.html)")
     a = ap.parse_args()
-    build(a.root, a.county, a.out, a.scanned, a.sources, a.note, not a.no_photos, a.built)
+    build(a.root, a.county, a.out, a.scanned, a.sources, a.note, not a.no_photos, a.built, a.front)

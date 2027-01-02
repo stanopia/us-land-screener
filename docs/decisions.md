@@ -278,9 +278,10 @@ CSV still has every column.
   and the result is published either way. The published weights and Kaufman County's results stay
   as they are. Stan approved this on January 1, 2027, lifting the earlier rule against learned
   weights.
-- **D70. The demo video shows a real county, and the map offers USGS aerial photos.** The made-up
+- **D70. The demo opens on a real county, and the map offers USGS aerial photos.** The made-up
   county's drawn shapes made the results look less useful than they are. The video uses a copy of
   the Kaufman scan with owner details, parcel numbers and the out-of-state-owner points removed
   first, so its scores match the public county page (D64). `map.html` gains an "Aerial photos
   (USGS)" background, because those photos are public domain and can be shared with credit.
-  Streets is still the default. Scores, ranks and the CSV are unchanged.
+  Streets is still the default. The demo site now opens on that county, and the made-up one
+  moved to `sample-county.html`. Scores, ranks and the CSV are unchanged.
