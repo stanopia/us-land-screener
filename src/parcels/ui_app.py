@@ -410,7 +410,10 @@ CSS = """<style>
 .block-container h1 {font-size: 1.5rem; padding: 0}
 .block-container [data-testid="stVerticalBlock"] {gap: .6rem}
 .block-container [data-testid="stAlertContainer"] {padding: .5rem 2.6rem .5rem .9rem}
-[data-testid="stHeader"] {background: none}
+[data-testid="stHeader"] {background: none} /* it lies over the tabs, so only its buttons take clicks */
+[data-testid="stHeader"], [data-testid="stHeader"] div {pointer-events: none}
+[data-testid="stHeader"] button, [data-testid="stHeader"] button * {pointer-events: auto}
+.stApp:has([data-testid="stExpandSidebarButton"]) .block-container {padding-top: 3rem}
 [data-testid="stSidebarHeader"] {height: 2.5rem; margin: 0}
 [data-testid="stMetric"] {background: #232819; border: 1px solid #3a4030; border-radius: 10px; padding: .4rem .9rem}
 [data-testid="stMetricValue"] {font-size: 1.5rem; font-weight: 650}
