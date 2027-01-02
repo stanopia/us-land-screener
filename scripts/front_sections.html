@@ -1,0 +1,49 @@
+<!-- Front page only (build_county_page.py --front). Totals here, never an owner or address. -->
+<section id="video">
+  <h2>Watch a 53-second tour</h2>
+  <p>The recording shows this website on a real scan of Kaufman County, Texas, over aerial photos, with owner details left out. It has captions and no sound.</p>
+  <video controls muted playsinline preload="none" width="1920" height="1080" poster="video-poster.webp" src="demo.mp4" aria-label="Captioned screen recording of this website: fly to a parcel, see why it scored the way it did, save and compare two parcels, change the weights, turn on flood zones, then filter the table."></video>
+  <p class="small soft">The scan was saved on September 25, 2026. Aerial photos: USGS National Map.</p>
+  <p>This page shows one saved scan. The full app runs on your own computer and does the whole job: it filters a county's parcels, measures and scores them, then writes a map, a list and a <a href="sample-report.pdf">one-page report (PDF sample)</a>.</p>
+</section>
+
+<section id="real">
+  <h2>Where the grade A land is</h2>
+  <p class="small soft">From the full tool, which scores all ten factors, so a city's share can differ a little from the map.</p>
+  <div>
+  <table><thead><tr><th>Closest city</th><th class="n">Parcels</th><th class="n">Grade A</th><th class="n g">Median acres</th><th class="n">Median appraised value an acre</th></tr></thead><tbody>
+  <tr><td>Seven Points</td><td class="n">128</td><td class="n">44%</td><td class="n g">20</td><td class="n">$13,109</td></tr>
+  <tr><td>Forney</td><td class="n">87</td><td class="n">44%</td><td class="n g">29</td><td class="n">$26,971</td></tr>
+  <tr><td>Scurry</td><td class="n">106</td><td class="n">42%</td><td class="n g">22</td><td class="n">$17,522</td></tr>
+  <tr><td>Crandall</td><td class="n">100</td><td class="n">37%</td><td class="n g">40</td><td class="n">$14,884</td></tr>
+  <tr><td>Mabank</td><td class="n">180</td><td class="n">34%</td><td class="n g">24</td><td class="n">$12,351</td></tr>
+  <tr><td>Kemp</td><td class="n">377</td><td class="n">16%</td><td class="n g">29</td><td class="n">$12,302</td></tr>
+  <tr><td>Terrell</td><td class="n">595</td><td class="n">11%</td><td class="n g">26</td><td class="n">$14,935</td></tr>
+  <tr><td>Post Oak Bend</td><td class="n">99</td><td class="n">6%</td><td class="n g">20</td><td class="n">$14,464</td></tr>
+  <tr><td>Grays Prairie</td><td class="n">193</td><td class="n">6%</td><td class="n g">20</td><td class="n">$15,740</td></tr>
+  <tr><td>Poetry</td><td class="n">95</td><td class="n">5%</td><td class="n g">24</td><td class="n">$15,470</td></tr>
+  <tr><td>Kaufman</td><td class="n">187</td><td class="n">3%</td><td class="n g">21</td><td class="n">$16,665</td></tr>
+  <tr><td>Oak Ridge</td><td class="n">279</td><td class="n">2%</td><td class="n g">22</td><td class="n">$15,038</td></tr>
+  </tbody></table></div>
+  <p class="small soft">Cities with at least 80 scored parcels nearby. Values are tax appraisals, not sale prices.</p>
+</section>
+
+<section>
+  <h2>What we found when we checked</h2>
+  <ul>
+    <li>In satellite photos of the top 10, 6 were open land with road access, 3 had already been built on and 1 was unclear. Look at a recent photo first.</li>
+    <li>In a <a href="https://github.com/stanopia/us-land-screener/blob/main/analysis/sales_check/RESULTS.md">test on 265 real sales</a> in North Carolina, a higher score did not mean a higher price. Use scores to sort a long list, not to price land.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Run it on your county</h2>
+  <p>Texas, Wisconsin, Montana, North Carolina, Vermont, Massachusetts, Connecticut and Florida download automatically. It's free, and there are no commands to type.</p>
+  <ol>
+    <li><a href="https://github.com/stanopia/us-land-screener/archive/refs/heads/main.zip">Download the ZIP</a> and unzip it.</li>
+    <li>Double-click <strong>Launch Parcels Screener</strong>: the .command file on a Mac, the .bat file on Windows. Your computer will ask you to confirm that you trust it. The <a href="https://github.com/stanopia/us-land-screener/blob/main/docs/setup.md">setup guide</a> shows where to click.</li>
+    <li>Pick a county and click <strong>Run screener</strong>. The first run downloads the data, often 0.4 to 1.5 GB, which takes minutes, or longer on a slow connection.</li>
+  </ol>
+  <p class="small soft">An automated check has run it from start to finish on a clean Windows machine. No person has confirmed it on their own Windows PC yet.</p>
+  <p>Want to practice first? Try the <a href="sample-county.html">made-up county</a>. <a href="https://github.com/stanopia/us-land-screener">Code and known limits are on GitHub</a>.</p>
+</section>

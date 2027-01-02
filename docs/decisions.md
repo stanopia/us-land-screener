@@ -278,3 +278,22 @@ CSV still has every column.
   and the result is published either way. The published weights and Kaufman County's results stay
   as they are. Stan approved this on January 1, 2027, lifting the earlier rule against learned
   weights.
+- **D70. The demo opens on a real county, and the map offers USGS aerial photos.** The made-up
+  county's drawn shapes made the results look less useful than they are. The video is a
+  tour of the same public page, so it shows no owner details, parcel numbers or out-of-state-owner
+  points (D64). `map.html` gains an "Aerial photos
+  (USGS)" background, because those photos are public domain and can be shared with credit.
+  Streets is still the default. The demo site now opens on that county, and the made-up one
+  moved to `sample-county.html`. Scores, ranks and the CSV are unchanged.
+- **D71. The demo and the dashboard share one full-screen map page.** The old demo was a long
+  scroll with a small map, which hid what the tool does. Now the aerial map fills the screen, with
+  the ranked list, one parcel's reasons and the weights around it. A Table view holds the charts
+  and every parcel, and About holds the limits. The dashboard shows the same page for any county
+  you run, with a short list of controls beside it. The code is in `src/parcels/webapp/`, and
+  `docs/demo/` holds a copy. The dashboard's page has all ten factors, the tool's own cutoffs and
+  the owner details from the tax roll, so it is built in memory and never saved. The demo's leaves
+  owners out (D64). The map library is MapLibre GL (BSD license) instead of Leaflet, because it
+  redraws every parcel while a weight slides. It and the fonts (Open Font License) come with the
+  project, so only the USGS photos load from elsewhere. Flood shapes on the page are simplified for
+  viewing, and the real screening uses the full ones. Scores, ranks, the CSV, `map.html` and the
+  PDF are unchanged.

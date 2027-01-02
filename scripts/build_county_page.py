@@ -2,8 +2,10 @@
 
     uv run python scripts/build_county_page.py --root <workspace> --county 48257 --scanned "..."
 
-Reads scored.parquet and run_summary.json. Writes <slug>.html, <slug>-data.js and, for the
-best 50, aerial photos from the USGS National Map (public domain) with the date each was taken.
+Reads scored.parquet, run_summary.json and the public map layers. Writes the page, <slug>-data.js,
+<slug>-map.js and <slug>-flood.json (city names, major roads and flood zones to draw) and, for the best
+50, aerial photos from the USGS National Map (public domain) with the date each was taken. The page's
+own code is src/parcels/webapp/, copied here, and shared with the dashboard. To rebuild only the page after editing a template, use --page-only.
 Left out: owner name, mailing and site address, parcel numbers, and the out-of-state-owner
 factor, because that one says where the owner lives.
 """
@@ -14,6 +16,7 @@ import argparse
 import io as stdio
 import json
 import re
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,36 +27,24 @@ import pandas as pd
 import requests
 from PIL import Image, ImageDraw
 
-from parcels import config, export_pdf
+from parcels import config, map_app
 
 REPO = Path(__file__).resolve().parents[1]
-TILES = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
 PHOTOS = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer"
-SIMPLIFY_M = 6
+DEMO = REPO / "docs" / "demo"
+SITE = "https://us-land-screener.pages.dev/"
+APP_FILES = ("app.css", "engine.js", "app.js")
+SCAN = ("<strong>Scanned ahead of time, on <span id=\"scan\"></span>.</strong> This is a saved copy, not a live scan, so "
+        "it won't show later changes. Filters and weights run live in your browser. Owners, addresses and parcel "
+        "numbers are left out.")
+MOVED = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>US Land Screener</title>
+<meta name="robots" content="noindex"><link rel="canonical" href="./">
+<script>location.replace("./"+location.hash)</script><meta http-equiv="refresh" content="0;url=./"></head>
+<body><p>This page moved to the <a href="./">front page</a>.</p></body></html>
+"""
 TOP = 50
 SHOT = (960, 720)
-WARNINGS = {
-    "imp_zero_fallback": "No land-use code, so it counts as vacant only because the tax roll shows no building value.",
-    "value_suspect": "The tax value is missing or very low.",
-    "no_comps": "Value scored half points, because it couldn't be compared.",
-    "no_soil_data": "No soil data, so soil scored half points.",
-    "no_wetland_data": "No wetland data, so wetland scored half points.",
-    "no_canopy_data": "No tree-cover data, so trees scored half points.",
-    "wetland_grade_cap": "More than half wetland, so it can't grade above C.",
-    "tract_no_base": "Population growth couldn't be measured, so it scored 0.",
-}
-
-
-def encode(geom) -> list:
-    """Polygon(s) -> rings of whole-number steps (degrees x 100,000)."""
-    out = []
-    for poly in getattr(geom, "geoms", [geom]):
-        rings = []
-        for ring in [poly.exterior, *poly.interiors]:
-            xy = np.round(np.asarray(ring.coords)[:-1, :2] * 1e5).astype(int)
-            rings.append(np.diff(xy, axis=0, prepend=0).ravel().tolist())
-        out.append(rings)
-    return out
 
 
 def rows(g: gpd.GeoDataFrame, weights: dict) -> gpd.GeoDataFrame:
@@ -122,29 +113,58 @@ def cutoffs(parcels: list[dict], weights: dict, grades: pd.Series) -> tuple[floa
     return between(n_a), between(n_a + n_b)
 
 
-def miles(d: float) -> str:
-    return "under 0.1 miles" if d < .05 else f"{d:.1f} miles"
+def read_data(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8").split("=", 1)[1].rstrip(";\n"))
 
 
-def facts(p) -> list[list[str]]:
-    ratio = p["value_ratio"]
-    value = "not published" if not p["mkt_value"] or pd.isna(p["mkt_value"]) else (
-        f"${p['value_per_acre']:,.0f} an acre" + ("" if pd.isna(ratio) else f", {ratio:.0%} of similar land nearby"))
-    return [["Size", f"{p['gis_acres']:.0f} acres"],
-            ["City", f"inside {p['nearest_city']}" if p["inside_city"] else f"{miles(p['dist_city_mi'])} from {p['nearest_city']}"],
-            ["Major road", miles(p["dist_major_road_mi"])],
-            ["Flood zone", f"{p['pct_floodplain']:.0f}% of the parcel"],
-            ["Wetland", "no data" if pd.isna(p["pct_wetland"]) else f"{p['pct_wetland']:.0f}% of the parcel"],
-            ["Tree cover", "no data" if pd.isna(p["pct_canopy"]) else f"{p['pct_canopy']:.0f}%"],
-            ["Average slope", f"{p['mean_slope_pct']:.1f}%"],
-            ["Tax value", value]]
+def write_js(path: Path, name: str, data: dict) -> None:
+    path.write_text(f"const {name}=" + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8", newline="\n")
+
+
+def front_parts(name: str) -> dict[str, str]:
+    """What the site's front page adds: link preview, video, city totals, checks and setup steps."""
+    video, totals, found, run = re.findall(
+        r"<section.*?</section>", (REPO / "scripts/front_sections.html").read_text(encoding="utf-8"), re.S)
+    about = f"Real land in {name} on aerial photos: see why each parcel scored the way it did, and change what matters to you."
+    title = "US Land Screener: which land is worth a closer look?"
+    return {
+        "META": f"""<title>{title}</title>
+<meta name="description" content="{about}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{about}">
+<meta property="og:url" content="{SITE}">
+<meta property="og:image" content="{SITE}preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Aerial photo of {name}, with land parcels shaded by grade">
+<meta name="twitter:card" content="summary_large_image">""",
+        "VIDEO": video, "MORE": totals + "\n" + found, "RUN": run}
+
+
+def write_page(out: Path, slug: str, data: dict, front: bool) -> None:
+    """The page around the data. Its styles and code come from src/parcels/webapp/."""
+    name = data["name"]
+    page = (map_app.WEBAPP / "page.html").read_text(encoding="utf-8")
+    parts = front_parts(name) if front else {
+        "META": f'<meta name="robots" content="noindex">\n<title>{name}: a real scan by US Land Screener</title>',
+        "VIDEO": "", "MORE": "", "RUN": ""}
+    for key, text in {**parts, "COUNTY": name, "SLUG": slug, "SOURCES": data["sources"], "SCAN": SCAN}.items():
+        page = page.replace(f"/*{key}*/", text)
+    (out / ("index.html" if front else f"{slug}.html")).write_text(page, encoding="utf-8", newline="\n")
+    if front:  # the county's own address came first, so keep it working
+        (out / f"{slug}.html").write_text(MOVED, encoding="utf-8", newline="\n")
+    for folder in ("maplibre", "fonts"):
+        shutil.copytree(map_app.WEBAPP / folder, out / folder, dirs_exist_ok=True)
+    (out / "app").mkdir(exist_ok=True)
+    for name in APP_FILES:
+        shutil.copyfile(map_app.WEBAPP / name, out / "app" / name)
 
 
 def build(root: Path, fips: str, out: Path, scanned: str, sources: str, notes: list[str], photos: bool,
-          built: Path | None = None) -> None:
+          built: Path | None = None, front: bool = False) -> None:
     cfg, _ = config.resolve_county(config.load_config(root / "config.yaml"), fips, root=root)
     weights = {f: m for f, m in cfg["scoring"]["weights"].items() if f != "owner"}
-    labels = {key: label for label, _, key in export_pdf.FACTORS}
     g = gpd.read_parquet(root / cfg["interim"]["scored"])
     g["_built"] = False
     if built:  # the advisory `parcels check-built` results, matched by rank and parcel id
@@ -155,7 +175,7 @@ def build(root: Path, fips: str, out: Path, scanned: str, sources: str, notes: l
     name = cfg["project"]["county_name"]
     slug = re.sub(r"[^a-z]+", "-", name.lower()).strip("-")
     merc = g.to_crs(3857).geometry
-    shape = g.geometry.simplify(SIMPLIFY_M).to_crs(4326)
+    shape = g.geometry.simplify(map_app.SIMPLIFY_M).to_crs(4326)
 
     shots: dict[int, list[str]] = {}
     if photos:
@@ -165,49 +185,50 @@ def build(root: Path, fips: str, out: Path, scanned: str, sources: str, notes: l
             got = pool.map(lambda i: photo(merc[i], folder, f"{i + 1:02d}"), range(min(TOP, len(g))))
             shots = {i: s for i, s in enumerate(got) if s}
     elif (old := out / f"{slug}-data.js").exists():  # keep the photos an earlier build saved
-        kept = json.loads(old.read_text(encoding="utf-8").split("=", 1)[1].rstrip(";\n"))["parcels"]
+        kept = read_data(old)["parcels"]
         shots = {i: p["photo"] for i, p in enumerate(kept) if "photo" in p}
     print(f"{len(shots)} dated photos")
 
     parcels = []
     for i, p in g.iterrows():
-        flags = p["flags"].split(";")
-        row = {"id": f"Parcel {i + 1}", "acres": round(float(p["gis_acres"]), 1), "city": p["nearest_city"],
-               "pts": [round(float(p[f"s_{f}"]), 2) for f in weights], "facts": facts(p),
-               "flags": [t for f, t in WARNINGS.items() if f in flags], "geo": encode(shape[i])}
-        if "wetland_grade_cap" in flags:
-            row["cap"] = 1
+        row = map_app.parcel(p, i, weights, shape[i])
         if p["_built"]:
             row["built"] = 1
         if i in shots:
             row["photo"] = shots[i]
         parcels.append(row)
     s = json.loads((root / cfg["output"]["run_summary"]).read_text(encoding="utf-8"))
-    steps = cfg["ui"]["funnel_labels"]
     a_min, b_min = cutoffs(parcels, weights, g["grade"])
-    data = {"scanned": scanned, "tiles": TILES, "a_min": a_min, "b_min": b_min,
-            "factors": [{"label": labels[f], "max": m} for f, m in weights.items()],
-            "funnel": [[steps[f["stage"]], f["remaining"]] for f in s["funnel"]], "notes": notes, "checked": bool(built), "parcels": parcels}
+    data = {"name": name, "scanned": scanned, "sources": sources, "tiles": map_app.TILES, "a_min": a_min, "b_min": b_min,
+            "factors": map_app.factors(cfg, map_app.growth_years(s), weights),
+            "funnel": map_app.funnel(cfg, s), "notes": notes, "checked": bool(built), "parcels": parcels}
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{slug}-data.js").write_text("const COUNTY=" + json.dumps(data, separators=(",", ":")) + ";\n",
-                                         encoding="utf-8", newline="\n")
-    css = re.search(r"<style>(.*?)</style>", (REPO / "scripts/demo_template.html").read_text(encoding="utf-8"), re.S)[1]
-    page = (REPO / "scripts/county_template.html").read_text(encoding="utf-8")
-    for key, text in {"CSS": css, "COUNTY": name, "DATAFILE": f"{slug}-data.js", "SOURCES": sources}.items():
-        page = page.replace(f"/*{key}*/", text)
-    (out / f"{slug}.html").write_text(page, encoding="utf-8", newline="\n")
+    write_js(out / f"{slug}-data.js", "COUNTY", data)
+    layers, zones = map_app.context(cfg, root, g)
+    write_js(out / f"{slug}-map.js", "LAYERS", {**layers, "flood": bool(zones)})
+    if zones:
+        (out / f"{slug}-flood.json").write_text(json.dumps(zones, separators=(",", ":")), encoding="utf-8", newline="\n")
+    write_page(out, slug, data, front)
     print(f"wrote {out / slug}.html, {len(parcels)} parcels")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--root", type=Path, required=True, help="workspace of a finished run")
-    ap.add_argument("--county", required=True, help="5-digit county code")
-    ap.add_argument("--out", type=Path, default=REPO / "docs" / "demo")
-    ap.add_argument("--scanned", required=True, help='date of the scan, e.g. "January 1, 2027"')
+    ap.add_argument("--root", type=Path, help="workspace of a finished run")
+    ap.add_argument("--county", help="5-digit county code")
+    ap.add_argument("--out", type=Path, default=DEMO)
+    ap.add_argument("--page-only", metavar="SLUG", help="rebuild only the page, from the data saved here before, "
+                                                        "such as kaufman-county-tx")
+    ap.add_argument("--scanned", help='date of the scan, e.g. "January 1, 2027"')
     ap.add_argument("--sources", default="", help="credit line for the parcel data")
     ap.add_argument("--note", action="append", default=[], help="a limit to print on the page; repeat for more")
     ap.add_argument("--built", type=Path, help="built_check.csv from `parcels check-built`")
     ap.add_argument("--no-photos", action="store_true", help="don't download close-up photos; keep any from the last build")
+    ap.add_argument("--front", action="store_true", help="make this county the site's front page (index.html)")
     a = ap.parse_args()
-    build(a.root, a.county, a.out, a.scanned, a.sources, a.note, not a.no_photos, a.built)
+    if a.page_only:
+        write_page(a.out, a.page_only, read_data(a.out / f"{a.page_only}-data.js"), a.front)
+        raise SystemExit
+    if not (a.root and a.county and a.scanned):
+        ap.error("--root, --county and --scanned are needed, unless you use --page-only")
+    build(a.root, a.county, a.out, a.scanned, a.sources, a.note, not a.no_photos, a.built, a.front)

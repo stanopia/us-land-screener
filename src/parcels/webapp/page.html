@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+/*META*/
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="app/app.css">
+</head>
+<body data-v="map" data-t="leads">
+<div class="top"><b>US Land Screener</b><span class="c">/*COUNTY*/</span>
+  <nav id="views" aria-label="Views"><button data-v="map">Map</button><button data-v="table">Table</button><button data-v="about">About</button></nav>
+  <a href="https://github.com/stanopia/us-land-screener">Code on GitHub</a></div>
+
+<div id="map" data-flood="/*SLUG*/-flood.json" role="region" aria-label="Aerial photo map of scored parcels. The list beside it ranks the same parcels."></div>
+<div class="ctl"><button id="home">Whole county</button><button id="fl" aria-pressed="false">Flood zones</button><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button></div>
+<div class="credit">Aerial photos: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS National Map</a></div>
+
+<section class="panel" id="left" aria-label="Ranked land">
+  <header><h1>Which land is worth a closer look?</h1><div class="fun" aria-hidden="true"><i></i></div><small id="sum"></small> <button class="link" id="how">How it works</button></header>
+  <input class="find" type="search" aria-label="Search the parcels" hidden>
+  <div class="chips" id="chips"></div>
+  <div class="count"><span id="count" aria-live="polite"></span><button class="link shl"></button></div>
+  <div id="list" class="scr"></div>
+</section>
+
+<section id="table" aria-label="Table and charts">
+  <div class="charts" id="charts">
+    <div><h2>Scores <span id="rng"></span></h2><svg id="hist" role="img" aria-label="How many parcels have each score, colored by grade"></svg></div>
+    <div><h2>Tax value an acre by score <span id="over"></span></h2><svg id="sca" role="img" aria-label="Each parcel's score against its tax value an acre"></svg></div>
+  </div>
+  <div class="tools"><input class="find" type="search" aria-label="Search the parcels" hidden><div class="chips" id="chips2"></div><button class="btn" id="csv">Download (CSV)</button><button class="link shl"></button><span class="small" id="count2" aria-live="polite"></span></div>
+  <div class="tw scr" id="tw"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+</section>
+
+<section class="panel" id="right" aria-label="Selected parcel"><button class="x" id="close" aria-label="Close this parcel">×</button><div id="body" class="scr"></div></section>
+
+<section id="dock" aria-label="Weights"><div class="dh"><h2>What matters to you?</h2><select id="pre" aria-label="Start from a preset"></select></div><div class="mix" id="mix"></div><div id="moved" aria-live="polite"></div></section>
+<nav class="tabs" id="tabs" aria-label="Map panels"><button data-t="leads">Ranked land</button><button data-t="parcel">This parcel</button><button data-t="tune">Weights</button></nav>
+
+<main id="about" class="scr"><div class="in">
+<section id="narrowed"><h2 id="fromto"></h2>
+  <p>The screener reads every parcel in the county from free public data. It drops the ones with obvious problems, then scores the rest from 0 to 100.</p>
+  <div class="steps" id="steps"></div>
+  <p class="small soft">/*SCAN*/</p></section>
+/*VIDEO*/
+/*MORE*/
+<section id="limits"><h2>What to know before you rely on this</h2>
+  <ul id="notes"></ul>
+  <p class="small soft">Flood zones on the map are simplified for viewing. Scoring used the full FEMA shapes.</p></section>
+/*RUN*/
+<p class="small soft">Sources: /*SOURCES*/ Aerial photos: map services and data available from U.S. Geological Survey, National Geospatial Program. Map library: MapLibre.</p>
+</div></main>
+<dialog id="dlg" class="scr" aria-label="Your shortlist"></dialog>
+
+<script src="maplibre/maplibre-gl.js"></script>
+<script src="/*SLUG*/-data.js"></script>
+<script src="/*SLUG*/-map.js"></script>
+<script src="app/engine.js"></script>
+<script src="app/app.js"></script>
+</body>
+</html>

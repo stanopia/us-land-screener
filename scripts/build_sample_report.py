@@ -1,4 +1,4 @@
-"""Build docs/sample/ (PDF and top-50 CSV) and docs/demo/ (web page), from MADE-UP parcels.
+"""Build docs/sample/ (PDF and top-50 CSV) and docs/demo/sample-county.html, from MADE-UP parcels.
 
     uv run python scripts/build_sample_report.py
 
@@ -139,7 +139,7 @@ def demo_page(g: gpd.GeoDataFrame, cfg: dict) -> str:
 def build(docs: Path) -> None:
     cfg = sample_config()
     g = sample_parcels(cfg)
-    demo = docs / "demo" / "index.html"
+    demo = docs / "demo" / "sample-county.html"
     demo.parent.mkdir(parents=True, exist_ok=True)
     demo.write_text(demo_page(g, cfg), encoding="utf-8", newline="\n")
 

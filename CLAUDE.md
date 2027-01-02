@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Working rules for AI coding assistants, and a short orientation for people. Why things
-are the way they are is in the [decision log](docs/decisions.md) (D1 to D66).
+are the way they are is in the [decision log](docs/decisions.md) (D1 onward).
 
 ## What this is
 
@@ -73,11 +73,12 @@ sit beside it once it has been tested on counties it has never seen (D66).
 
 ## Sample and demo
 
-`docs/sample/` and the main demo page are built from invented parcels by
+`docs/sample/` and `docs/demo/sample-county.html` are built from invented parcels by
 `scripts/build_sample_report.py`. Rebuild them after changing the score or the outputs, and
-never put real parcels in them. The one exception is the Kaufman County demo page, built by
-`scripts/build_county_page.py` (D64). It shows real parcels, but never owners, addresses or
-parcel numbers.
+never put real parcels in them. The one exception is the demo's front page, Kaufman County, built by
+`scripts/build_county_page.py --front` (D64, D70). It shows real parcels, but never owners, addresses or
+parcel numbers. Its look and behavior are in `src/parcels/webapp/`, which the dashboard uses too. After changing
+them, run the script with `--page-only kaufman-county-tx --front`, which needs no raw data (D71).
 
 ## Adding a decision
 

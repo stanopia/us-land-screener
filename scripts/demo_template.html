@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>US Land Screener: try the demo</title>
+<title>US Land Screener: a made-up county to practice on</title>
 <meta name="description" content="Rank a made-up county's vacant and farm land, see the reasons behind each score, and change what matters to you.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="US Land Screener: which land is worth a closer look?">
+<meta property="og:title" content="US Land Screener: a made-up county to practice on">
 <meta property="og:description" content="Rank a made-up county's vacant and farm land, see the reasons behind each score, and change what matters to you.">
-<meta property="og:url" content="https://us-land-screener.pages.dev/">
+<meta property="og:url" content="https://us-land-screener.pages.dev/sample-county.html">
 <meta property="og:image" content="https://us-land-screener.pages.dev/preview.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Map of a made-up county with land parcels shaded by grade">
+<meta property="og:image:alt" content="Aerial photo of Kaufman County, Texas, with land parcels shaded by grade">
 <meta name="twitter:card" content="summary_large_image">
 <style>
 :root{--bg:#fbfbf9;--card:#fff;--ink:#16202b;--soft:#55606c;--line:#dfe2e4;--a:#0d3b7a;--b:#3b87e0;--c:#a9cbf0;
@@ -57,10 +57,10 @@ select,input[type=number]{font:inherit;padding:5px 8px;border:1px solid var(--li
 </head>
 <body>
 <main>
-<div class="top"><strong>US Land Screener</strong><a href="https://github.com/stanopia/us-land-screener">Code on GitHub</a></div>
-<h1>Which land is worth a closer look?</h1>
+<div class="top"><a href="./">US Land Screener: see a real county</a><a href="https://github.com/stanopia/us-land-screener">Code on GitHub</a></div>
+<h1>A made-up county to practice on</h1>
 <p>The screener ranks a county's vacant and farm parcels from 0 to 100. Pick a parcel to see why it scored the way it did, then change what matters to you and watch the ranking move.</p>
-<p class="note"><strong>This county is made up.</strong> Every parcel, city and value is invented, so you can try the tool without seeing anyone's details. The points come from the screener's real scoring code. Scores are leads to research, not appraisals. <a href="#real">See a real county's results</a> or <a href="#video">watch the full app run</a>.</p>
+<p class="note"><strong>This county is made up.</strong> Every parcel, city and value is invented, so you can try the tool without seeing anyone's details. The points come from the screener's real scoring code. Scores are leads to research, not appraisals. <a href="./">See a real county on aerial photos</a>.</p>
 
 <div class="grid">
   <section class="card" aria-label="Map">
@@ -90,66 +90,6 @@ select,input[type=number]{font:inherit;padding:5px 8px;border:1px solid var(--li
   <div class="scroll"><table><thead><tr><th class="n">Rank</th><th>Parcel</th><th class="g">Grade</th><th class="n">Score</th><th class="n">Acres</th><th>Nearest city</th></tr></thead><tbody id="rows"></tbody></table></div>
 </section>
 
-<section class="card" id="video" style="margin-top:16px">
-  <h2>Watch the full app</h2>
-  <p>This page is a light version. The full app runs on your own computer and does the whole job: it filters a county's parcels, measures and scores them, then writes a map, a list and a one-page report. This 77-second recording has captions and no sound, and uses a second made-up county.</p>
-  <video controls muted playsinline preload="none" width="1920" height="1080" poster="video-poster.webp" src="demo.mp4" aria-label="Captioned screen recording: pick a county, run the screener, see what was removed, explore the map, filter the list, and download the spreadsheet and report."></video>
-  <p class="small soft" style="margin:8px 0 0">The sample county was already on disk. A real one first downloads its data, often 0.4 to 1.5 GB, which takes minutes, or longer on a slow connection. <a href="sample-report.pdf">See a sample one-page report (PDF)</a>.</p>
-</section>
-
-<!-- Totals only on this page. The linked county page shows real parcels, never an owner or address. -->
-<section class="card" id="real" style="margin-top:16px">
-  <h2>A real county: Kaufman County, Texas</h2>
-  <p>The same screener on real land just east of Dallas, using the 2025 tax roll. This page shows totals and a map, without parcel numbers or owners.</p>
-  <p><a href="kaufman-county-tx.html"><strong>Explore the real parcels on aerial photos</strong></a>, filter them and change the weights. That page is a scan saved on September 25, 2026.</p>
-  <div class="real">
-    <figure style="margin:0"><img src="kaufman-map.webp" width="984" height="1218" loading="lazy" alt="Map of Kaufman County with 2,836 real parcels shaded by grade. The darkest, grade A, cluster around Forney, Crandall, Scurry, Terrell, Kemp and Mabank.">
-    <figcaption class="small soft" style="margin-top:8px">Darkest blue is grade A, lightest is C. Orange circles mark the top 50 leads. Sources: TxGIO StratMap, FEMA, TxDOT, USGS, USFWS, USDA, MRLC, U.S. Census.</figcaption></figure>
-    <div>
-      <h3>From 94,636 parcels to a short list</h3>
-      <table><tbody>
-      <tr><td>All parcels</td><td class="n">94,636</td></tr>
-      <tr><td>Vacant or farm use</td><td class="n">25,476</td></tr>
-      <tr><td>10 to 200 acres</td><td class="n">5,227</td></tr>
-      <tr><td>Mostly outside high-risk flood zones</td><td class="n">3,848</td></tr>
-      <tr><td>Near a public road</td><td class="n">2,911</td></tr>
-      <tr><td>Not owned by a government</td><td class="n"><strong>2,836</strong></td></tr>
-      </tbody></table>
-      <h3>Where the grade A land is</h3>
-      <table><thead><tr><th>Closest city</th><th class="n">Parcels</th><th class="n">Grade A</th><th class="n g">Median acres</th><th class="n">Median appraised value an acre</th></tr></thead><tbody>
-      <tr><td>Seven Points</td><td class="n">128</td><td class="n">44%</td><td class="n g">20</td><td class="n">$13,109</td></tr>
-      <tr><td>Forney</td><td class="n">87</td><td class="n">44%</td><td class="n g">29</td><td class="n">$26,971</td></tr>
-      <tr><td>Scurry</td><td class="n">106</td><td class="n">42%</td><td class="n g">22</td><td class="n">$17,522</td></tr>
-      <tr><td>Crandall</td><td class="n">100</td><td class="n">37%</td><td class="n g">40</td><td class="n">$14,884</td></tr>
-      <tr><td>Mabank</td><td class="n">180</td><td class="n">34%</td><td class="n g">24</td><td class="n">$12,351</td></tr>
-      <tr><td>Kemp</td><td class="n">377</td><td class="n">16%</td><td class="n g">29</td><td class="n">$12,302</td></tr>
-      <tr><td>Terrell</td><td class="n">595</td><td class="n">11%</td><td class="n g">26</td><td class="n">$14,935</td></tr>
-      <tr><td>Post Oak Bend</td><td class="n">99</td><td class="n">6%</td><td class="n g">20</td><td class="n">$14,464</td></tr>
-      <tr><td>Grays Prairie</td><td class="n">193</td><td class="n">6%</td><td class="n g">20</td><td class="n">$15,740</td></tr>
-      <tr><td>Poetry</td><td class="n">95</td><td class="n">5%</td><td class="n g">24</td><td class="n">$15,470</td></tr>
-      <tr><td>Kaufman</td><td class="n">187</td><td class="n">3%</td><td class="n g">21</td><td class="n">$16,665</td></tr>
-      <tr><td>Oak Ridge</td><td class="n">279</td><td class="n">2%</td><td class="n g">22</td><td class="n">$15,038</td></tr>
-      </tbody></table>
-      <p class="small soft">Cities with at least 80 scored parcels nearby. Values are tax appraisals, not sale prices.</p>
-    </div>
-  </div>
-  <h3>What we found when we checked</h3>
-  <ul>
-    <li>In satellite photos of the top 10, 6 were open land with road access, 3 had already been built on and 1 was unclear. Look at a recent photo first.</li>
-    <li>In a <a href="https://github.com/stanopia/us-land-screener/blob/main/analysis/sales_check/RESULTS.md">test on 265 real sales</a> in North Carolina, a higher score did not mean a higher price. Use scores to sort a long list, not to price land.</li>
-  </ul>
-</section>
-
-<section class="card" style="margin-top:16px">
-  <h2>Run it on your county</h2>
-  <p>Texas, Wisconsin, Montana, North Carolina, Vermont, Massachusetts, Connecticut and Florida download automatically. It's free, and there are no commands to type.</p>
-  <ol>
-    <li><a href="https://github.com/stanopia/us-land-screener/archive/refs/heads/main.zip">Download the ZIP</a> and unzip it.</li>
-    <li>Double-click <strong>Launch Parcels Screener</strong>: the .command file on a Mac, the .bat file on Windows. Your computer will ask you to confirm that you trust it. The <a href="https://github.com/stanopia/us-land-screener/blob/main/docs/setup.md">setup guide</a> shows where to click.</li>
-    <li>Pick a county and click <strong>Run screener</strong>. The first run downloads the data, often 0.4 to 1.5 GB, which takes minutes, or longer on a slow connection.</li>
-  </ol>
-  <p class="small soft">An automated check has run it from start to finish on a clean Windows machine. No person has confirmed it on their own Windows PC yet.</p>
-</section>
 <p class="small soft" style="margin-top:16px">Before acting on a real lead, check a recent aerial photo, zoning, utilities and title. The screener covers none of the last three. <a href="https://github.com/stanopia/us-land-screener">Code and known limits on GitHub</a>.</p>
 </main>
 <script>

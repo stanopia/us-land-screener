@@ -19,10 +19,11 @@
 
 </div>
 
-[![The demo: a map of made-up parcels shaded by grade, beside a panel showing how one parcel earned its score on ten factors](docs/images/demo.png)](https://us-land-screener.pages.dev/)
+[![The demo: Kaufman County parcels colored by grade on a full-screen aerial map, with a ranked list, weight sliders, and a dated photo and score for one parcel](docs/images/demo.png)](https://us-land-screener.pages.dev/)
 
-*The live demo, with made-up parcels. Click one to see why it scored the way it did, or move the
-sliders and watch the ranking change.*
+*Real land in Kaufman County, Texas, from a saved scan, with owner details left out. Click a parcel to see
+why it scored the way it did, or move the sliders and watch the ranking change. Aerial photos: USGS
+National Map.*
 
 ## Results from a real county
 
@@ -165,11 +166,14 @@ Everything also works from the [command line](docs/guide.md):
 
 </details>
 
-A dashboard opens in your browser. Pick a county and click **Run screener**:
+A dashboard opens in your browser. Pick a county, click **Run screener**, and
+explore the results on a full-size map. The demo website uses the same map page, on a county that
+has already been run:
 
-[![The app running: pick a county, see what was removed, explore the map, filter the list, open the report](docs/images/dashboard-demo.gif)](https://us-land-screener.pages.dev/#video)
+[![A real county: fly to a parcel, see why it scored that way, change the weights, and filter the table](docs/images/dashboard-demo.gif)](https://us-land-screener.pages.dev/#video)
 
-*The real app on a made-up county. [Watch the 77-second video](https://us-land-screener.pages.dev/#video).*
+*Kaufman County, Texas, from a saved scan, with owner details left out. Aerial photos: USGS
+National Map. [Watch the 53-second video](https://us-land-screener.pages.dev/#video).*
 
 The first run of a county downloads its data: 0.4 GB for Kaufman, TX and 1.4 GB for Gallatin, MT. Both
 took under 2 minutes on a fast connection, and a slow one takes longer. If it stops partway, run it
@@ -324,4 +328,4 @@ the Wisconsin Statewide Parcel Map, the Montana State Library, NC OneMap, MassGI
 Office of Policy and Management, the Vermont Center for Geographic Information, the Florida
 Department of Revenue,
 FEMA, TxDOT, USGS, the U.S. Census Bureau, the U.S. Fish and Wildlife Service, USDA
-and MRLC. Map backgrounds in `map.html` come from Esri.
+and MRLC. Map backgrounds in `map.html` come from Esri and USGS.

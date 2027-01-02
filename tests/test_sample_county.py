@@ -7,6 +7,7 @@ hand and by plain arithmetic, not copied from the tool's output.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import socket
 import sys
@@ -21,7 +22,8 @@ from streamlit.testing.v1 import AppTest
 from typer.testing import CliRunner
 
 import sample_county
-from parcels import cli, pipeline
+from parcels import cli, map_app, pipeline
+from parcels.config import load_config, resolve_county
 from sample_county import FIPS
 
 pytestmark = pytest.mark.e2e
@@ -233,6 +235,38 @@ def test_dashboard_runs_a_county_from_the_button(county, dashboard):
     assert "Done" in _words(page)
     assert {m.label: m.value for m in page.metric} == {
         "Scored": "10", "Grade A": "5", "Grade B": "4", "Grade C": "1", "Unusable value": "1"}
+
+
+def _page_data(text: str, name: str):
+    return json.loads(re.search(rf"<script>const {name}=(.*?);</script>", text)[1])
+
+
+def test_dashboard_map_page_matches_the_tool(finished):
+    """The map page inside the dashboard: same parcels, order, points and cutoffs as the run."""
+    cfg, _ = resolve_county(load_config(finished / "config.yaml"), FIPS, root=finished)
+    text = map_app.local_page(cfg, finished, lambda pid: f"https://example.com/?q={pid}", "January 1, 2027")
+    data, g = _page_data(text, "COUNTY"), gpd.read_parquet(finished / cfg["interim"]["scored"]).sort_values("rank")
+    assert [p["id"] for p in data["parcels"]] == list(g["prop_id"])
+    assert [sum(p["pts"]) for p in data["parcels"]] == pytest.approx(list(g["score"]))
+    assert (data["a_min"], data["b_min"]) == (cfg["grades"]["a_min"], cfg["grades"]["b_min"])
+    assert [f["key"] for f in data["factors"]] == list(cfg["scoring"]["weights"])
+    assert data["parcels"][0]["own"]["Owner"].startswith("MADE-UP OWNER") and "keep it to yourself" in text
+    assert _page_data(text, "LAYERS")["cities"]
+    assert not re.search(r'(?:src|href)="(?!https?:|data:|#)[^"]+"', text.split("</head>")[0])  # all of it is inside
+
+
+def test_map_page_survives_hostile_text_in_the_tax_roll(finished, tmp_path):
+    """Tax-roll text can't close the script it travels in, and the page is saved nowhere."""
+    finished = Path(shutil.copytree(finished, tmp_path / "copy"))
+    cfg, _ = resolve_county(load_config(finished / "config.yaml"), FIPS, root=finished)
+    path = finished / cfg["interim"]["scored"]
+    g = gpd.read_parquet(path)
+    g["owner_name"] = "</script><script>alert(1)</script>"
+    g.to_parquet(path)
+    before = {f for f in finished.rglob("*")}
+    framed = map_app.in_frame(map_app.local_page(cfg, finished, lambda pid: None, "today"))
+    assert "<script>alert(1)" not in framed and framed.count("</script>") == 1
+    assert {f for f in finished.rglob("*")} == before
 
 
 def test_dashboard_filters_the_table(finished, dashboard):
