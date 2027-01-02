@@ -271,3 +271,10 @@ CSV still has every column.
   layer is still missing, D24's half points stay, but the run summary, dashboard, map, PDF and
   shared copy call the results provisional and say to run the county again. Scores made with
   all the data don't change.
+- **D66. A learned score may sit beside the current one, but never replaces it unseen.** The first
+  outcome test (D50) found that distance to a city alone did as well as the ten-factor score, or
+  better. So the next test learns weights from land that became lots in some Texas counties, and is
+  judged on counties it has never seen. The method is written down before any result is looked at,
+  and the result is published either way. The published weights and Kaufman County's results stay
+  as they are. Stan approved this on January 1, 2027, lifting the earlier rule against learned
+  weights.

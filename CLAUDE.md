@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Working rules for AI coding assistants, and a short orientation for people. Why things
-are the way they are is in the [decision log](docs/decisions.md) (D1 to D65).
+are the way they are is in the [decision log](docs/decisions.md) (D1 to D66).
 
 ## What this is
 
@@ -46,7 +46,8 @@ uv run parcels --help       # every command; docs/guide.md explains them
   unless a person did it or you say how it was done.
 
 Out of scope for now: finding owners' contact details beyond the public tax roll, hosting
-the app, user accounts, and machine-learned weights.
+the app, user accounts, and machine-learned weights in the current score. A learned score may
+sit beside it once it has been tested on counties it has never seen (D66).
 
 ## Conventions
 
