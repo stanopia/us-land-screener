@@ -71,7 +71,7 @@ uv run parcels ui             # launch the local dashboard (Streamlit)
 `parcels ui` opens a local **Streamlit** dashboard in your browser: pick a
 county from the dropdown (every county in the [states that download automatically](state-coverage.md)), click **Run screener** (it fetches the data
 first if that county isn't downloaded yet, then runs the pipeline with per-stage
-progress), and read the results: how the list was narrowed, grade counts, the interactive map,
+progress), and read the results in tabs: the interactive map, how the list was narrowed,
 and a top-50 table you can sort and filter, whose **Parcel ID links to the
 county appraisal district record** (Kaufman → esearch.kaufman-cad.org; other counties
 fall back to a web search until a template is added under `ui.cad_url_templates`),

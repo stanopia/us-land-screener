@@ -203,178 +203,210 @@ def _show_results(cfg: dict, root: Path) -> None:
     if dash.generated_at:
         bits.append(f"last run {dash.generated_at:%Y-%m-%d %H:%M}")
     st.caption(" · ".join(bits))
-
     if dash.provisional:
         st.error(dash.provisional)
-    st.info(summary.LIMITS)
-
-    headings = cfg["ui"].get("column_labels") or {}
-    col_labels = {c: st.column_config.Column(label=label) for c, label in headings.items()}
-    flag_names = cfg.get("flags", {}).get("labels") or {}
-
-    # data-staleness banner, assessed live as of today
-    fresh = dash.staleness
-    if fresh:
-        c = fresh["counts"]
-        if fresh["warnings"]:
-            st.warning(
-                f"**Some data may be out of date** (checked {fresh['as_of']}): {c['stale']} old, "
-                f"{c['unknown']} with no known date.\n\n"
-                + "\n".join(f"- {w}" for w in ui_model.clean_freshness_warnings(
-                    fresh, cfg.get("source_labels")))
-            )
-        else:
-            st.caption(f"All data is recent enough (checked {fresh['as_of']}).")
-        with st.expander("Data sources and dates"):
-            src_df = _named_sources(pd.DataFrame(fresh["sources"]), cfg, "source")
-            want = cfg["ui"].get("freshness_columns", [])
-            have = [col for col in want if col in src_df.columns]
-            st.dataframe(src_df[have] if have else src_df, hide_index=True, width="stretch",
-                         column_config=col_labels)
-            missing = [col for col in want if col not in src_df.columns]
-            if missing:
-                st.caption("columns not available: " + ", ".join(missing))
-
     cols = st.columns(5)
     cols[0].metric("Scored", f"{dash.scored:,}")
     cols[1].metric("Grade A", dash.grades.get("A", 0))
     cols[2].metric("Grade B", dash.grades.get("B", 0))
     cols[3].metric("Grade C", dash.grades.get("C", 0))
     cols[4].metric("Unusable value", dash.value_suspect)
+    st.caption(summary.LIMITS)
 
     vacancy = ui_model.vacancy_warning(dash.flag_counts, len(dash.top50))
     if vacancy:
         st.warning(vacancy)
+    fresh = dash.staleness  # assessed live, as of today
+    if fresh and fresh["warnings"]:
+        st.warning(f"Some data may be out of date: {fresh['counts']['stale']} old, "
+                   f"{fresh['counts']['unknown']} with no known date. See **Data and notes**.")
 
-    st.subheader("How the list was narrowed")
-    funnel_df = ui_model.funnel_table(dash.funnel, cfg)
-    st.dataframe(
-        funnel_df[["label", "remaining", "removed", "share_pct"]],
-        hide_index=True, width="stretch",
-        column_config={
-            "label": "Step",
-            "remaining": st.column_config.NumberColumn("Remaining", format="%d"),
-            "removed": st.column_config.NumberColumn("Removed", format="%d"),
-            "share_pct": st.column_config.ProgressColumn(
-                "Share of all parcels", min_value=0, max_value=100, format="%.1f%%"),
-        },
-    )
+    headings = cfg["ui"].get("column_labels") or {}
+    col_labels = {c: st.column_config.Column(label=label) for c, label in headings.items()}
+    flag_names = cfg.get("flags", {}).get("labels") or {}
+    paths = ui_model.output_paths(cfg, root)
 
-    if dash.caveats or dash.notes:
-        label = f"Data gaps and notes ({len(dash.caveats) + len(dash.notes)})"
-        with st.expander(label, expanded=False):
+    names = ["Map", "Top 50", "How it was narrowed", "Data and notes", "Downloads"]
+    if dash.shortlist is not None:  # only after `parcels shortlist` (D46)
+        names.insert(2, f"Checked shortlist ({len(dash.shortlist)})")
+    tabs = dict(zip(names, st.tabs(names)))
+
+    with tabs["Map"]:
+        big, side = st.columns([5, 2])
+        with big:
+            map_p = paths["map"]
+            if map_p.exists():
+                html = _read_text(str(map_p), map_p.stat().st_mtime_ns, map_p.stat().st_size)
+                # components.html embeds the full self-contained map document in a sandboxed
+                # srcdoc iframe. st.iframe takes only a URL/Path src (the file isn't served)
+                # and st.html injects into the main DOM (wrong for a whole HTML document), so
+                # neither replaces this; the streamlit pin keeps components.html available.
+                components.html(html, height=cfg["ui"]["map_height_px"], scrolling=False)
+                st.caption("The background map needs an internet connection.")
+            else:
+                st.warning("No map yet for this county — run the screener.")
+        with side:
+            st.markdown("**Best 12**")
+            want = ["rank", "score", "grade", "gis_acres", "nearest_city"]
+            best, _ = ui_model.table_view(dash.top50.head(12), want)
+            st.dataframe(_style(best), hide_index=True, height="content", column_config={
+                **_column_config(headings),
+                "score": st.column_config.NumberColumn("Score", format="%.1f", width=55),
+                "gis_acres": st.column_config.NumberColumn("Acres", format="%.0f", width=50),
+                "rank": st.column_config.NumberColumn("Rank", width=45),
+                "grade": st.column_config.Column("Grade", width=50)})
+            st.caption("Click a parcel on the map to see its points.")
+
+    with tabs["Top 50"]:
+        df = dash.top50
+        c1, c2 = st.columns([2, 3])
+        grades_sel = c1.multiselect("Grade", ["A", "B", "C"], default=["A", "B", "C"])
+        flags_sel = c2.multiselect("Has any of these data gaps", list(dash.flag_counts.keys()), default=[],
+                                   format_func=lambda f: flag_names.get(f, f))
+        acres_sel = None
+        if "gis_acres" in df.columns and len(df):
+            amin, amax = float(df["gis_acres"].min()), float(df["gis_acres"].max())
+            if amin < amax:
+                acres_sel = st.slider("Acres", min_value=amin, max_value=amax, value=(amin, amax))
+        query = st.text_input("Search (owner, address, parcel ID, city)", "")
+
+        filtered = ui_model.filter_top50(
+            df, grades=grades_sel, acres=acres_sel, flags_any=flags_sel,
+            query=query, search_columns=cfg["ui"]["search_columns"],
+        )
+        columns = list(cfg["ui"]["table_columns"])
+        if cfg["offer"].get("show", False):  # off by default (D47)
+            at = columns.index("value_per_acre") + 1
+            columns[at:at] = ["offer_low", "offer_high"]
+        if "built_check" in filtered.columns:  # only after `parcels check-built` (D45)
+            columns.insert(columns.index("prop_id") + 1, "built_check")
+            st.caption("**Built on?** `looks_built` means check a photo first. "
+                       "`no_sign` can still miss one small new home.")
+        view, missing = ui_model.table_view(filtered, columns)
+        view = ui_model.with_cad_links(
+            view, dash.fips, dash.county,
+            cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"],
+            tax_year=dash.tax_year)
+        view = ui_model.plain_flags(view, cfg)
+        st.caption(f"{len(view)} of {len(df)} parcels")
+        if missing:
+            st.caption("columns not present in this county's data: " + ", ".join(missing))
+        st.dataframe(
+            _style(view), hide_index=True, height=cfg["ui"]["table_height_px"],
+            column_config=_column_config(headings),
+        )
+
+    if dash.shortlist is not None:
+        with tabs[names[2]]:
+            st.caption("The best-ranked parcels where the checks found no sign of building. Ranks and scores are "
+                       "the original ones. The checks can miss one small new home, so look at a photo first.")
+            st.dataframe(
+                _style(ui_model.with_cad_links(
+                    ui_model.plain_flags(dash.shortlist, cfg), dash.fips, dash.county,
+                    cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"], tax_year=dash.tax_year)),
+                hide_index=True, height=cfg["ui"]["table_height_px"], column_config=_column_config(headings),
+            )
+            short_p = io.resolve_path(root, cfg["shortlist"]["out"])
+            st.download_button("Download the shortlist (CSV)", data=short_p.read_bytes(),
+                               file_name=f"shortlist_{dash.fips}.csv", mime="text/csv")
+
+    with tabs["How it was narrowed"]:
+        funnel_df = ui_model.funnel_table(dash.funnel, cfg)
+        st.dataframe(
+            funnel_df[["label", "remaining", "removed", "share_pct"]],
+            hide_index=True, width="stretch",
+            column_config={
+                "label": "Step",
+                "remaining": st.column_config.NumberColumn("Remaining", format="%d"),
+                "removed": st.column_config.NumberColumn("Removed", format="%d"),
+                "share_pct": st.column_config.ProgressColumn(
+                    "Share of all parcels", min_value=0, max_value=100, format="%.1f%%"),
+            },
+        )
+
+    with tabs["Data and notes"]:
+        # data-staleness banner, assessed live as of today
+        if fresh:
+            c = fresh["counts"]
+            if fresh["warnings"]:
+                st.warning(
+                    f"**Some data may be out of date** (checked {fresh['as_of']}): {c['stale']} old, "
+                    f"{c['unknown']} with no known date.\n\n"
+                    + "\n".join(f"- {w}" for w in ui_model.clean_freshness_warnings(
+                        fresh, cfg.get("source_labels")))
+                )
+            else:
+                st.caption(f"All data is recent enough (checked {fresh['as_of']}).")
+            with st.expander("Data sources and dates"):
+                src_df = _named_sources(pd.DataFrame(fresh["sources"]), cfg, "source")
+                want = cfg["ui"].get("freshness_columns", [])
+                have = [col for col in want if col in src_df.columns]
+                st.dataframe(src_df[have] if have else src_df, hide_index=True, width="stretch",
+                             column_config=col_labels)
+                missing = [col for col in want if col not in src_df.columns]
+                if missing:
+                    st.caption("columns not available: " + ", ".join(missing))
+
+        if dash.caveats or dash.notes:
+            st.subheader("Data gaps and notes")
             for cav in dash.caveats:
                 st.warning(f"**{flag_names.get(cav.flag, cav.flag)}** ({cav.count} of the top {cav.total}). "
                            f"{cav.text} In the CSV: `{cav.flag}`.")
             for note in dash.notes:
                 st.info(note)
 
-    st.subheader("Map")
-    paths = ui_model.output_paths(cfg, root)
-    map_p = paths["map"]
-    if map_p.exists():
-        html = _read_text(str(map_p), map_p.stat().st_mtime_ns, map_p.stat().st_size)
-        # components.html embeds the full self-contained map document in a sandboxed
-        # srcdoc iframe. st.iframe takes only a URL/Path src (the file isn't served)
-        # and st.html injects into the main DOM (wrong for a whole HTML document), so
-        # neither replaces this; the streamlit pin keeps components.html available.
-        components.html(html, height=cfg["ui"]["map_height_px"], scrolling=False)
-        st.caption("The background map needs an internet connection.")
-    else:
-        st.warning("No map yet for this county — run the screener.")
+    with tabs["Downloads"]:
+        st.caption("These files show owner names, so keep them to yourself. To send results to someone, "
+                   "use the copy below them.")
+        d1, d2, d3 = st.columns(3)
+        if paths["csv"].exists():
+            d1.download_button("Download the top 50 (CSV)", data=paths["csv"].read_bytes(),
+                               file_name=f"top50_{dash.fips}.csv", mime="text/csv")
+        if paths["pdf"].exists():
+            d2.download_button("Download the one-page report (PDF)", data=paths["pdf"].read_bytes(),
+                               file_name=f"parcel_01_{dash.fips}.pdf", mime="application/pdf")
+        # Owner mailing list carries PII (names + addresses): built in memory (cached by
+        # the scored-parquet fingerprint), never written into the app or committed. Hidden
+        # if scored data is missing or predates the mail fields.
+        scored_p = io.resolve_path(root, cfg["interim"]["scored"])
+        mail_bytes, key = None, None
+        if scored_p.exists():
+            s = scored_p.stat()
+            key = (str(scored_p), s.st_mtime_ns, s.st_size)
+            mail_bytes = _mail_bytes(cfg, root, key)
+        if mail_bytes is not None:
+            d3.download_button(
+                "Download owner mailing list (private)", data=mail_bytes,
+                file_name=f"owner_mailing_list_{dash.fips}.csv", mime="text/csv",
+                help="Names and mailing addresses from the public tax roll. Keep it private.",
+            )
 
-    if dash.shortlist is not None:  # only after `parcels shortlist` (D46)
-        st.subheader(f"Checked shortlist ({len(dash.shortlist)})")
-        st.caption("The best-ranked parcels where the checks found no sign of building. Ranks and scores are "
-                   "the original ones. The checks can miss one small new home, so look at a photo first.")
-        st.dataframe(
-            _style(ui_model.with_cad_links(
-                ui_model.plain_flags(dash.shortlist, cfg), dash.fips, dash.county,
-                cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"], tax_year=dash.tax_year)),
-            hide_index=True, height=cfg["ui"]["table_height_px"], column_config=_column_config(headings),
-        )
-        short_p = io.resolve_path(root, cfg["shortlist"]["out"])
-        st.download_button("Download the shortlist (CSV)", data=short_p.read_bytes(),
-                           file_name=f"shortlist_{dash.fips}.csv", mime="text/csv")
+        if key is not None:
+            st.subheader("Share these results")
+            st.caption("A ZIP with the map, top 50 and one-page report, without owner names or addresses. Parcel "
+                       "IDs and locations stay in, and the county's website may show the owners.")
+            if st.button("Make a copy to share"):
+                st.session_state["share_key"] = key
+            if st.session_state.get("share_key") == key:
+                try:
+                    zipped = _share_bytes(cfg, root, key)
+                except (io.DataError, ValueError, OSError) as e:
+                    st.error(f"Couldn't make the copy: {e}")
+                else:
+                    st.download_button("Download the copy without owner names (ZIP)", data=zipped,
+                                       file_name=f"share_{dash.fips}.zip", mime="application/zip")
 
-    st.subheader("Top 50")
-    df = dash.top50
-    c1, c2 = st.columns([2, 3])
-    grades_sel = c1.multiselect("Grade", ["A", "B", "C"], default=["A", "B", "C"])
-    flags_sel = c2.multiselect("Has any of these data gaps", list(dash.flag_counts.keys()), default=[],
-                               format_func=lambda f: flag_names.get(f, f))
-    acres_sel = None
-    if "gis_acres" in df.columns and len(df):
-        amin, amax = float(df["gis_acres"].min()), float(df["gis_acres"].max())
-        if amin < amax:
-            acres_sel = st.slider("Acres", min_value=amin, max_value=amax, value=(amin, amax))
-    query = st.text_input("Search (owner, address, parcel ID, city)", "")
 
-    filtered = ui_model.filter_top50(
-        df, grades=grades_sel, acres=acres_sel, flags_any=flags_sel,
-        query=query, search_columns=cfg["ui"]["search_columns"],
-    )
-    columns = list(cfg["ui"]["table_columns"])
-    if cfg["offer"].get("show", False):  # off by default (D47)
-        at = columns.index("value_per_acre") + 1
-        columns[at:at] = ["offer_low", "offer_high"]
-    if "built_check" in filtered.columns:  # only after `parcels check-built` (D45)
-        columns.insert(columns.index("prop_id") + 1, "built_check")
-        st.caption("**Built on?** `looks_built` means check a photo first. "
-                   "`no_sign` can still miss one small new home.")
-    view, missing = ui_model.table_view(filtered, columns)
-    view = ui_model.with_cad_links(
-        view, dash.fips, dash.county,
-        cfg["ui"]["cad_url_templates"], cfg["ui"]["cad_url_fallback"],
-        tax_year=dash.tax_year)
-    view = ui_model.plain_flags(view, cfg)
-    st.caption(f"{len(view)} of {len(df)} parcels")
-    if missing:
-        st.caption("columns not present in this county's data: " + ", ".join(missing))
-    st.dataframe(
-        _style(view), hide_index=True, height=cfg["ui"]["table_height_px"],
-        column_config=_column_config(headings),
-    )
-
-    st.caption("These files show owner names, so keep them to yourself. To send results to someone, "
-               "use the copy below them.")
-    d1, d2, d3 = st.columns(3)
-    if paths["csv"].exists():
-        d1.download_button("Download the top 50 (CSV)", data=paths["csv"].read_bytes(),
-                           file_name=f"top50_{dash.fips}.csv", mime="text/csv")
-    if paths["pdf"].exists():
-        d2.download_button("Download the one-page report (PDF)", data=paths["pdf"].read_bytes(),
-                           file_name=f"parcel_01_{dash.fips}.pdf", mime="application/pdf")
-    # Owner mailing list carries PII (names + addresses): built in memory (cached by
-    # the scored-parquet fingerprint), never written into the app or committed. Hidden
-    # if scored data is missing or predates the mail fields.
-    scored_p = io.resolve_path(root, cfg["interim"]["scored"])
-    mail_bytes, key = None, None
-    if scored_p.exists():
-        s = scored_p.stat()
-        key = (str(scored_p), s.st_mtime_ns, s.st_size)
-        mail_bytes = _mail_bytes(cfg, root, key)
-    if mail_bytes is not None:
-        d3.download_button(
-            "Download owner mailing list (private)", data=mail_bytes,
-            file_name=f"owner_mailing_list_{dash.fips}.csv", mime="text/csv",
-            help="Names and mailing addresses from the public tax roll. Keep it private.",
-        )
-
-    if key is not None:
-        st.subheader("Share these results")
-        st.caption("A ZIP with the map, top 50 and one-page report, without owner names or addresses. Parcel "
-                   "IDs and locations stay in, and the county's website may show the owners.")
-        if st.button("Make a copy to share"):
-            st.session_state["share_key"] = key
-        if st.session_state.get("share_key") == key:
-            try:
-                zipped = _share_bytes(cfg, root, key)
-            except (io.DataError, ValueError, OSError) as e:
-                st.error(f"Couldn't make the copy: {e}")
-            else:
-                st.download_button("Download the copy without owner names (ZIP)", data=zipped,
-                                   file_name=f"share_{dash.fips}.zip", mime="application/zip")
+# Small touches the theme settings can't reach: less empty space on top, number tiles.
+CSS = """<style>
+.block-container {padding-top: 3.6rem; padding-bottom: 2rem; max-width: 1700px}
+.block-container h1 {font-size: 1.9rem; padding: .2rem 0}
+[data-testid="stMetric"] {background: #232819; border: 1px solid #3a4030; border-radius: 10px; padding: .4rem .9rem}
+[data-testid="stMetricValue"] {font-size: 1.5rem; font-weight: 650}
+.stTabs [data-baseweb="tab"] p {font-size: 1rem; font-weight: 600}
+button[kind="primary"], button[kind="primary"] p, [data-tag], [data-tag] * {color: #171b13}
+iframe {border-radius: 10px}
+</style>"""
 
 
 def main() -> None:
@@ -382,6 +414,7 @@ def main() -> None:
     cfg_path, root = loc.config, loc.root
     cfg_raw = load_config(cfg_path)
     st.set_page_config(page_title=cfg_raw["ui"]["title"], layout="wide")
+    st.html(CSS)
 
     st.sidebar.title(cfg_raw["ui"]["title"])
     options = ui_model.list_counties(cfg_raw, root)
@@ -417,8 +450,12 @@ def main() -> None:
     src_bit = f"{vlabel} parcels, {sv}" if (vlabel and sv) else psp["label"]
     st.caption(f"County code {fips} · {src_bit}")
 
+    # Always drawn, so the tabs below keep their place. Otherwise the first click after a
+    # run removes the run's messages, the tabs are rebuilt, and the page jumps to Map.
+    progress = st.container()
     if run_clicked:
-        _run(cfg, root, fips, fresh)
+        with progress:
+            _run(cfg, root, fips, fresh)
 
     _show_results(cfg, root)
 

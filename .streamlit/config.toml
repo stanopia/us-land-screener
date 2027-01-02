@@ -17,6 +17,17 @@ showEmailPrompt = false
 fileWatcherType = "none"
 runOnSave = false
 
+# the same look as the demo site (docs/demo/app/app.css)
 [theme]
-base = "light"
-primaryColor = "#1f3b8b"
+base = "dark"
+primaryColor = "#f7e65a"
+backgroundColor = "#171b13"
+secondaryBackgroundColor = "#232819"
+textColor = "#f3f4ea"
+borderColor = "#3a4030"
+linkColor = "#f7e65a"
+baseRadius = "medium"
+yellowBackgroundColor = "#3b2a1c"
+yellowTextColor = "#ffd9bd"
+blueBackgroundColor = "#232819"
+blueTextColor = "#f3f4ea"

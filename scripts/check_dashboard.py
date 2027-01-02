@@ -106,6 +106,7 @@ def main() -> None:
         drawn.first.wait_for(state="attached", timeout=120_000)
         parcels_drawn = drawn.count()
 
+        page.get_by_role("tab", name="Downloads").click()
         page.get_by_role("button", name="Make a copy to share").click()
         link = page.get_by_role("button", name="Download the copy without owner names")
         link.wait_for(timeout=300_000)

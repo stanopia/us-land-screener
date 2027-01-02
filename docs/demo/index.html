@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>US Land Screener: which land is worth a closer look?</title>
 <meta name="description" content="Real land in Kaufman County, TX on aerial photos: see why each parcel scored the way it did, and change what matters to you.">
 <meta property="og:type" content="website">
@@ -14,107 +14,55 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Aerial photo of Kaufman County, TX, with land parcels shaded by grade">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="leaflet/leaflet.css">
-<style>
-:root{--bg:#fbfbf9;--card:#fff;--ink:#16202b;--soft:#55606c;--line:#dfe2e4;--a:#0d3b7a;--b:#3b87e0;--c:#a9cbf0;
---city:#e6e4de;--hi:#d9541e;--note:#fff4e5;--noteink:#6b3c00;--track:#e9ebed}
-@media(prefers-color-scheme:dark){:root{--bg:#12171d;--card:#1a2129;--ink:#eef1f4;--soft:#a7b1bb;--line:#313b45;
---a:#cfe3fb;--b:#5b9fec;--c:#2a5283;--city:#2b3036;--hi:#ff8a57;--note:#3a2a14;--noteink:#ffd9a8;--track:#2b343d}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1180px;margin:0 auto;padding:24px 16px 48px}
-h1{font-size:28px;line-height:1.2;margin:0 0 8px}h2{font-size:18px;margin:0 0 8px}
-.top{display:flex;justify-content:space-between;gap:16px;margin-bottom:20px;font-size:14px}
-p{margin:0 0 12px;max-width:72ch}.soft{color:var(--soft)}.small{font-size:14px}
-.note{background:var(--note);color:var(--noteink);padding:10px 14px;border-radius:8px;margin:12px 0 20px}
-.grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
-.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:10px}
-.key{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
-.sw{width:14px;height:14px;border-radius:3px;display:inline-block}
-svg{display:block;width:100%;height:auto}
-.p{cursor:pointer;stroke:var(--card);stroke-width:.35}.p.A{fill:var(--a)}.p.B{fill:var(--b)}.p.C{fill:var(--c)}
-.p:hover{stroke:var(--ink);stroke-width:1}.p.on{stroke:var(--hi);stroke-width:2}
-.town{fill:var(--city)}.tl{fill:var(--ink);font-size:12px;font-weight:700;text-anchor:middle;pointer-events:none;stroke:var(--card);stroke-width:3.5;stroke-linejoin:round;paint-order:stroke}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
-th{color:var(--soft);font-weight:600}.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.scroll{max-height:430px;overflow:auto}
-.rowb{all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.rowb:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
-tr.on td{background:var(--track)}
-.f{display:grid;grid-template-columns:150px 1fr 88px;gap:10px;align-items:center;font-size:14px;margin:5px 0}
-.t{height:10px;background:var(--track);border-radius:4px;overflow:hidden}.t i{display:block;height:100%;background:var(--b)}
-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin:0 0 12px}dt{color:var(--soft)}dd{margin:0}
-.big{font-size:26px;font-weight:700}.sl{display:grid;grid-template-columns:150px 1fr 30px;gap:10px;align-items:center;font-size:14px}
-input[type=range]{width:100%;accent-color:var(--b)}
-button.x{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
-.real{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}.real img{width:100%;height:auto;border-radius:8px;background:#fcfcfa}.real table{margin-bottom:16px}h3{font-size:16px;margin:0 0 6px}ul,ol{margin:0 0 12px;padding-left:22px}li{margin:4px 0}
-video{display:block;width:100%;height:auto;border-radius:8px;background:#16202b}
-select,input[type=number]{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}input[type=number]{width:76px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:4px 32px}a{color:inherit}
-.real th{white-space:normal;vertical-align:bottom}@media(max-width:860px){.grid,.two,.real{grid-template-columns:minmax(0,1fr)}.f{grid-template-columns:112px 1fr 84px}.sl{grid-template-columns:120px 1fr 30px}}
-@media(max-width:520px){.tl{font-size:17px;stroke-width:4.5}th,td{padding:8px 4px;font-size:13px}.top{flex-direction:column;gap:2px}.sl{min-height:32px}.g{display:none}}
-
-#map{height:860px;border-radius:8px;background:#20262c;z-index:0}
-.shot{display:block;width:100%;height:auto;border-radius:8px;margin-bottom:6px;background:var(--track)}
-.cities th{white-space:normal;vertical-align:bottom}
-.leaflet-control-attribution{font-size:11px}.go{font-weight:600}
-@media(max-width:860px){#map{height:420px}}
-@media(max-height:900px) and (min-width:861px){#map{height:78vh}}
-</style>
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="app/app.css">
 </head>
-<body>
-<main>
-<div class="top"><strong>US Land Screener</strong><a href="https://github.com/stanopia/us-land-screener">Code on GitHub</a></div>
-<h1>Which land is worth a closer look?</h1>
-<p>This is real land in Kaufman County, TX. The screener started with <span id="total"></span> parcels and kept the <span id="kept0"></span> shown here. Pick one to see it from above and why it scored the way it did. Then change what matters to you and watch the ranking move.</p>
-<p class="note"><strong>Scanned ahead of time, on <span id="scan"></span>.</strong> This is a saved copy, not a live scan, so it won't show later changes. Your filters and weights run live in your browser. Owners, addresses and parcel numbers are left out. Scores are leads to research, not appraisals, and a parcel shown here is not for sale as far as we know.</p>
+<body data-v="map" data-t="leads">
+<div class="top"><b>US Land Screener</b><span class="c">Kaufman County, TX</span>
+  <nav id="views" aria-label="Views"><button data-v="map">Map</button><button data-v="table">Table</button><button data-v="about">About</button></nav>
+  <a href="https://github.com/stanopia/us-land-screener">Code on GitHub</a></div>
 
-<div class="grid">
-  <section class="card" aria-label="Map">
-    <div class="bar" id="keys"></div>
-    <p class="small soft">Each grade starts with as many parcels as in the full tool. Cutoffs differ because one factor is left out here. <a href="#notes">Why</a></p>
-    <div id="map" role="region" aria-label="Aerial photo map of scored parcels. The table below lists the best 50."></div>
-    <p class="small soft" style="margin:8px 0 0">Zoom in to see fields, woods and houses. Photo dates on this map vary by place. Outlines are approximate, not a survey.</p>
-  </section>
-  <section class="card" id="detail" aria-live="polite"></section>
-</div>
+<div id="map" data-flood="kaufman-county-tx-flood.json" role="region" aria-label="Aerial photo map of scored parcels. The list beside it ranks the same parcels."></div>
+<div class="ctl"><button id="home">Whole county</button><button id="fl" aria-pressed="false">Flood zones</button><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button></div>
+<div class="credit">Aerial photos: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS National Map</a></div>
 
-<section class="card" style="margin-top:16px">
-  <div class="bar" style="justify-content:space-between"><h2 style="margin:0">What matters to you?</h2><button class="x" id="reset">Reset to the tool's weights</button></div>
-  <p class="small soft">The weights are judgment calls, so try your own. They are scaled to add up to 100. <span id="kept"></span></p>
-  <div class="two" id="sliders"></div>
+<section class="panel" id="left" aria-label="Ranked land">
+  <header><h1>Which land is worth a closer look?</h1><div class="fun" aria-hidden="true"><i></i></div><small id="sum"></small> <button class="link" id="how">How it works</button></header>
+  <div class="chips" id="chips"></div>
+  <div class="count"><span id="count" aria-live="polite"></span><button class="link shl"></button></div>
+  <div id="list" class="scr"></div>
 </section>
 
-<section class="card" style="margin-top:16px">
-  <h2>Best 50</h2>
-  <div class="bar small" id="filters">
-    <label>Nearest city <select id="fcity"><option value="">Any</option></select></label>
-    <label>Acres from <input type="number" id="fmin" min="10" max="200" step="5" placeholder="10"></label>
-    <label>to <input type="number" id="fmax" min="10" max="200" step="5" placeholder="200"></label>
-    <label id="bl"><input type="checkbox" id="fbuilt"> Hide parcels that may be built on</label>
-    <button class="x" id="clear">Clear filters</button>
+<section id="table" aria-label="Table and charts">
+  <div class="charts" id="charts">
+    <div><h2>Scores <span id="rng"></span></h2><svg id="hist" role="img" aria-label="How many parcels have each score, colored by grade"></svg></div>
+    <div><h2>Tax value an acre <span id="over"></span></h2><svg id="sca" role="img" aria-label="Each parcel's score against its tax value an acre"></svg></div>
   </div>
-  <p class="small soft" id="count" aria-live="polite"></p>
-  <div class="scroll"><table><thead><tr><th class="n">Rank</th><th>Parcel</th><th class="g">Grade</th><th class="n">Score</th><th class="n">Acres</th><th>Nearest city</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="tools"><div class="chips" id="chips2"></div><button class="btn" id="csv">Download (CSV)</button><button class="link shl"></button><span class="small" id="count2" aria-live="polite"></span></div>
+  <div class="tw scr" id="tw"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
 </section>
 
-<section class="card" id="video" style="margin-top:16px">
+<section class="panel" id="right" aria-label="Selected parcel"><button class="x" id="close" aria-label="Close this parcel">×</button><div id="body" class="scr"></div></section>
+
+<section id="dock" aria-label="Weights"><div class="dh"><h2>What matters to you?</h2><select id="pre" aria-label="Start from a preset"></select></div><div class="mix" id="mix"></div><div id="moved" aria-live="polite"></div></section>
+<nav class="tabs" id="tabs" aria-label="Map panels"><button data-t="leads">Ranked land</button><button data-t="parcel">This parcel</button><button data-t="tune">Weights</button></nav>
+
+<main id="about" class="scr"><div class="in">
+<section id="narrowed"><h2 id="fromto"></h2>
+  <p>The screener reads every parcel in the county from free public data. It drops the ones with obvious problems, then scores the rest from 0 to 100.</p>
+  <div class="steps" id="steps"></div>
+  <p class="small soft"><strong>Scanned ahead of time, on <span id="scan"></span>.</strong> This is a saved copy, not a live scan, so it won't show later changes. Filters and weights run live in your browser. Owners, addresses and parcel numbers are left out.</p></section>
+<section id="video">
   <h2>Watch the full app</h2>
   <p>This page shows one saved scan. The full app runs on your own computer and does the whole job: it filters a county's parcels, measures and scores them, then writes a map, a list and a one-page report. This 89-second recording has captions and no sound. It shows a real scan of Kaufman County, Texas, over aerial photos, with owner details left out.</p>
   <video controls muted playsinline preload="none" width="1920" height="1080" poster="video-poster.webp" src="demo.mp4" aria-label="Captioned screen recording of a real county: run the screener, see what was removed, explore the map over aerial photos, filter the list, download the report, then open a parcel on this website and change the weights."></video>
-  <p class="small soft" style="margin:8px 0 0">The scan in the video was saved on September 25, 2026. A first run downloads the data, often 0.4 to 1.5 GB, which takes minutes, or longer on a slow connection. The video leaves out the out-of-state-owner points, so its scores match this page. Aerial photos: USGS National Map. <a href="sample-report.pdf">See a sample one-page report (PDF)</a>.</p>
+  <p class="small soft">The scan in the video was saved on September 25, 2026. A first run downloads the data, often 0.4 to 1.5 GB, which takes minutes, or longer on a slow connection. The video leaves out the out-of-state-owner points, so its scores match this page. Aerial photos: USGS National Map. <a href="sample-report.pdf">See a sample one-page report (PDF)</a>.</p>
 </section>
-
-<section class="card" style="margin-top:16px">
-  <h2>How the list was narrowed</h2>
-  <table><tbody id="funnel"></tbody></table>
-</section>
-
-<section class="card" id="real" style="margin-top:16px">
+<section id="real">
   <h2>Where the grade A land is</h2>
-  <p class="small soft">From the full tool, which scores all ten factors, so a city's share can differ a little from the map above.</p>
-  <div class="cities">
+  <p class="small soft">From the full tool, which scores all ten factors, so a city's share can differ a little from the map.</p>
+  <div>
   <table><thead><tr><th>Closest city</th><th class="n">Parcels</th><th class="n">Grade A</th><th class="n g">Median acres</th><th class="n">Median appraised value an acre</th></tr></thead><tbody>
   <tr><td>Seven Points</td><td class="n">128</td><td class="n">44%</td><td class="n g">20</td><td class="n">$13,109</td></tr>
   <tr><td>Forney</td><td class="n">87</td><td class="n">44%</td><td class="n g">29</td><td class="n">$26,971</td></tr>
@@ -131,21 +79,17 @@ select,input[type=number]{font:inherit;padding:5px 8px;border:1px solid var(--li
   </tbody></table></div>
   <p class="small soft">Cities with at least 80 scored parcels nearby. Values are tax appraisals, not sale prices.</p>
 </section>
-
-<section class="card" style="margin-top:16px">
+<section>
   <h2>What we found when we checked</h2>
   <ul>
     <li>In satellite photos of the top 10, 6 were open land with road access, 3 had already been built on and 1 was unclear. Look at a recent photo first.</li>
     <li>In a <a href="https://github.com/stanopia/us-land-screener/blob/main/analysis/sales_check/RESULTS.md">test on 265 real sales</a> in North Carolina, a higher score did not mean a higher price. Use scores to sort a long list, not to price land.</li>
   </ul>
 </section>
-
-<section class="card" style="margin-top:16px">
-  <h2>What to know before you rely on this</h2>
+<section id="limits"><h2>What to know before you rely on this</h2>
   <ul id="notes"></ul>
-  <p class="small soft">Sources: Parcels: TxGIO StratMap Land Parcels 2025 (CC0 1.0). Flood zones: FEMA. Roads: TxDOT. City limits, tracts and population: U.S. Census. Elevation: USGS. Wetlands: USFWS. Soils: USDA. Tree cover: MRLC. Building outlines: Overture Maps, with © OpenStreetMap contributors and Microsoft. Building check also uses modified Copernicus Sentinel data 2026. Aerial photos: map services and data available from U.S. Geological Survey, National Geospatial Program.</p>
-</section>
-<section class="card" style="margin-top:16px">
+  <p class="small soft">Flood zones on the map are simplified for viewing. Scoring used the full FEMA shapes.</p></section>
+<section>
   <h2>Run it on your county</h2>
   <p>Texas, Wisconsin, Montana, North Carolina, Vermont, Massachusetts, Connecticut and Florida download automatically. It's free, and there are no commands to type.</p>
   <ol>
@@ -154,65 +98,16 @@ select,input[type=number]{font:inherit;padding:5px 8px;border:1px solid var(--li
     <li>Pick a county and click <strong>Run screener</strong>. The first run downloads the data, often 0.4 to 1.5 GB, which takes minutes, or longer on a slow connection.</li>
   </ol>
   <p class="small soft">An automated check has run it from start to finish on a clean Windows machine. No person has confirmed it on their own Windows PC yet.</p>
+  <p>Want to practice first? Try the <a href="sample-county.html">made-up county</a>. <a href="https://github.com/stanopia/us-land-screener">Code and known limits are on GitHub</a>.</p>
 </section>
-<p class="small soft" style="margin-top:16px">Want to practice first? Try the <a href="sample-county.html">made-up county</a>. <a href="https://github.com/stanopia/us-land-screener">Code and known limits on GitHub</a>.</p>
-</main>
-<script src="leaflet/leaflet.js"></script>
+<p class="small soft">Sources: Parcels: TxGIO StratMap Land Parcels 2025 (CC0 1.0). Flood zones: FEMA. Roads: TxDOT. City limits, tracts and population: U.S. Census. Elevation: USGS. Wetlands: USFWS. Soils: USDA. Tree cover: MRLC. Building outlines: Overture Maps, with © OpenStreetMap contributors and Microsoft. Building check also uses modified Copernicus Sentinel data 2026. Aerial photos: map services and data available from U.S. Geological Survey, National Geospatial Program. Map library: MapLibre.</p>
+</div></main>
+<dialog id="dlg" class="scr" aria-label="Your shortlist"></dialog>
+
+<script src="maplibre/maplibre-gl.js"></script>
 <script src="kaufman-county-tx-data.js"></script>
-<script>
-const $=id=>document.getElementById(id),D=COUNTY,F=D.factors;let w=F.map(f=>f.max),sel=null,show={A:1,B:1,C:1};
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const fmt=n=>n.toLocaleString("en-US");
-const base=new Set(D.parcels.slice(0,20).map(p=>p.id));
-$("total").textContent=fmt(D.funnel[0][1]);$("kept0").textContent=fmt(D.parcels.length);$("scan").textContent=D.scanned;
-$("funnel").innerHTML=D.funnel.map(([l,n])=>`<tr><td>${esc(l)}</td><td class="n">${fmt(n)}</td></tr>`).join("");
-$("notes").innerHTML=D.notes.map(n=>`<li>${esc(n)}</li>`).join("");
-function rank(){const t=w.reduce((a,b)=>a+b,0)||1;
-  for(const p of D.parcels){p.s=p.pts.reduce((a,v,i)=>a+v/F[i].max*w[i],0)*100/t;
-    p.g=p.s>=D.a_min?"A":p.s>=D.b_min?"B":"C";if(p.cap)p.g="C";}
-  D.parcels.sort((a,b)=>b.s-a.s||b.acres-a.acres||a.k-b.k).forEach((p,i)=>p.r=i+1);}
-const num=id=>$(id).value===""?null:+$(id).value;
-function match(p){const a=num("fmin"),b=num("fmax"),c=$("fcity").value;return show[p.g]&&!($("fbuilt").checked&&p.built)&&(!c||p.city===c)&&(a===null||p.acres>=a)&&(b===null||p.acres<=b);}
-if(!D.checked)$("bl").remove(),$("filters").append(Object.assign(document.createElement("input"),{id:"fbuilt",type:"checkbox",hidden:true}));
-const list=()=>D.parcels.filter(match).slice(0,50);
-
-const map=L.map("map",{preferCanvas:true,maxZoom:18,scrollWheelZoom:true});
-L.tileLayer(D.tiles,{maxNativeZoom:16,maxZoom:18,attribution:'Aerial photos: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS National Map</a>'}).addTo(map);
-map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
-const COLOR={A:"#4da3ff",B:"#ffd166",C:"#c9c9c9"};
-// outlines are stored as whole numbers (degrees x 100,000), each point as a step from the last
-const rings=g=>g.map(r=>{let x=0,y=0;const o=[];for(let i=0;i<r.length;i+=2){x+=r[i];y+=r[i+1];o.push([y/1e5,x/1e5]);}return o;});
-D.parcels.forEach((p,i)=>{p.k=i;p.layer=L.polygon(p.geo.map(rings),{weight:1}).on("click",()=>{sel=p.id;draw();});});
-map.fitBounds(L.latLngBounds(D.parcels.flatMap(p=>[p.layer.getBounds().getSouthWest(),p.layer.getBounds().getNorthEast()])));
-
-$("sliders").innerHTML=F.map((f,i)=>`<label class="sl"><span>${esc(f.label)}</span><input type="range" min="0" max="30" value="${f.max}" data-i="${i}"><span class="n" id="v${i}">${f.max}</span></label>`).join("");
-$("sliders").oninput=e=>{w[+e.target.dataset.i]=+e.target.value;draw();};
-$("reset").onclick=()=>{w=F.map(f=>f.max);document.querySelectorAll("#sliders input").forEach((s,i)=>s.value=w[i]);draw();};
-for(const c of [...new Set(D.parcels.map(p=>p.city))].sort())$("fcity").append(new Option(c,c));
-$("filters").oninput=()=>draw();
-$("clear").onclick=()=>{$("fcity").value=$("fmin").value=$("fmax").value="";$("fbuilt").checked=false;show={A:1,B:1,C:1};draw();};
-$("keys").onchange=e=>{show[e.target.value]=e.target.checked;draw();};
-const zoomTo=()=>{const p=D.parcels.find(q=>q.id===sel);map.fitBounds(p.layer.getBounds().pad(.6),{maxZoom:17});};
-$("rows").onclick=e=>{const b=e.target.closest("button");if(b){sel=b.dataset.id;draw();zoomTo();$("detail").scrollIntoView({block:"nearest"});}};
-$("detail").onclick=e=>{if(e.target.id==="zoom"){zoomTo();$("map").scrollIntoView({block:"nearest"});}};
-function draw(){rank();if(!sel)sel=D.parcels[0].id;const n={A:0,B:0,C:0},t=w.reduce((a,b)=>a+b,0)||1;
-  for(const p of D.parcels){n[p.g]++;const on=p.id===sel,vis=match(p)||on;
-    if(vis){if(!map.hasLayer(p.layer))p.layer.addTo(map);p.layer.setStyle({color:on?"#ff6a2b":COLOR[p.g],weight:on?4:1.2,fillColor:COLOR[p.g],fillOpacity:on?0:.28});}
-    else if(map.hasLayer(p.layer))p.layer.remove();}
-  const p=D.parcels.find(q=>q.id===sel);p.layer.bringToFront();
-  $("keys").innerHTML=[["A",`${D.a_min.toFixed(1)} or more`],["B",`${D.b_min.toFixed(1)} to under ${D.a_min.toFixed(1)}`],["C",`below ${D.b_min.toFixed(1)}`]].map(([g,l])=>`<label class="key"><input type="checkbox" value="${g}" ${show[g]?"checked":""}><span class="sw" style="background:${COLOR[g]}"></span>${g}: ${l} (${fmt(n[g])})</label>`).join("");
-  w.forEach((v,i)=>$("v"+i).textContent=v);
-  const k=D.parcels.slice(0,20).filter(q=>base.has(q.id)).length;
-  $("kept").textContent=w.every((v,i)=>v===F[i].max)?"":`With your weights, ${k} of the original top 20 are still in the top 20.`;
-  const shown=D.parcels.filter(match).length;
-  $("count").textContent=!shown?"No parcels match. Widen the acres, or clear the filters.":`${fmt(shown)} of ${fmt(D.parcels.length)} parcels match${shown>50?", best 50 shown":""}. Ranks are for the whole county.`;
-  $("rows").innerHTML=list().map(q=>`<tr class="${q.id===sel?"on":""}"><td class="n">${q.r}</td><td><button class="rowb" data-id="${esc(q.id)}">${esc(q.id)}</button>${q.built?' <span class="soft">may be built on</span>':""}</td><td class="g">${q.g}</td><td class="n">${q.s.toFixed(1)}</td><td class="n">${q.acres}</td><td>${esc(q.city)}</td></tr>`).join("");
-  const shot=p.photo?`<img class="shot" src="${esc(p.photo[0])}" width="640" height="480" alt="Aerial photo of ${esc(p.id)}, outlined in orange"><p class="small soft">Photo taken ${esc(p.photo[1])}. It may have changed since.</p>`:"";
-  $("detail").innerHTML=`<h2>${esc(p.id)}</h2><p><span class="big">${p.s.toFixed(1)}</span> of 100, grade ${p.g}, rank ${fmt(p.r)} of ${fmt(D.parcels.length)}</p>${shot}<p><button class="x" id="zoom">Zoom the map to it</button></p>
-  <dl>${p.facts.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>
-  ${F.map((f,i)=>{const m=w[i]*100/t,v=p.pts[i]/f.max;return `<div class="f"><span>${esc(f.label)}</span><span class="t"><i style="width:${(m?v*100:0).toFixed(0)}%"></i></span><span class="n">${(v*m).toFixed(1)} / ${m.toFixed(1)}</span></div>`}).join("")}
-  <p class="small" style="margin-top:12px"><strong>Check first:</strong> ${[...(p.built?["A later check found signs of a building or bare ground."]:[]),...p.flags,"Look for a recent building, then check zoning, utilities and title."].map(esc).join(" ")}</p>`;}
-draw();
-</script>
+<script src="kaufman-county-tx-map.js"></script>
+<script src="app/engine.js"></script>
+<script src="app/app.js"></script>
 </body>
 </html>

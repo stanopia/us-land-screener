@@ -77,7 +77,8 @@ sit beside it once it has been tested on counties it has never seen (D66).
 `scripts/build_sample_report.py`. Rebuild them after changing the score or the outputs, and
 never put real parcels in them. The one exception is the demo's front page, Kaufman County, built by
 `scripts/build_county_page.py --front` (D64, D70). It shows real parcels, but never owners, addresses or
-parcel numbers.
+parcel numbers. Its look and behavior are in `docs/demo/app/`. After changing the template, run the script with
+`--page-only kaufman-county-tx --front`, which needs no raw data (D71).
 
 ## Adding a decision
 

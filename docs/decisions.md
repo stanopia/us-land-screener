@@ -285,3 +285,14 @@ CSV still has every column.
   (USGS)" background, because those photos are public domain and can be shared with credit.
   Streets is still the default. The demo site now opens on that county, and the made-up one
   moved to `sample-county.html`. Scores, ranks and the CSV are unchanged.
+- **D71. The demo opens on a full-screen map, and the dashboard shares its look.** The old page
+  was a long scroll with a small map, which hid what the tool does. Now the aerial map fills the
+  screen, with the ranked list, one parcel's reasons and the nine weights around it. A Table view
+  holds the charts, every parcel and the CSV, and About holds the video and the limits. The map
+  library is MapLibre GL (BSD license) instead of Leaflet, because it redraws all the parcels while a
+  weight slides. It, the fonts (Open Font License) and the page's code are served from
+  `docs/demo/`, so only the USGS photos come from elsewhere. Cities, major roads and flood zones are public layers.
+  The flood shapes are simplified for viewing, and the real screening uses the full ones. The
+  page's code in `docs/demo/app/` holds no county data, so more counties can use it. The
+  Streamlit dashboard gets the same dark theme, and tabs in place of one long page. Scores,
+  ranks, `map.html` and the PDF are unchanged.
