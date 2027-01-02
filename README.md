@@ -19,7 +19,7 @@
 
 </div>
 
-[![The real-county page: Kaufman County parcels shaded by grade on an aerial photo, beside a dated close-up and the facts for one parcel](docs/images/demo.png)](https://us-land-screener.pages.dev/)
+[![The demo: Kaufman County parcels colored by grade on a full-screen aerial map, with a ranked list, weight sliders, and a dated photo and score for one parcel](docs/images/demo.png)](https://us-land-screener.pages.dev/)
 
 *Real land in Kaufman County, Texas, from a saved scan, with owner details left out. Click a parcel to see
 why it scored the way it did, or move the sliders and watch the ranking change. Aerial photos: USGS
@@ -168,10 +168,10 @@ Everything also works from the [command line](docs/guide.md):
 
 A dashboard opens in your browser. Pick a county and click **Run screener**:
 
-[![A real county in the app: see what was removed, explore the map over aerial photos, filter the list, then open one parcel and change the weights](docs/images/dashboard-demo.gif)](https://us-land-screener.pages.dev/#video)
+[![A real county: fly to a parcel, see why it scored that way, change the weights, filter the table, then see the same map in the app](docs/images/dashboard-demo.gif)](https://us-land-screener.pages.dev/#video)
 
 *The real app and website on Kaufman County, Texas, with owner details left out. Aerial photos: USGS
-National Map. [Watch the 89-second video](https://us-land-screener.pages.dev/#video).*
+National Map. [Watch the 93-second video](https://us-land-screener.pages.dev/#video).*
 
 The first run of a county downloads its data: 0.4 GB for Kaufman, TX and 1.4 GB for Gallatin, MT. Both
 took under 2 minutes on a fast connection, and a slow one takes longer. If it stops partway, run it
